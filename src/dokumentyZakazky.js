@@ -252,7 +252,8 @@ export function specifikaceZNabidky(data, predmet) {
   const ks = (x) => Number(x?.qty) || 0;
   if (fve) {
     const radky = [];
-    const pridat = (x, text) => { if (ks(x) > 0 && x.name) radky.push(`${ks(x)} ks: ${text}`); };
+    // názvy z ceníku občas končí prázdnými závorkami „()“ — do dokumentů bez nich
+    const pridat = (x, text) => { if (ks(x) > 0 && x.name) radky.push(`${ks(x)} ks: ${String(text).replace(/\s*\(\s*\)/g, "")}`); };
     pridat(fve.panel, `Fotovoltaické panely ${fve.panel?.name}`);
     if (ks(fve.konstrukce) > 0) radky.push(`${ks(fve.konstrukce)} ks: Konstrukce pro uchycení panelů`);
     pridat(fve.stridac, `Střídač ${fve.stridac?.name}`);
