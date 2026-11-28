@@ -526,7 +526,7 @@ function SpecifikaceZakazky({ z, quote, kontext, onUlozit }) {
                 <div key={f.id} className="po-pole">
                   <label htmlFor={id} style={{ fontSize: 13, color: f.zbytecne ? C.mu : C.text }}>
                     {f.label}
-                    {f.zNabidky && <span style={{ display: "block", fontSize: 10, color: C.mu, marginTop: 1 }}>doplní se z nabídky</span>}
+                    {f.zNabidky && <span style={{ display: "block", fontSize: 10, color: C.mu, marginTop: 1 }}>z nabídky, jinak vyplň ručně</span>}
                     {f.zbytecne && <span title={`Navrženo k odstranění: ${f.zbytecne}`} style={{ display: "block", fontSize: 10, fontWeight: 700, color: C.org, marginTop: 1 }}>🗑 k odstranění? – {f.zbytecne}</span>}
                   </label>
                   <div style={{ minWidth: 0 }}>{vstup}</div>

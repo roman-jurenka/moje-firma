@@ -107,7 +107,7 @@ export function PodkladyFormular({ podklady, onChange, inp, lbl, ciselniky = {},
           <div className="pr-podklady-pole" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             {s.pole.map((f) => (
               <div key={f.id} style={f.dlouhe ? { gridColumn: "1 / -1" } : undefined}>
-                <label style={lbl} htmlFor={`pod-${s.id}-${f.id}`}>{f.label}{f.zNabidky && <span style={{ color: "#64748b", fontWeight: 400 }}> · doplní se z nabídky</span>}</label>
+                <label style={lbl} htmlFor={`pod-${s.id}-${f.id}`}>{f.label}{f.zNabidky && <span style={{ color: "#64748b", fontWeight: 400 }}> · z nabídky, jinak ručně</span>}</label>
                 {f.slozena
                   ? <input id={`pod-${s.id}-${f.id}`} readOnly style={{ ...inp, background: "#f8fafc", color: "#64748b" }} value={hodnota(p, s.id, f.id)} title="Složí se samo při uložení" />
                   : f.dlouhe

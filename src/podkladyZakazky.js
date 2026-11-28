@@ -32,7 +32,7 @@ export const SEKCE_PODKLADU = [
     { id: "typ_stridace", label: "Typ střídače", zNabidky: true, z: "cenik:stridac" },
     { id: "zaruka_stridac", label: "Záruka na střídač", vyber: true, moznosti: ["5 let", "10 let", "12 let", "15 let", "20 let"] },
     { id: "pocet_stridacu", label: "Počet střídačů", zNabidky: true },
-    { id: "pocet_fazi", label: "Počet fází", vyber: true, moznosti: ["1", "3"] },
+    { id: "pocet_fazi", label: "Počet fází", zNabidky: true, vyber: true, moznosti: ["1", "3"] },
     // baterie, regulace
     { id: "typ_baterie", label: "Typ baterií", zNabidky: true, z: "cenik:baterie" },
     { id: "pocet_baterii", label: "Počet baterií (ks)", zNabidky: true },
@@ -45,7 +45,7 @@ export const SEKCE_PODKLADU = [
     { id: "tepelne_cerpadlo", label: "Typ tepelného čerpadla" },
     { id: "typ_bojleru", label: "Typ bojleru", zNabidky: true, z: "cenik:bojler" },
     { id: "patrona", label: "Patrona do bojlerů" },
-    { id: "pocet_bojleru", label: "Počet bojlerů (ks)" },
+    { id: "pocet_bojleru", label: "Počet bojlerů (ks)", zNabidky: true },
     // střecha
     { id: "krytina", label: "Střešní krytina", moznosti: ["Taška — standard", "Taška — pálená", "Taška — bobrovka", "Betonová taška", "Plech — trapéz", "Plech — falc", "Plech — tašková tabule", "Vláknocement / eternit", "Asfaltový šindel", "Lepenka / fólie (rovná střecha)"] },
     { id: "sklon", label: "Střecha – sklon (°)", moznosti: ["0–5 (rovná)", "10", "15", "20", "25", "30", "35", "40", "45", "50"] },
@@ -53,12 +53,12 @@ export const SEKCE_PODKLADU = [
     { id: "krokve_sirka", label: "Šířka krokve (cm)" },
     { id: "krokve_vyska", label: "Výška krokve (cm)" },
     { id: "prurez_dc", label: "Průřez DC kabelu", vyber: true, moznosti: ["4 mm²", "6 mm²", "10 mm²"] },
-    { id: "konstrukce", label: "Typ konstrukce", z: "cenik:konstrukce", moznosti: ["Háky (taška)", "Háky (bobrovka)", "Trapéz — krátké profily", "Falc — svorky", "Rovná — zátěžová (balast)", "Rovná — kotvená"] },
+    { id: "konstrukce", label: "Typ konstrukce", zNabidky: true, z: "cenik:konstrukce", moznosti: ["Háky (taška)", "Háky (bobrovka)", "Trapéz — krátké profily", "Falc — svorky", "Rovná — zátěžová (balast)", "Rovná — kotvená"] },
     { id: "vyska_domu", label: "Výška domu (m)", moznosti: ["do 4 (přízemní)", "6", "8", "10", "nad 10 — lešení / plošina"] },
     // připojení
     { id: "hdo_bezdrat", label: "Bezdrátové HDO", zbytecne: "už je v Pokynech pro elektrikáře (HDO trasa)", vyber: true, moznosti: ["Ne", "Ano"] },
     { id: "monitoring", label: "Připojení monitoringu", vyber: true, moznosti: ["WiFi", "LAN", "GSM / 4G", "WiFi + extender", "Smartrouter"] },
-    { id: "backup", label: "Back-up", moznosti: BACKUP },
+    { id: "backup", label: "Back-up", zNabidky: true, moznosti: BACKUP },
     { id: "md_elektro", label: "MD Elektro", zbytecne: "MD jsou v kalkulaci nabídky" },
     { id: "md_strecha", label: "MD Střecha", zbytecne: "MD jsou v kalkulaci nabídky" },
     { id: "md_instalater", label: "MD Instalatér", zbytecne: "MD jsou v kalkulaci nabídky" },
