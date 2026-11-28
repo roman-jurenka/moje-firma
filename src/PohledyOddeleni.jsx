@@ -83,8 +83,21 @@ function Poznamka({ p, ja }) {
   );
 }
 
-function Historie({ pozn, ja }) {
-  if (!pozn.length) return <div style={{ fontSize: 12, color: C.mu, marginTop: 10 }}>Zatím žádné poznámky.</div>;
+function Historie({ pozn, ja, velke }) {
+  if (!pozn.length) return <div style={{ fontSize: velke ? 14 : 12, color: C.mu, marginTop: 10 }}>Zatím žádné poznámky.</div>;
+  // Velká varianta (detail leadu): datum a autor nad textem, text větším písmem, zarovnáno vlevo.
+  if (velke) return (
+    <div style={{ marginTop: 12, borderTop: `1px solid ${C.line}`, maxHeight: 560, overflowY: "auto", textAlign: "left" }}>
+      {pozn.map((p) => (
+        <div key={p.id} style={{ padding: "10px 2px", borderBottom: `1px solid ${C.line}` }}>
+          <div style={{ fontSize: 12, color: C.sub, fontVariantNumeric: "tabular-nums", marginBottom: 2 }}>
+            {kratce(datumPozn(p))} · <b title={p.kdo || ""} style={{ color: p.kdo === ja ? "#0369a1" : C.sub }}>{p.kdo || inicialy(p.kdo)}</b>
+          </div>
+          <div style={{ fontSize: p.system ? 14 : 16, lineHeight: 1.5, color: p.system ? C.sub : C.text, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{p.text}</div>
+        </div>
+      ))}
+    </div>
+  );
   return (
     <div style={{ marginTop: 10, borderTop: `1px solid ${C.line}`, paddingTop: 4, maxHeight: 320, overflowY: "auto" }}>
       {pozn.map((p) => <div key={p.id} style={{ padding: "4px 0", borderBottom: "1px dashed #e2e8f0", lineHeight: 1.4 }}><Poznamka p={p} ja={ja} /></div>)}
@@ -678,9 +691,9 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
         </div>
 
         {zalozka === "prehled" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {/* Tři karty: kdo · co jsme nabídli · co dál */}
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(270px, 1fr))", gap: 12, alignItems: "start" }}>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 12, alignItems: "flex-start" }}>
+            {/* Vpravo pod sebou: kdo · co jsme nabídli · co dál */}
+            <div style={{ order: 2, flex: "1 1 280px", minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
               <KartaZakaznika key={`kz-${z.id}`} z={z} zakaznik={zakaznik} zakaznici={zakaznici} onUlozit={(e) => akce.ulozitZakaznika(z, e)} />
 
               <div style={{ ...karta, padding: 12, fontSize: 13, lineHeight: 1.6 }}>
@@ -725,9 +738,9 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
               </div>
             </div>
 
-            {/* Poznámky a historie */}
-            <div style={{ ...karta, padding: 12 }}>
-              <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>Poznámky</div>
+            {/* Poznámky a historie — vlevo, široké, větší písmo */}
+            <div style={{ ...karta, padding: 14, order: 1, flex: "2 1 460px", minWidth: 0 }}>
+              <div style={{ fontWeight: 700, fontSize: 16, marginBottom: 8 }}>Poznámky</div>
               <ZapisPoznamky key={z.id} idPrefix={`po-${z.id}`} ja={ja} dnes={dnes} termin={z.dalsi_krok_termin}
                 onZapsat={(d) => akce.zapsatPoznamku(z, { ...d, odd: "ob" })} />
               {dotaz?.id === z.id && dotaz.typ === "obhlidka" && (
@@ -752,14 +765,14 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
                   </div>
                 </div>
               )}
-              <Historie pozn={poznZ[z.id] || []} ja={ja} />
+              <Historie pozn={poznZ[z.id] || []} ja={ja} velke />
               <div style={{ borderTop: `1px solid ${C.line}`, marginTop: 10, paddingTop: 8 }}>
                 <UpravaZdroje key={`zd-${z.id}`} z={z} onUlozit={(zd, kampan) => akce.zmenitZdroj(z, zd, kampan)} />
               </div>
             </div>
 
             {/* Pata: akce fáze · dokumenty · prohráno */}
-            <div style={{ ...karta, padding: "10px 12px", display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", position: "sticky", bottom: 8, zIndex: 2, boxShadow: "0 -2px 10px rgba(15,23,42,.06)" }}>
+            <div style={{ ...karta, order: 3, flex: "1 1 100%", padding: "10px 12px", display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", position: "sticky", bottom: 8, zIndex: 2, boxShadow: "0 -2px 10px rgba(15,23,42,.06)" }}>
               {akceFaze(z).map(([l, fn, hl]) => <button key={l} type="button" style={btnS(!!hl)} onClick={fn}>{l}</button>)}
               <span style={{ flex: 1 }} />
               {[["smlouva", "Smlouva", () => akce.vygenerovatSmlouvu(z)], ["plna_moc", "Plná moc", () => akce.vygenerovatPlnouMoc?.(z)]].map(([k, l, fn]) => {
