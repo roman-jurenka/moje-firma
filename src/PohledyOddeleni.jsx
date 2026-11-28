@@ -85,9 +85,17 @@ function Poznamka({ p, ja }) {
 
 function Historie({ pozn, ja }) {
   if (!pozn.length) return <div style={{ fontSize: 12, color: C.mu, marginTop: 10 }}>Zatím žádné poznámky.</div>;
+  // Datum a autor vlevo (první čtvrtina), text poznámky od čtvrtiny šířky, zarovnaný vlevo.
   return (
-    <div style={{ marginTop: 10, borderTop: `1px solid ${C.line}`, paddingTop: 4, maxHeight: 320, overflowY: "auto" }}>
-      {pozn.map((p) => <div key={p.id} style={{ padding: "4px 0", borderBottom: "1px dashed #e2e8f0", lineHeight: 1.4 }}><Poznamka p={p} ja={ja} /></div>)}
+    <div style={{ marginTop: 10, borderTop: `1px solid ${C.line}`, maxHeight: 420, overflowY: "auto", textAlign: "left" }}>
+      {pozn.map((p) => (
+        <div key={p.id} style={{ display: "grid", gridTemplateColumns: "25% minmax(0, 1fr)", gap: 12, padding: "8px 4px", borderBottom: `1px solid ${C.line}`, alignItems: "baseline" }}>
+          <div style={{ fontSize: 14, color: C.sub, fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+            {kratce(datumPozn(p))} <b title={p.kdo || ""} style={{ fontWeight: 700, color: p.kdo === ja ? "#0369a1" : C.text }}>{p.kdo || ""}</b>
+          </div>
+          <div style={{ fontSize: 15, lineHeight: 1.5, color: p.system ? "#475569" : C.text, fontWeight: p.system ? 400 : 500, whiteSpace: "pre-wrap", wordBreak: "break-word" }}>{p.text}</div>
+        </div>
+      ))}
     </div>
   );
 }
