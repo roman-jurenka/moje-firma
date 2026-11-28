@@ -1118,7 +1118,8 @@ export default function Prubeh({
       rychle: ["Cena", "Konkurence", "Odložil na později", "Nereaguje", "Technicky nejde", "Jiné"],
     });
     if (duvod == null || !String(duvod).trim()) return;
-    await uloz(zak, { stav: "prohrana", prohra_duvod: duvod.trim(), dalsi_krok: null, dalsi_krok_termin: null }, `Prohráno: ${duvod.trim()}`);
+    await uloz(zak, { stav: "prohrana", prohra_duvod: duvod.trim(), dalsi_krok: null, dalsi_krok_termin: null,
+      podklady: { ...(zak.podklady || {}), marketing: { ...(zak.podklady?.marketing || {}), duvod_ztraty: duvod.trim() } } }, `Prohráno: ${duvod.trim()}`);
     if (zak.deal_id) await supabase.from("deals").update({ stage: "Prohráno", lost_reason: duvod.trim() }).eq("id", zak.deal_id);
     ukazHlasku("Zakázka označená jako prohraná");
   };
@@ -1249,7 +1250,10 @@ export default function Prubeh({
     const q = zak.quote_id ? quoteById(zak.quote_id) : null;
     const casti = String(zak.misto_adresa || "").split(",").map((x) => x.replace(/\b\d{3}\s?\d{2}\b/, "").trim()).filter(Boolean);
     const mesto = casti.length > 1 ? casti[casti.length - 1] : /\d/.test(casti[0] || "") ? "" : casti[0] || "";
-    return { jmeno: c.name || c.company || "", mesto, typ: zak.typ || "", kwp: vykonKwp(q?.data?.fve), cislo: contractById(zak.contract_id)?.code || q?.cislo || "" };
+    return {
+      jmeno: c.name || c.company || "", mesto, typ: zak.typ || "", kwp: vykonKwp(q?.data?.fve), cislo: contractById(zak.contract_id)?.code || q?.cislo || "",
+      marketing: { puvod_leadu: [zdrojById[zak.zdroj]?.label || zak.zdroj, zak.kampan].filter(Boolean).join(" – "), id_leadu: zak.cislo_leadu || "", duvod_ztraty: zak.prohra_duvod || "" },
+    };
   };
   const akcePohledu = {
     zapsatPoznamku, obchod: obchodAkce, zmenitObchodnika, nacenit: nacenitZObchodu,

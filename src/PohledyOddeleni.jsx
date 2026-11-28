@@ -491,7 +491,7 @@ function SpecifikaceZakazky({ z, quote, kontext, onUlozit }) {
               if (f.slozena) {
                 return (
                   <div key={f.id} className="po-pole">
-                    <label htmlFor={id} style={{ fontSize: 13, color: C.text }}>{f.label}</label>
+                    <label htmlFor={id} style={{ fontSize: 13, color: C.text }}>{f.label}{f.zeSystemu && <span style={{ display: "block", fontSize: 10, color: C.mu, marginTop: 1 }}>doplní se ze systému</span>}</label>
                     <div style={{ minWidth: 0 }}><input id={id} readOnly style={{ ...inpS, width: "100%", boxSizing: "border-box", background: "#f8fafc", color: C.sub }} value={pS?.[s.id]?.[f.id] ?? ""} /></div>
                   </div>
                 );
@@ -601,7 +601,7 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
   const h = bezDiakritiky(hledat.trim().toLowerCase());
   const vZdroji = (z) => zdroj === "vse" || (zdroj === "nezadano" ? !z.zdroj : z.zdroj === zdroj);
   const vybrane = obchody.filter((z) => (kdo === "vse" || !obchodnici.includes(kdo) || kdoZ(z) === kdo) && vZdroji(z)
-    && (!h || bezDiakritiky(`${z.nazev} ${zakaznik(z.customer_id)?.name || ""} ${z.misto_adresa || ""} ${z.kampan || ""}`.toLowerCase()).includes(h)));
+    && (!h || bezDiakritiky(`${z.nazev} ${z.cislo_leadu || ""} ${zakaznik(z.customer_id)?.name || ""} ${z.misto_adresa || ""} ${z.kampan || ""}`.toLowerCase()).includes(h)));
   const pocetZdroje = (id) => obchody.filter((z) => (id === "nezadano" ? !z.zdroj : z.zdroj === id)).length;
   const poradiF = (z) => FAZE.findIndex((f) => f.id === z.faze);
   const ser = {
@@ -645,7 +645,7 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
             <div style={{ minWidth: 0, flex: "1 1 200px" }}>
               <div style={{ fontSize: 18, fontWeight: 800, color: C.text, overflowWrap: "anywhere" }}>{z.nazev}</div>
               <div style={{ fontSize: 12, color: C.sub }} className="po-ell">
-                {[c?.name && !z.nazev?.includes(c.name) ? c.name : null, z.misto_adresa, z.typ, kdoZ(z)].filter(Boolean).join(" · ")}
+                {[z.cislo_leadu ? `Lead ${z.cislo_leadu}` : null, c?.name && !z.nazev?.includes(c.name) ? c.name : null, z.misto_adresa, z.typ, kdoZ(z)].filter(Boolean).join(" · ")}
               </div>
             </div>
             <StitekZdroje z={z} />
@@ -858,6 +858,7 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
                     style={{ boxShadow: pruhTerminu(z.dalsi_krok_termin, dnes) }}>
                     <span className="po-ell">
                       {!pz.length && z.faze === "poptavka" && <span style={{ background: "#0369a1", color: "#fff", fontSize: 10, fontWeight: 800, borderRadius: 5, padding: "1px 5px", marginRight: 6, letterSpacing: ".03em" }}>NOVÝ</span>}
+                      {z.cislo_leadu && <span style={{ color: C.mu, fontSize: 11, fontWeight: 600, marginRight: 6, fontVariantNumeric: "tabular-nums" }}>{z.cislo_leadu}</span>}
                       <b style={{ fontWeight: 700 }}>{z.nazev}</b>
                       {c?.name && !z.nazev?.includes(c.name) && <span style={{ color: C.sub }}> · {c.name}</span>}
                     </span>

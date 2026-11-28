@@ -170,11 +170,11 @@ export const SEKCE_PODKLADU = [
     { id: "cislo_uctu", label: "Číslo účtu pro dotaci" },
   ] },
   { id: "marketing", nazev: "Marketing a reference", ikona: "📣", pole: [
-    { id: "puvod_leadu", label: "Původ leadu", zbytecne: "duplicitní s Kampaní" },
-    { id: "duvod_ztraty", label: "Důvod ztráty", zbytecne: "zapisuje se tlačítkem Prohráno…" },
+    { id: "puvod_leadu", label: "Původ leadu", slozena: true, zeSystemu: true },
+    { id: "duvod_ztraty", label: "Důvod ztráty", slozena: true, zeSystemu: true },
     { id: "duvod_odlozeni", label: "Důvod odložení" },
     { id: "souhlas_fotky", label: "Souhlas se zveřejněním fotek", vyber: true, moznosti: ["Ne", "Ano"] },
-    { id: "id_leadu", label: "ID leadu", zbytecne: "Meta lead ID se ukládá automaticky" },
+    { id: "id_leadu", label: "ID leadu", slozena: true, zeSystemu: true },
     { id: "zavolat_reference", label: "Zavolat o referenci", vyber: true, moznosti: ["Ne", "Ano"] },
     { id: "prosba_reference", label: "Prosba o referenci", typ: "datum" },
     { id: "reference_poskytne", label: "Referenci poskytne", vyber: true, moznosti: ["Ne", "Ano"] },
@@ -270,7 +270,13 @@ export const slozitNazev = (p, ctx) => {
 export const sSlozenymi = (p, ctx) => {
   const r = sSlozenouAdresou(p) || {};
   const nazev = ctx ? slozitNazev(r, ctx) : "";
-  return nazev ? { ...r, adresa: { ...(r.adresa || {}), nazev } } : r;
+  const s = nazev ? { ...r, adresa: { ...(r.adresa || {}), nazev } } : r;
+  // marketing ze systému: kampaň, číslo leadu, důvod z tlačítka Prohráno…
+  const m = ctx?.marketing;
+  if (!m) return s;
+  const mk = { ...(s.marketing || {}) };
+  for (const [k, v] of Object.entries(m)) if (String(v || "").trim()) mk[k] = String(v).trim();
+  return { ...s, marketing: mk };
 };
 
 // ── Předvyplnění z nabídky ──
