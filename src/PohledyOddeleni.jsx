@@ -8,7 +8,7 @@ import { FAZE, fazeById, fazePlati, nazevFaze, ukolyPro, ukolHotovy, ZDROJE, zdr
 import { soubezne, stavOddeleni, aktivni, pohledOdd, oddeleniById, CEKA } from "./oddeleniZakazky.js";
 import { konecnaCenaNabidky } from "./slevaNabidky.js";
 import { bezDiakritiky } from "./hledani.js";
-import { sekceProTyp, moznostiPole, predvyplnitZNabidky, sSlozenymi } from "./podkladyZakazky.js";
+import { sekceProTyp, moznostiPole, predvyplnitZNabidky, sSlozenymi, slozitNazev } from "./podkladyZakazky.js";
 import { specifikaceZNabidky } from "./dokumentyZakazky.js";
 import { radkyPorovnani, stahnoutPorovnani } from "./porovnaniNabidek.js";
 
@@ -589,6 +589,8 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
   const vedeni = ["admin", "manager"].includes(currentUser?.role);
   const obchody = useMemo(() => rows.filter((z) => z.stav === "otevrena" && !soubezne(z) && fazeById[z.faze]?.sekce === "ob"), [rows]);
   const kdoZ = (z) => z.vlastnik_obchod || z.dalsi_krok_kdo || "Nepřiřazeno";
+  // Název jako ve specifikaci: Příjmení | Město | FVE 8,1 kWp | číslo (když chybí údaje, původní název)
+  const nazevZ = (z) => (kontextNazvu ? slozitNazev(z.podklady || {}, kontextNazvu(z)) : "") || z.nazev;
   const obchodnici = [...new Set(obchody.map(kdoZ))].sort((a, b) => (a === ja ? -1 : b === ja ? 1 : a.localeCompare(b, "cs")));
   const [kdo, setKdoS] = useState(() => ulozene("obchod_kdo", !vedeni && obchodnici.includes(ja) ? ja : "vse"));
   const setKdo = (v) => { setKdoS(v); ulozit("obchod_kdo", v); };
@@ -614,7 +616,7 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
   const h = bezDiakritiky(hledat.trim().toLowerCase());
   const vZdroji = (z) => zdroj === "vse" || (zdroj === "nezadano" ? !z.zdroj : z.zdroj === zdroj);
   const vybrane = obchody.filter((z) => (kdo === "vse" || !obchodnici.includes(kdo) || kdoZ(z) === kdo) && vZdroji(z)
-    && (!h || bezDiakritiky(`${z.nazev} ${z.cislo_leadu || ""} ${zakaznik(z.customer_id)?.name || ""} ${z.misto_adresa || ""} ${z.kampan || ""}`.toLowerCase()).includes(h)));
+    && (!h || bezDiakritiky(`${nazevZ(z)} ${z.nazev} ${z.cislo_leadu || ""} ${zakaznik(z.customer_id)?.name || ""} ${z.misto_adresa || ""} ${z.kampan || ""}`.toLowerCase()).includes(h)));
   const pocetZdroje = (id) => obchody.filter((z) => (id === "nezadano" ? !z.zdroj : z.zdroj === id)).length;
   const poradiF = (z) => FAZE.findIndex((f) => f.id === z.faze);
   const ser = {
@@ -656,7 +658,7 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
             <button type="button" style={btnS(false)} onClick={zavritDetail}>← Zpět na seznam</button>
             <div style={{ minWidth: 0, flex: "1 1 200px" }}>
-              <div style={{ fontSize: 18, fontWeight: 800, color: C.text, overflowWrap: "anywhere" }}>{z.nazev}</div>
+              <div style={{ fontSize: 18, fontWeight: 800, color: C.text, overflowWrap: "anywhere" }}>{nazevZ(z)}</div>
               <div style={{ fontSize: 12, color: C.sub }} className="po-ell">
                 {[z.cislo_leadu ? `Lead ${z.cislo_leadu}` : null, c?.name && !z.nazev?.includes(c.name) ? c.name : null, z.misto_adresa, z.typ, kdoZ(z)].filter(Boolean).join(" · ")}
               </div>
@@ -907,8 +909,8 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
                     <span className="po-ell">
                       {!pz.length && z.faze === "poptavka" && <span style={{ background: "#0369a1", color: "#fff", fontSize: 10, fontWeight: 800, borderRadius: 5, padding: "1px 5px", marginRight: 6, letterSpacing: ".03em" }}>NOVÝ</span>}
                       {z.cislo_leadu && <span style={{ color: C.mu, fontSize: 11, fontWeight: 600, marginRight: 6, fontVariantNumeric: "tabular-nums" }}>{z.cislo_leadu}</span>}
-                      <b style={{ fontWeight: 700 }}>{z.nazev}</b>
-                      {c?.name && !z.nazev?.includes(c.name) && <span style={{ color: C.sub }}> · {c.name}</span>}
+                      <b style={{ fontWeight: 700 }}>{nazevZ(z)}</b>
+                      {c?.name && !nazevZ(z).includes(c.name) &&<span style={{ color: C.sub }}> · {c.name}</span>}
                     </span>
                     <span style={{ color: z.typ ? C.sub : C.org, fontSize: 12, fontWeight: z.typ ? 400 : 700 }}>{z.typ || "⚠ typ"}</span>
                     <span className="po-ell"><StitekZdroje z={z} /></span>
