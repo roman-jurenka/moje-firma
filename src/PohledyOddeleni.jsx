@@ -519,7 +519,12 @@ function SpecifikaceZakazky({ z, quote, kontext, onUlozit }) {
                   </div>
                 );
               } else vstup = <>
-                <input id={id} list={moz.length ? `${id}-m` : undefined} placeholder={f.napoveda} style={pole} value={v} onChange={(e) => nastav(s.id, f.id, e.target.value)} />
+                {f.jednotka
+                  ? <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <input id={id} list={moz.length ? `${id}-m` : undefined} placeholder={f.napoveda} style={pole} value={v} onChange={(e) => nastav(s.id, f.id, e.target.value)} />
+                    <span style={{ fontSize: 13, color: C.sub, fontWeight: 600 }}>{f.jednotka}</span>
+                  </div>
+                  : <input id={id} list={moz.length ? `${id}-m` : undefined} placeholder={f.napoveda} style={pole} value={v} onChange={(e) => nastav(s.id, f.id, e.target.value)} />}
                 {moz.length > 0 && <datalist id={`${id}-m`}>{moz.map((m) => <option key={m} value={m} />)}</datalist>}
               </>;
               return (

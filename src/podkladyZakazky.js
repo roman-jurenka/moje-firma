@@ -128,8 +128,8 @@ export const SEKCE_PODKLADU = [
     // u EG.D určuje postup připojení v Průběhu (fáze Distributor a Připojení)
     { id: "pretoky", label: "Způsob připojení FVE", moznosti: ["S přetoky (dodávka do sítě)", "Bez přetoků (zjednodušené – mikrozdroj do 10,8 kW)"], typy: [...FV, "REA"] },
     { id: "umisteni_elmr", label: "Umístění ELMR", moznosti: ["Na fasádě domu", "Na fasádě do dvora", "V pilíři na hranici pozemku", "Na sloupu", "V domě"] },
-    { id: "jistic_stavajici", typy: [...FV, "ELK", "REA"], label: "Hodnota hl. jističe – stávající", moznosti: ["B16/3", "B20/3", "B25/3", "B32/3", "B40/3", "B50/3", "B63/3", "B25/1", "B32/1"] },
-    { id: "jistic_novy", typy: [...FV, "ELK", "REA"], label: "Hodnota hl. jističe – nový", moznosti: ["Bez výměny", "B25/3", "B32/3", "B40/3", "B50/3", "B63/3"] },
+    { id: "jistic_stavajici", typy: [...FV, "ELK", "REA"], label: "Hodnota hl. jističe – stávající", jednotka: "A", moznosti: ["B16/3", "B20/3", "B25/3", "B32/3", "B40/3", "B50/3", "B63/3", "B25/1", "B32/1"] },
+    { id: "jistic_novy", typy: [...FV, "ELK", "REA"], label: "Hodnota hl. jističe – nový", jednotka: "A", moznosti: ["Bez výměny", "B25/3", "B32/3", "B40/3", "B50/3", "B63/3"] },
     { id: "uprava_elmr", label: "Úprava ELMR", z: "cenik:elmr", typy: [...FV, "ELK", "REA"] },
     { id: "typ_rozvadece_elmr", label: "Typ rozvaděče ELMR", typy: [...FV, "ELK", "REA"] },
     { id: "rezervovany_vykon", label: "Rezervovaný výkon (kW)", typy: [...FV, "ELK", "REA"] },
