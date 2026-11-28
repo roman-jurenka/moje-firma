@@ -9,6 +9,7 @@
 // bez typy = pro všechny. Zakázka bez typu vidí všechno.
 
 import { konecnaCenaNabidky } from "./slevaNabidky.js";
+import { specifikaceZNabidky } from "./dokumentyZakazky.js";
 
 const FV = ["FVE", "FVR", "FVO"];
 
@@ -59,10 +60,10 @@ export const SEKCE_PODKLADU = [
     { id: "hdo_bezdrat", label: "Bezdrátové HDO", zbytecne: "už je v Pokynech pro elektrikáře (HDO trasa)", vyber: true, moznosti: ["Ne", "Ano"] },
     { id: "monitoring", label: "Připojení monitoringu", vyber: true, moznosti: ["WiFi", "LAN", "GSM / 4G", "WiFi + extender", "Smartrouter"] },
     { id: "backup", label: "Back-up", zNabidky: true, moznosti: BACKUP },
-    { id: "md_elektro", label: "MD Elektro", zbytecne: "MD jsou v kalkulaci nabídky" },
-    { id: "md_strecha", label: "MD Střecha", zbytecne: "MD jsou v kalkulaci nabídky" },
-    { id: "md_instalater", label: "MD Instalatér", zbytecne: "MD jsou v kalkulaci nabídky" },
-    { id: "specifikace_dila", label: "Specifikace díla", dlouhe: true },
+    { id: "md_elektro", label: "MD Elektro", zNabidky: true },
+    { id: "md_strecha", label: "MD Střecha", zNabidky: true },
+    { id: "md_instalater", label: "MD Instalatér", zNabidky: true },
+    { id: "specifikace_dila", label: "Specifikace díla", dlouhe: true, zNabidky: true },
     { id: "ohrev", label: "Ohřev vody (bojler — objem, umístění, napojení)", typy: ["FVO"], dlouhe: true },
     { id: "stringy", label: "Stringy (směr, počet a typ panelů, konstrukce)", dlouhe: true },
   ] },
@@ -345,7 +346,9 @@ export function predvyplnitZNabidky(podklady, quote, zak) {
     [["md_elektro", fve.mdElektro], ["md_strecha", fve.mdStrecha], ["md_instalater", fve.mdInstalater]]
       .forEach(([k, v]) => { if (Number(v) > 0) dopln("technicka", k, String(v).replace(".", ",")); });
     if (realne(fve.konstrukce)) dopln("technicka", "konstrukce", fve.konstrukce.name);
-    if (realne(fve.backup)) { dopln("technicka", "backup", fve.backup.name); dopln("elektrikar", "backup", fve.backup.name); }
+    if (realne(fve.backup)) { const b = String(fve.backup.name).replace(/\s*\(\s*\)\s*$/, ""); dopln("technicka", "backup", b); dopln("elektrikar", "backup", b); }
+    // specifikace díla = soupis položek jako ve smlouvě
+    dopln("technicka", "specifikace_dila", specifikaceZNabidky(d));
     // Úprava ELMR z kalkulace → i distribuce (ČEZ / EG.D / PRE)
     if (fve.elmr && !/^bez\b/i.test(fve.elmr)) {
       dopln("odberne", "uprava_elmr", fve.elmr);
