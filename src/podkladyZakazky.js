@@ -124,6 +124,7 @@ export const SEKCE_PODKLADU = [
     { id: "distribuce", label: "Distribuce", vyber: true, moznosti: ["ČEZ", "EG.D", "PRE"] },
     { id: "sop", label: "SoP číslo" },
     { id: "ean", label: "Kód EAN" },
+    { id: "typ_mereni", label: "Typ měření", vyber: true, moznosti: ["Přímé", "Nepřímé"] },
     // u EG.D určuje postup připojení v Průběhu (fáze Distributor a Připojení)
     { id: "pretoky", label: "Způsob připojení FVE", moznosti: ["S přetoky (dodávka do sítě)", "Bez přetoků (zjednodušené – mikrozdroj do 10,8 kW)"], typy: [...FV, "REA"] },
     { id: "umisteni_elmr", label: "Umístění ELMR", moznosti: ["Na fasádě domu", "Na fasádě do dvora", "V pilíři na hranici pozemku", "Na sloupu", "V domě"] },
