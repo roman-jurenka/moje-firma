@@ -107,8 +107,10 @@ export function PodkladyFormular({ podklady, onChange, inp, lbl, ciselniky = {},
           <div className="pr-podklady-pole" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
             {s.pole.map((f) => (
               <div key={f.id} style={f.dlouhe ? { gridColumn: "1 / -1" } : undefined}>
-                <label style={lbl} htmlFor={`pod-${s.id}-${f.id}`}>{f.label}</label>
-                {f.dlouhe
+                <label style={lbl} htmlFor={`pod-${s.id}-${f.id}`}>{f.label}{f.zNabidky && <span style={{ color: "#64748b", fontWeight: 400 }}> · z potvrzené nabídky</span>}</label>
+                {f.slozena
+                  ? <input id={`pod-${s.id}-${f.id}`} readOnly style={{ ...inp, background: "#f8fafc", color: "#64748b" }} value={hodnota(p, s.id, f.id)} title="Složí se samo při uložení" />
+                  : f.dlouhe
                   ? <textarea id={`pod-${s.id}-${f.id}`} style={{ ...inp, minHeight: 64, resize: "vertical" }} value={hodnota(p, s.id, f.id)} onChange={(e) => nastav(s.id, f.id, e.target.value)} />
                   : nabidka(s, f).length
                     ? <PoleSNabidkou id={`pod-${s.id}-${f.id}`} moznosti={nabidka(s, f)} style={inp} value={hodnota(p, s.id, f.id)} placeholder="vyber nebo napiš" onChange={(v) => nastav(s.id, f.id, v)} />

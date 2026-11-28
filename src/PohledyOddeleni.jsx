@@ -8,7 +8,7 @@ import { FAZE, fazeById, fazePlati, nazevFaze, ukolyPro, ukolHotovy, ZDROJE, zdr
 import { soubezne, stavOddeleni, aktivni, pohledOdd, oddeleniById, CEKA } from "./oddeleniZakazky.js";
 import { konecnaCenaNabidky } from "./slevaNabidky.js";
 import { bezDiakritiky } from "./hledani.js";
-import { sekceProTyp, moznostiPole, predvyplnitZNabidky, sSlozenouAdresou } from "./podkladyZakazky.js";
+import { sekceProTyp, moznostiPole, predvyplnitZNabidky, sSlozenymi } from "./podkladyZakazky.js";
 import { specifikaceZNabidky } from "./dokumentyZakazky.js";
 import { radkyPorovnani, stahnoutPorovnani } from "./porovnaniNabidek.js";
 
@@ -457,7 +457,7 @@ function StringyEditor({ idPrefix, text, panelu, vychozi, onChange }) {
   );
 }
 
-function SpecifikaceZakazky({ z, quote, onUlozit }) {
+function SpecifikaceZakazky({ z, quote, kontext, onUlozit }) {
   const sekce = sekceProTyp(z.typ || null).filter((s) => SEKCE_SPECIFIKACE.includes(s.id))
     .sort((a, b) => SEKCE_SPECIFIKACE.indexOf(a.id) - SEKCE_SPECIFIKACE.indexOf(b.id));
   const vychozi = useMemo(() => predvyplnitZNabidky(z.podklady, quote, z).podklady, [z, quote]);
@@ -466,10 +466,10 @@ function SpecifikaceZakazky({ z, quote, onUlozit }) {
   const auto = quote ? zNabidky(quote) : [];
   const fv = ["FVE", "FVR", "FVO"].includes(z.typ) || !!quote?.data?.fve;
   const klic = (s, f) => p?.[s]?.[f] ?? "";
-  const pS = sSlozenouAdresou(p);
+  const pS = sSlozenymi(p, kontext);
   const zmeneno = sekce.some((s) => s.pole.some((f) => String(pS?.[s.id]?.[f.id] ?? "") !== String(z.podklady?.[s.id]?.[f.id] ?? "")));
   const nastav = (s, f, v) => setP((x) => ({ ...x, [s]: { ...(x?.[s] || {}), [f]: v } }));
-  const ulozitSpec = async () => { setUkladam(true); await onUlozit(sSlozenouAdresou(p)); setUkladam(false); };
+  const ulozitSpec = async () => { setUkladam(true); await onUlozit(sSlozenymi(p, kontext)); setUkladam(false); };
   if (!sekce.length && !auto.length) return null;
   return (
     <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 10, padding: 14 }}>
@@ -526,6 +526,7 @@ function SpecifikaceZakazky({ z, quote, onUlozit }) {
                 <div key={f.id} className="po-pole">
                   <label htmlFor={id} style={{ fontSize: 13, color: f.zbytecne ? C.mu : C.text }}>
                     {f.label}
+                    {f.zNabidky && <span style={{ display: "block", fontSize: 10, color: C.mu, marginTop: 1 }}>doplní se z potvrzené nabídky</span>}
                     {f.zbytecne && <span title={`Navrženo k odstranění: ${f.zbytecne}`} style={{ display: "block", fontSize: 10, fontWeight: 700, color: C.org, marginTop: 1 }}>🗑 k odstranění? – {f.zbytecne}</span>}
                   </label>
                   <div style={{ minWidth: 0 }}>{vstup}</div>
@@ -571,7 +572,7 @@ function UpravaZdroje({ z, onUlozit }) {
   );
 }
 
-export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, ja, lide, dnes, currentUser, akce }) {
+export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kontextNazvu, ja, lide, dnes, currentUser, akce }) {
   const vedeni = ["admin", "manager"].includes(currentUser?.role);
   const obchody = useMemo(() => rows.filter((z) => z.stav === "otevrena" && !soubezne(z) && fazeById[z.faze]?.sekce === "ob"), [rows]);
   const kdoZ = (z) => z.vlastnik_obchod || z.dalsi_krok_kdo || "Nepřiřazeno";
@@ -795,7 +796,7 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, ja, 
         )}
 
         {zalozka === "elektrarna" && (
-          <SpecifikaceZakazky key={`sp-${z.id}-${z.quote_id || 0}`} z={z} quote={hz?.q || null} onUlozit={(p) => akce.ulozitPodklady(z, p)} />
+          <SpecifikaceZakazky key={`sp-${z.id}-${z.quote_id || 0}`} z={z} quote={hz?.q || null} kontext={kontextNazvu?.(z)} onUlozit={(p) => akce.ulozitPodklady(z, p)} />
         )}
       </div>
     );

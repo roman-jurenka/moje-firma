@@ -23,7 +23,8 @@ import { isConnected, connectSharedAccount, odkazNaSlozku } from "./onedrive.js"
 import { STAVY_MATERIALU, JEDNOTKY_MATERIALU, stavMaterialu, VZTAHY_KONTAKTU, ROZPAD_KEY, polozkyZNabidky, prazdnaPolozka, souhrnMaterialu, stavSkladu, predvyplnitZeSkladu } from "./materialZakazky.js";
 import { OneDriveThumb, StorageLink } from "./storageUrl.jsx";
 import { NA_STAROSTI, naStarosti, umi, dovednost, seraditPodleDovednosti } from "./dovednosti.js";
-import { pocetVyplnenych, predvyplnitZNabidky, slozitAdresu } from "./podkladyZakazky.js";
+import { pocetVyplnenych, predvyplnitZNabidky, slozitAdresu, sSlozenymi } from "./podkladyZakazky.js";
+import { vykonKwp } from "./porovnaniNabidek.js";
 import DokumentyZakazky from "./DokumentyZakazky.jsx";
 import VyrobniCisla from "./VyrobniCisla.jsx";
 import KnihovnaTypu from "./KnihovnaTypu.jsx";
@@ -1242,10 +1243,18 @@ export default function Prubeh({
     const info = poznamky.filter((p) => p.prubeh_id === zak.id && !p.system).slice(0, 6).map((p) => `${kratceD(p.datum || String(p.created_at).slice(0, 10))} ${p.text}`);
     onNacenit?.({ prubehId: zak.id, customerId: zak.customer_id || null, typ: zak.typ || "", nazev: `${zak.typ ? zak.typ + " " : ""}${c?.name || zak.nazev}`.trim(), info, zakazka: zak.nazev });
   };
+  // Údaje pro složený název ve specifikaci („Příjmení | Město | FVE 8,1 kWp | číslo“)
+  const kontextNazvu = (zak) => {
+    const c = zakaznik(zak.customer_id) || {};
+    const q = zak.quote_id ? quoteById(zak.quote_id) : null;
+    const casti = String(zak.misto_adresa || "").split(",").map((x) => x.replace(/\b\d{3}\s?\d{2}\b/, "").trim()).filter(Boolean);
+    const mesto = casti.length > 1 ? casti[casti.length - 1] : /\d/.test(casti[0] || "") ? "" : casti[0] || "";
+    return { jmeno: c.name || c.company || "", mesto, typ: zak.typ || "", kwp: vykonKwp(q?.data?.fve), cislo: contractById(zak.contract_id)?.code || q?.cislo || "" };
+  };
   const akcePohledu = {
     zapsatPoznamku, obchod: obchodAkce, zmenitObchodnika, nacenit: nacenitZObchodu,
     ulozitPodklady: async (zak, podklady) => {
-      const ok = await uloz(zak, { podklady }, "Specifikace / podklady pro realizaci upravené.");
+      const ok = await uloz(zak, { podklady: sSlozenymi(podklady, kontextNazvu(zak)) }, "Specifikace / podklady pro realizaci upravené.");
       if (ok) ukazHlasku("✓ Specifikace uložená");
       return ok;
     },
@@ -1298,7 +1307,7 @@ export default function Prubeh({
     });
   };
   const ulozitPodklady = async (zak) => {
-    if (await uloz(zak, { podklady: podkladyForm.podklady }, "Podklady pro realizaci upravené.")) {
+    if (await uloz(zak, { podklady: sSlozenymi(podkladyForm.podklady, kontextNazvu(zak)) }, "Podklady pro realizaci upravené.")) {
       setPodkladyForm(null);
       ukazHlasku("✓ Podklady pro realizaci uložené — zaměstnanci je uvidí v kalendáři");
     }
@@ -2519,7 +2528,7 @@ export default function Prubeh({
             </div>
           </div>
           {!nacteno ? <div style={{ ...karta, color: "#64748b" }}>Načítám…</div> : pohled === "ob" ? (
-            <PohledObchod rows={rows} quotes={quotes} poznamky={poznamky} zakaznik={zakaznik} zakaznici={customers} ja={ja} lide={lide} dnes={dnes} currentUser={currentUser} akce={akcePohledu} />
+            <PohledObchod rows={rows} quotes={quotes} poznamky={poznamky} zakaznik={zakaznik} zakaznici={customers} kontextNazvu={kontextNazvu} ja={ja} lide={lide} dnes={dnes} currentUser={currentUser} akce={akcePohledu} />
           ) : (
             <PohledOddeleni odd={pohled} rows={rows} poznamky={poznamky} zakaznik={zakaznik} ja={ja} dnes={dnes} autoZ={autoZ}
               calendarEvents={calendarEvents} kodZakazky={(r) => contractById(r.contract_id)?.code} akce={akcePohledu} />

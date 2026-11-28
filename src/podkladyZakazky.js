@@ -22,28 +22,28 @@ export const SEKCE_PODKLADU = [
   ] },
   { id: "technicka", nazev: "Technická specifikace FVE", ikona: "⚙️", typy: FV, pole: [
     // panely
-    { id: "typ_panelu", label: "Typ panelů", zbytecne: "je v nabídce (Nacenění)", z: "cenik:panel" },
+    { id: "typ_panelu", label: "Typ panelů", zNabidky: true, z: "cenik:panel" },
     { id: "zaruka_panely", label: "Záruka na panely", vyber: true, moznosti: ["12 let", "15 let", "20 let", "25 let", "30 let"] },
-    { id: "pocet_panelu", label: "Počet panelů (ks)", zbytecne: "je v nabídce" },
+    { id: "pocet_panelu", label: "Počet panelů (ks)", zNabidky: true },
     { id: "optimizery", label: "Typ odpojovače / optim.", moznosti: ["Bez optimizérů", "Tigo TS4-A-O (optimizér)", "Tigo TS4-A-2F (rychlé odpojení, 2 panely)", "Tigo TS4-A-F (rychlé odpojení)", "Huawei SUN2000-450W-P", "SolarEdge"] },
     { id: "pocet_optimizeru", label: "Počet odpojovačů / optim." },
-    { id: "vykon_kwp", label: "Výkon FVE (kWp)", zbytecne: "spočítá se z nabídky" },
+    { id: "vykon_kwp", label: "Výkon FVE (kWp)", zNabidky: true },
     // střídač
-    { id: "typ_stridace", label: "Typ střídače", zbytecne: "je v nabídce", z: "cenik:stridac" },
+    { id: "typ_stridace", label: "Typ střídače", zNabidky: true, z: "cenik:stridac" },
     { id: "zaruka_stridac", label: "Záruka na střídač", vyber: true, moznosti: ["5 let", "10 let", "12 let", "15 let", "20 let"] },
-    { id: "pocet_stridacu", label: "Počet střídačů", zbytecne: "je v nabídce" },
+    { id: "pocet_stridacu", label: "Počet střídačů", zNabidky: true },
     { id: "pocet_fazi", label: "Počet fází", vyber: true, moznosti: ["1", "3"] },
     // baterie, regulace
-    { id: "typ_baterie", label: "Typ baterií", zbytecne: "je v nabídce", z: "cenik:baterie" },
-    { id: "pocet_baterii", label: "Počet baterií (ks)", zbytecne: "je v nabídce" },
+    { id: "typ_baterie", label: "Typ baterií", zNabidky: true, z: "cenik:baterie" },
+    { id: "pocet_baterii", label: "Počet baterií (ks)", zNabidky: true },
     { id: "kapacita", label: "Celková kapacita (kWh)", zbytecne: "spočítá se z nabídky" },
-    { id: "typ_regulace", label: "Typ regulace", zbytecne: "je v nabídce", z: "cenik:regulace" },
+    { id: "typ_regulace", label: "Typ regulace", zNabidky: true, z: "cenik:regulace" },
     { id: "pocet_slave", label: "Počet Slave" },
     { id: "chytra_zasuvka", label: "Typ chytré zásuvky" },
     { id: "pocet_zasuvek", label: "Počet chytrých zásuvek" },
-    { id: "wallbox", label: "Typ dobíjecí stanice", zbytecne: "je v nabídce", z: "cenik:wallbox" },
+    { id: "wallbox", label: "Typ dobíjecí stanice", zNabidky: true, z: "cenik:wallbox" },
     { id: "tepelne_cerpadlo", label: "Typ tepelného čerpadla" },
-    { id: "typ_bojleru", label: "Typ bojleru", zbytecne: "je v nabídce", z: "cenik:bojler" },
+    { id: "typ_bojleru", label: "Typ bojleru", zNabidky: true, z: "cenik:bojler" },
     { id: "patrona", label: "Patrona do bojlerů" },
     { id: "pocet_bojleru", label: "Počet bojlerů (ks)" },
     // střecha
@@ -91,7 +91,7 @@ export const SEKCE_PODKLADU = [
     { id: "bankovni_ucet", label: "Bankovní spojení (č. účtu)", napoveda: "do smlouvy o dílo" },
   ] },
   { id: "adresa", nazev: "Instalační adresa", ikona: "📍", pole: [
-    { id: "nazev", label: "Název", zbytecne: "je název zakázky" },
+    { id: "nazev", label: "Název (příjmení | město | typ | číslo)", slozena: true },
     { id: "ulice", label: "Ulice" },
     { id: "cp", label: "ČP" },
     { id: "mesto", label: "Město" },
@@ -254,6 +254,23 @@ export const sSlozenouAdresou = (p) => {
   return slozena ? { ...p, adresa: { ...(p?.adresa || {}), adresa: slozena } } : p;
 };
 
+// Název zakázky ve specifikaci: „Příjmení | Město | Typ | Číslo zakázky“.
+// ctx = { jmeno, mesto, typ, cislo } (dodá Průběh zakázek podle zákazníka a zakázky).
+export const slozitNazev = (p, ctx) => {
+  const prijmeni = String(ctx?.jmeno || "").trim().split(/\s+/).pop();
+  const mesto = String(p?.adresa?.mesto || ctx?.mesto || "").trim();
+  // u FVE i výkon elektrárny: „FVE 8,1 kWp“
+  const kwp = String(p?.technicka?.vykon_kwp || ctx?.kwp || "").trim().replace(/\s*kWp$/i, "");
+  const typ = /^FV/.test(ctx?.typ || "") && kwp ? `${ctx.typ} ${kwp} kWp` : ctx?.typ;
+  return [prijmeni, mesto, typ, ctx?.cislo].map((x) => String(x || "").trim()).filter(Boolean).join(" | ");
+};
+// Podklady se složenou adresou i názvem (složená pole se nevyplňují ručně).
+export const sSlozenymi = (p, ctx) => {
+  const r = sSlozenouAdresou(p) || {};
+  const nazev = ctx ? slozitNazev(r, ctx) : "";
+  return nazev ? { ...r, adresa: { ...(r.adresa || {}), nazev } } : r;
+};
+
 // ── Předvyplnění z nabídky ──
 // Doplní jen prázdná pole (nic už zapsaného nepřepíše). Vrací
 // { podklady, doplneno } — doplneno = kolik polí se vzalo z nabídky / zakázky.
@@ -274,7 +291,6 @@ export function predvyplnitZNabidky(podklady, quote, zak) {
   const fve = d.fve || null;
 
   // Instalační adresa ze zakázky („Ulice 12/3, Město, 123 45“)
-  dopln("adresa", "nazev", zak?.nazev);
   const ZDR = { facebook: "Facebook", instagram: "Instagram", web: "Formulář webu", doporuceni: "Doporučení", jine: "Jiné" };
   if (zak?.zdroj) dopln("marketing", "puvod_leadu", [ZDR[zak.zdroj] || zak.zdroj, zak.kampan].filter(Boolean).join(" – "));
   const adr = String(zak?.misto_adresa || "").trim();
