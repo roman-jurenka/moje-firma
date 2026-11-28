@@ -1223,6 +1223,22 @@ export default function Prubeh({
         text = `zákazník souhlasí${q ? ` — vybrána ${q.cislo || q.name}` : ""}, připravit smlouvu`;
         ok = await posun("smlouva", text, zaPracDni(2), ["jednani.odpoved"], navic);
       }
+      // Předání do back office z kterékoli fáze obchodu — založí zakázku (contracts) jako při běžném posunu.
+      if (akce === "predatBO") {
+        const cil = FAZE.find((f) => f.sekce === "bo" && fazePlati(f, zak));
+        if (!cil) return;
+        setPracuji(false);
+        const ano = await zeptat({
+          titulek: "Předat do back office?",
+          text: `${zak.nazev}\n\nLead odejde z Obchodu do Back office (krok „${nazevFaze(cil, zak.typ)}“) a založí se k němu zakázka v Zakázkách — kód, náklady, docházka.`,
+          potvrdit: "Předat do back office",
+        });
+        if (!ano) return;
+        setPracuji(true);
+        ok = await presun(zak, cil, "Předáno do back office (z Obchodu)");
+        if (ok) ukazHlasku("✓ Předáno do back office — zakázka založena");
+        return;
+      }
       if (akce === "podepsano") {
         const h = hotove(["smlouva.podpis"]);
         if (!(await uloz(zak, h))) return;

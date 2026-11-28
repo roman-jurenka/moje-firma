@@ -774,6 +774,10 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
             {/* Pata: akce fáze · dokumenty · prohráno */}
             <div style={{ ...karta, order: 3, flex: "1 1 100%", padding: "10px 12px", display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", position: "sticky", bottom: 8, zIndex: 2, boxShadow: "0 -2px 10px rgba(15,23,42,.06)" }}>
               {akceFaze(z).map(([l, fn, hl]) => <button key={l} type="button" style={btnS(!!hl)} onClick={fn}>{l}</button>)}
+              {z.faze !== "smlouva" && (
+                <button type="button" title="Lead odejde do Back office a založí se k němu zakázka" style={{ ...btnS(false), borderColor: "#b45309", color: "#b45309", fontWeight: 700 }}
+                  onClick={() => akce.obchod(z, "predatBO")}>🗂️ Předat do back office →</button>
+              )}
               <span style={{ flex: 1 }} />
               {[["smlouva", "Smlouva", () => akce.vygenerovatSmlouvu(z)], ["plna_moc", "Plná moc", () => akce.vygenerovatPlnouMoc?.(z)]].map(([k, l, fn]) => {
                 const hot = z.dokumenty?.[k];
