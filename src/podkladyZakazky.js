@@ -144,8 +144,9 @@ export const SEKCE_PODKLADU = [
     { id: "prodejni_bez", label: "Prodejní cena bez DPH", zNabidky: true },
     { id: "naklady", label: "Náklady", zNabidky: true },
     { id: "marze", label: "Marže %", zNabidky: true },
-    { id: "provize_pct", label: "Provize OZ (%)" },
-    { id: "provize_kc", label: "Provize OZ (Kč)" },
+    { id: "marze_kc", label: "Marže (Kč, bez DPH)", zNabidky: true },
+    { id: "provize_pct", label: "Provize OZ (%)", zNabidky: true },
+    { id: "provize_kc", label: "Provize OZ (Kč)", zNabidky: true },
     { id: "popis_bo", label: "Popis pro BO", dlouhe: true },
   ] },
   { id: "dotace", nazev: "Dotace", ikona: "🏛️", typy: FV, pole: [
@@ -332,6 +333,16 @@ export function predvyplnitZNabidky(podklady, quote, zak) {
     if (naklad > 0) dopln("fakturace", "naklady", kc(naklad));
     const marze = naklad > 0 && c.bez > 0 ? Math.round(((c.bez - naklad) / naklad) * 1000) / 10 : z.marzePct;
     if (marze !== undefined && marze !== "" && marze !== null) dopln("fakturace", "marze", String(marze).replace(".", ","));
+    if (naklad > 0 && c.bez > 0) dopln("fakturace", "marze_kc", kc(c.bez - naklad));
+    // provize OZ jako ve FVE kalkulačce: základní (Kč) + plovoucí % z konečné ceny bez DPH;
+    // plovoucí % nezadané = doporučené podle marže kalkulace (1–10 %)
+    if (fve && c.bez > 0) {
+      const zakl = Number(fve.zakladniProvize) || 0;
+      const dop = Math.max(1, Math.min(10, (0.2 * (Number(fve.marze) || 0) - 0.05) * 100));
+      const pct = fve.plovouciProvizePct == null || fve.plovouciProvizePct === "" ? dop : Math.max(1, Math.min(10, Number(String(fve.plovouciProvizePct).replace(",", ".")) || 0));
+      dopln("fakturace", "provize_pct", String(Math.round(pct * 10) / 10).replace(".", ","));
+      dopln("fakturace", "provize_kc", kc(zakl + c.bez * (pct / 100)));
+    }
   }
 
   dopln("obecne", "oz", zak?.vlastnik_obchod);
