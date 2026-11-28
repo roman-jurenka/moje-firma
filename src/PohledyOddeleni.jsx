@@ -526,7 +526,7 @@ function SpecifikaceZakazky({ z, quote, kontext, onUlozit }) {
                 <div key={f.id} className="po-pole">
                   <label htmlFor={id} style={{ fontSize: 13, color: f.zbytecne ? C.mu : C.text }}>
                     {f.label}
-                    {f.zNabidky && <span style={{ display: "block", fontSize: 10, color: C.mu, marginTop: 1 }}>doplní se z potvrzené nabídky</span>}
+                    {f.zNabidky && <span style={{ display: "block", fontSize: 10, color: C.mu, marginTop: 1 }}>doplní se z nabídky</span>}
                     {f.zbytecne && <span title={`Navrženo k odstranění: ${f.zbytecne}`} style={{ display: "block", fontSize: 10, fontWeight: 700, color: C.org, marginTop: 1 }}>🗑 k odstranění? – {f.zbytecne}</span>}
                   </label>
                   <div style={{ minWidth: 0 }}>{vstup}</div>
@@ -758,11 +758,21 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
                         <tr>
                           <th style={{ width: "22%" }} />
                           {sk.map((q) => (
-                            <th key={q.id} style={{ textAlign: "left", padding: "6px 8px", borderBottom: `2px solid ${C.line}`, verticalAlign: "top", opacity: q.status === "Zamítnuto" ? 0.55 : 1 }}>
+                            <th key={q.id} style={{ textAlign: "left", padding: "6px 8px", borderBottom: `2px solid ${q.status === "Schváleno" ? "#16a34a" : C.line}`, background: q.status === "Schváleno" ? "#f0fdf4" : undefined, verticalAlign: "top", opacity: q.status === "Zamítnuto" ? 0.55 : 1 }}>
                               <button type="button" onClick={() => akce.otevritNabidku(q.id)} style={{ background: "none", border: "none", padding: 0, color: "#0369a1", cursor: "pointer", fontFamily: "inherit", fontSize: 13, fontWeight: 700, textAlign: "left" }}>
                                 {sk.length > 1 ? `Varianta ${q.verze || 1}` : (q.cislo || q.name)} ↗
                               </button>
                               <div style={{ fontSize: 11, fontWeight: 500, color: q.status === "Schváleno" ? "#166534" : C.sub }}>{sk.length > 1 && q.cislo ? `${q.cislo} · ` : ""}{q.status}</div>
+                              {q.status === "Schváleno"
+                                ? <div style={{ marginTop: 4, display: "inline-block", background: "#dcfce7", color: "#166534", fontSize: 11, fontWeight: 700, borderRadius: 6, padding: "2px 8px" }}>✓ Potvrzená varianta</div>
+                                : !sk.some((x) => x.status === "Schváleno") && q.status !== "Zamítnuto" && (
+                                  <button type="button" style={{ ...btnS(true, "#166534"), marginTop: 4, padding: "3px 10px", fontSize: 12 }}
+                                    onClick={() => { if (window.confirm(`Potvrdit ${sk.length > 1 ? `variantu ${q.verze || 1}` : "nabídku"} (${q.cislo || q.name})?
+
+Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako zamítnuté" : ""}, specifikace se bude doplňovat z ní a obchod se posune na Smlouvu.`)) akce.obchod(z, "souhlasi", { quoteId: q.id }); }}>
+                                    ✓ Potvrdit {sk.length > 1 ? "variantu" : "nabídku"}
+                                  </button>
+                                )}
                             </th>
                           ))}
                         </tr>

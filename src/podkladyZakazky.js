@@ -36,7 +36,7 @@ export const SEKCE_PODKLADU = [
     // baterie, regulace
     { id: "typ_baterie", label: "Typ baterií", zNabidky: true, z: "cenik:baterie" },
     { id: "pocet_baterii", label: "Počet baterií (ks)", zNabidky: true },
-    { id: "kapacita", label: "Celková kapacita (kWh)", zbytecne: "spočítá se z nabídky" },
+    { id: "kapacita", label: "Celková kapacita (kWh)", zNabidky: true },
     { id: "typ_regulace", label: "Typ regulace", zNabidky: true, z: "cenik:regulace" },
     { id: "pocet_slave", label: "Počet Slave" },
     { id: "chytra_zasuvka", label: "Typ chytré zásuvky" },
