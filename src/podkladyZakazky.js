@@ -57,7 +57,7 @@ export const SEKCE_PODKLADU = [
     { id: "konstrukce", label: "Typ konstrukce", zNabidky: true, z: "cenik:konstrukce", moznosti: ["Háky (taška)", "Háky (bobrovka)", "Trapéz — krátké profily", "Falc — svorky", "Rovná — zátěžová (balast)", "Rovná — kotvená"] },
     { id: "vyska_domu", label: "Výška domu (m)", moznosti: ["do 4 (přízemní)", "6", "8", "10", "nad 10 — lešení / plošina"] },
     // připojení
-    { id: "hdo_bezdrat", label: "Bezdrátové HDO", zbytecne: "už je v Pokynech pro elektrikáře (HDO trasa)", vyber: true, moznosti: ["Ne", "Ano"] },
+    { id: "hdo_bezdrat", label: "Bezdrátové HDO", vyber: true, moznosti: ["Ne", "Ano"] },
     { id: "monitoring", label: "Připojení monitoringu", vyber: true, moznosti: ["WiFi", "LAN", "GSM / 4G", "WiFi + extender", "Smartrouter"] },
     { id: "backup", label: "Back-up", zNabidky: true, moznosti: BACKUP },
     { id: "md_elektro", label: "MD Elektro", zNabidky: true },
@@ -138,12 +138,12 @@ export const SEKCE_PODKLADU = [
   { id: "fakturace", nazev: "Fakturace a back office", ikona: "💰", pole: [
     { id: "stavebni_povoleni", label: "Stavební povolení (vyřízení)", vyber: true, moznosti: ["Ne", "Ano"] },
     { id: "pujcka_esox", label: "Půjčka ESOX", vyber: true, moznosti: ["Ne", "Ano"] },
-    { id: "prodejni_cena", label: "Prodejní cena (s DPH)", zbytecne: "cena je v nabídce" },
-    { id: "konecna_cena", label: "Konečná cena", zbytecne: "konečná cena je v nabídce (sleva)" },
-    { id: "dph", label: "Sazba DPH", zbytecne: "DPH je v nabídce", vyber: true, moznosti: ["0 %", "12 %", "21 %"] },
-    { id: "prodejni_bez", label: "Prodejní cena bez DPH", zbytecne: "cena je v nabídce" },
-    { id: "naklady", label: "Náklady", zbytecne: "náklad je v interním nacenění" },
-    { id: "marze", label: "Marže %", zbytecne: "marže je v nabídce" },
+    { id: "prodejni_cena", label: "Prodejní cena (s DPH)", zNabidky: true },
+    { id: "konecna_cena", label: "Konečná cena", zNabidky: true },
+    { id: "dph", label: "Sazba DPH", zNabidky: true, vyber: true, moznosti: ["0 %", "12 %", "21 %"] },
+    { id: "prodejni_bez", label: "Prodejní cena bez DPH", zNabidky: true },
+    { id: "naklady", label: "Náklady", zNabidky: true },
+    { id: "marze", label: "Marže %", zNabidky: true },
     { id: "provize_pct", label: "Provize OZ (%)" },
     { id: "provize_kc", label: "Provize OZ (Kč)" },
     { id: "popis_bo", label: "Popis pro BO", dlouhe: true },
@@ -312,12 +312,20 @@ export function predvyplnitZNabidky(podklady, quote, zak) {
     const z = d.zakaznik || {};
     const c = konecnaCenaNabidky(d);
     const kc = (v) => `${Math.round(v).toLocaleString("cs-CZ")} Kč`;
-    if (c.bez > 0) {
-      dopln("fakturace", "prodejni_bez", kc(c.bez));
-      dopln("fakturace", "prodejni_cena", kc(c.s || c.bez * (1 + (c.dph || 21) / 100)));
+    const sDph = (bez, s) => s || bez * (1 + (c.dph ?? 21) / 100);
+    // prodejní = před slevou, konečná = po slevě (stejné, když sleva není)
+    const bez0 = Math.round(Number(z.cilovaCena) || 0) || c.bez;
+    if (bez0 > 0) {
+      dopln("fakturace", "prodejni_bez", kc(bez0));
+      dopln("fakturace", "prodejni_cena", kc(sDph(bez0, bez0 === c.bez ? c.s : Number(z.cenaSDph) || null)));
     }
+    if (c.bez > 0) dopln("fakturace", "konecna_cena", kc(sDph(c.bez, c.s)));
     if (c.dph != null && ["0", "12", "21"].includes(String(c.dph))) dopln("fakturace", "dph", `${c.dph} %`);
-    if (z.marzePct !== undefined && z.marzePct !== "" && z.marzePct !== null) dopln("fakturace", "marze", String(z.marzePct).replace(".", ","));
+    // náklad z kalkulace FVE; marže = přirážka konečné ceny k nákladu (jako v Nacenění)
+    const naklad = Math.round(Number(z.nakladKalkulace) || 0);
+    if (naklad > 0) dopln("fakturace", "naklady", kc(naklad));
+    const marze = naklad > 0 && c.bez > 0 ? Math.round(((c.bez - naklad) / naklad) * 1000) / 10 : z.marzePct;
+    if (marze !== undefined && marze !== "" && marze !== null) dopln("fakturace", "marze", String(marze).replace(".", ","));
   }
 
   dopln("obecne", "oz", zak?.vlastnik_obchod);
