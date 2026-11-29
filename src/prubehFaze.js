@@ -43,8 +43,12 @@ const ZAKLAD_FAZI = [
     { id: "faktura", text: "Zálohová faktura vystavená", zalohovaFaktura: true },
     { id: "zaplacena", text: "Záloha zaplacená", brana: true },
   ] },
-  { id: "dokumentace", sekce: "bo", nazev: "Dokumentace", typy: { FVR: "o", SRV: "-", HRM: "o", ELK: "o", REA: "-" }, ukoly: [
-    { id: "projekt", text: "Projekt / schéma zapojení hotové" },
+  // Projekt: FVE mají typové projekty (vybere se jeden), hromosvod a elektroinstalace vždy individuální projekt.
+  { id: "dokumentace", sekce: "bo", nazev: "Projekt", typy: { FVR: "o", SRV: "-", REA: "-" }, ukoly: [
+    { id: "typovy", text: "Typový projekt vybraný", jenTypy: ["FVE", "FVR", "FVO"], typovyProjekt: true },
+    { id: "ind_zadan", text: "Individuální projekt zadaný projektantovi", jenTypy: ["HRM", "ELK"] },
+    { id: "ind_hotovy", text: "Individuální projekt hotový", jenTypy: ["HRM", "ELK"] },
+    { id: "projekt", text: "Projekt / schéma zapojení hotové", krome: ["FVE", "FVR", "FVO", "HRM", "ELK"] },
   ] },
   { id: "distributor", sekce: "bo", nazev: "Distributor", typy: { FVR: "o", FVO: "o", SRV: "-", HRM: "-", ELK: "o", REA: "-" }, ukoly: [
     // auto "m_…" = úkol se odškrtne sám, když je vyplněný úřední milník (milnikyZakazky.js)

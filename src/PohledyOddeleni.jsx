@@ -652,7 +652,7 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
     const menu = [["prehled", "Přehled"], ["nabidka", `Nabídka${hz?.skupina?.length > 1 ? ` (${hz.skupina.length} varianty)` : ""}`], ["elektrarna", fve ? "Informace elektrárny" : "Informace k zakázce"]];
     const karta = { background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: 14 };
     return (
-      <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div style={{ display: "flex", flexDirection: "column", gap: 12, textAlign: "left" }}>
         <style>{CSS}</style>
         <div style={{ ...karta, padding: "12px 14px 0" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
@@ -896,7 +896,7 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 12, textAlign: "left" }}>
       <style>{CSS}</style>
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <span style={{ fontSize: 13, color: C.sub }}>Obchodník:</span>
@@ -1017,13 +1017,18 @@ function TydenRealizace({ zakazky, calendarEvents, dnes, onOtevrit }) {
   );
 }
 
-// ═══ BACK OFFICE: Přehled + tři složky (Distribuce · Materiál · Fakturace) ═══
+// ═══ BACK OFFICE: Přehled + složky (Projekt · Distribuce · Dotace · Materiál · Fakturace) ═══
 // Úkoly fází back office se rozdělí do oblastí; každá oblast ukazuje, co je ve
 // zpoždění, co je k řešení a na co se čeká. Když jsou všechny oblasti hotové,
 // nabídne se „Předat do realizace“ (kancelář pak čeká na dokončení realizace).
+// Typové projekty FVE (doplní se, až budou názvy) — do té doby se název napíše ručně.
+const TYPOVE_PROJEKTY_FVE = [
+  { id: "R-DC1T1-16P+BPAC", popis: "FVE ohřev vody — DC jistič B16, SPD T1+T2, přepínač Back-UP/VYP/BP, výstup topná tyč (A-Z TRADERS)" },
+];
 const BO_OBLASTI = [
+  { id: "projekt", nazev: "Projekt", ikona: "📐", faze: ["dokumentace"] },
   { id: "distribuce", nazev: "Distribuce", ikona: "⚡", faze: ["distributor"] },
-  { id: "dokumenty", nazev: "Dokumenty a dotace", ikona: "📑", faze: ["dokumentace", "dotace"] },
+  { id: "dotace", nazev: "Dotace", ikona: "💶", faze: ["dotace"] },
   { id: "material", nazev: "Materiál", ikona: "📦", faze: ["material"] },
   { id: "fakturace", nazev: "Fakturace", ikona: "🧾", faze: ["zaloha"] },
 ];
@@ -1032,6 +1037,7 @@ const CEKA_NA = {
   "zaloha.zaplacena": "na zaplacení zálohy",
   "distributor.souhlas": "na souhlas distributora",
   "distributor.egd_sop": "na smlouvu o připojení od EG.D",
+  "dokumentace.ind_hotovy": "na projektanta",
   "material.termin": "na potvrzení termínu zákazníkem",
 };
 function stavOblasti(zv, oblast, auto, st, dnes) {
@@ -1149,7 +1155,17 @@ function BackOffice({ rows, poznamky, zakaznik, ja, dnes, autoZ, kodZakazky, akc
                     </label>
                   )}
                 </div>
-                {s.ukoly.map(({ f, u, hot }) => (
+                {s.ukoly.map(({ f, u, hot }) => u.typovyProjekt ? (
+                  // FVE: výběr typového projektu (seznam TYPOVE_PROJEKTY_FVE, jinak napsat ručně)
+                  <div key={`${f.id}.${u.id}`} style={{ fontSize: 13, padding: "3px 0" }}>
+                    <div style={{ color: hot ? "#166534" : C.text, fontWeight: 600, marginBottom: 3 }}>{hot ? "✓ " : ""}Typový projekt</div>
+                    <input key={z.podklady?.projekt?.typovy || ""} list="typove-projekty-fve" aria-label="Typový projekt" placeholder="vyber nebo napiš typový projekt"
+                      defaultValue={z.podklady?.projekt?.typovy || ""} style={{ ...inpS, width: "100%" }}
+                      onBlur={(e) => { if (e.target.value.trim() !== (z.podklady?.projekt?.typovy || "")) akce.vybratTypovyProjekt?.(z, e.target.value); }}
+                      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
+                    <datalist id="typove-projekty-fve">{TYPOVE_PROJEKTY_FVE.map((t) => <option key={t.id} value={t.id}>{t.popis}</option>)}</datalist>
+                  </div>
+                ) : (
                   <label key={`${f.id}.${u.id}`} style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, padding: "3px 0", color: hot ? C.sub : C.text, cursor: u.auto ? "default" : "pointer" }}>
                     <input type="checkbox" checked={hot} disabled={!!u.auto} onChange={() => akce.toggleUkol(zv, f, u)} style={{ marginTop: 3 }} />
                     <span style={{ textDecoration: hot ? "line-through" : "none" }}>{u.text}{u.auto && <span style={{ fontSize: 11, color: C.mu }}> (odškrtne se samo)</span>}</span>
@@ -1164,7 +1180,7 @@ function BackOffice({ rows, poznamky, zakaznik, ja, dnes, autoZ, kodZakazky, akc
             placeholder="např. žádost o připojení podána, čeká se na distributora"
             onZapsat={(d) => akce.zapsatPoznamku(z, { ...d, odd: "bo" })} />
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
-            {p.hotovo ? tlacitkoPredat(p) : <span style={{ fontSize: 12, color: C.sub, alignSelf: "center" }}>Předat do realizace půjde, až budou distribuce, materiál i fakturace hotové.</span>}
+            {p.hotovo ? tlacitkoPredat(p) : <span style={{ fontSize: 12, color: C.sub, alignSelf: "center" }}>Předat do realizace půjde, až budou všechny složky hotové.</span>}
             <span style={{ flex: 1 }} />
             <button type="button" style={btnS(false)} onClick={() => akce.otevrit(z.id, "bo")}>Celá zakázka ↗</button>
           </div>
@@ -1187,7 +1203,7 @@ function BackOffice({ rows, poznamky, zakaznik, ja, dnes, autoZ, kodZakazky, akc
   const aktivniOblast = BO_OBLASTI.find((x) => x.id === tab);
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 12, textAlign: "left" }}>
       <style>{CSS}</style>
 
       {/* Hlavní rozdělení: Přehled · Distribuce · Materiál · Fakturace */}
@@ -1339,7 +1355,7 @@ function PohledOddeleniRe({ odd, rows, poznamky, zakaznik, ja, dnes, autoZ, cale
     .map((f) => ({ f, ks: vybrane.filter(({ st }) => st[odd].faze === f.id).sort((a, b) => (a.st[odd].termin || "9999").localeCompare(b.st[odd].termin || "9999")) }));
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+    <div style={{ display: "flex", flexDirection: "column", gap: 12, textAlign: "left" }}>
       <style>{CSS}</style>
       {odd === "re" && <TydenRealizace zakazky={moje.map((x) => x.z)} calendarEvents={calendarEvents} dnes={dnes} onOtevrit={(id) => setOtevreno(id)} />}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>

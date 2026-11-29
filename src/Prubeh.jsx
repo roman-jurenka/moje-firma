@@ -1270,6 +1270,15 @@ export default function Prubeh({
     prohra: (zak) => prohrano(zak),
     otevrit: (id, odd) => { otevritOkno(id); if (odd && odd !== "ob") setOddVyber(odd); },
     toggleUkol: (zv, f, u) => toggleUkol(zv, f, u),
+    // Typový projekt FVE: uloží se do podkladů a odškrtne úkol Projektu (prázdný název = zrušit)
+    vybratTypovyProjekt: async (zak, nazev) => {
+      const real = rows.find((r) => r.id === zak.id) || zak;
+      const n = String(nazev || "").trim();
+      const podklady = { ...(real.podklady || {}), projekt: { ...(real.podklady?.projekt || {}), typovy: n || null } };
+      const hotove_ukoly = { ...(real.hotove_ukoly || {}), "dokumentace.typovy": !!n };
+      const ok = await uloz(real, { podklady, hotove_ukoly }, n ? `Typový projekt: ${n}.` : "Typový projekt zrušen.");
+      if (ok) ukazHlasku(n ? `✓ Typový projekt: ${n}` : "Typový projekt zrušen");
+    },
     // Termín jedné složky back office (distribuce, dokumenty, materiál, fakturace)
     ulozitTerminOblasti: async (zak, oblast, nazevOblasti, iso) => {
       const real = rows.find((r) => r.id === zak.id) || zak;
@@ -1292,7 +1301,7 @@ export default function Prubeh({
       const real = rows.find((r) => r.id === zak.id) || zak;
       const zv = pohledOdd(real, "bo");
       if (zv._odd !== "bo") return;
-      if (!(await zeptat({ titulek: "Předat do realizace?", text: `${real.nazev}\n\nBack office má distribuci, materiál i fakturaci hotové. Zakázka přejde realizaci, kancelář se k ní vrátí až při uzavření.`, potvrdit: "Předat do realizace" }))) return;
+      if (!(await zeptat({ titulek: "Předat do realizace?", text: `${real.nazev}\n\nBack office má všechny složky hotové (projekt, distribuce, dotace, materiál, fakturace). Zakázka přejde realizaci, kancelář se k ní vrátí až při uzavření.`, potvrdit: "Předat do realizace" }))) return;
       setPracuji(true);
       try {
         const ok = await presunOddeleni(zv, FAZE_CEKA_RE, "Back office hotový — předáno do realizace.");
