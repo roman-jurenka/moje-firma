@@ -11,7 +11,7 @@ import { bezDiakritiky } from "./hledani.js";
 import { sekceProTyp, moznostiPole, predvyplnitZNabidky, sSlozenymi, slozitNazev } from "./podkladyZakazky.js";
 import { specifikaceZNabidky } from "./dokumentyZakazky.js";
 import { radkyPorovnani, stahnoutPorovnani } from "./porovnaniNabidek.js";
-import { typoveProjekty, projektById } from "./typoveProjekty.js";
+import { typoveProjekty, projektById, kontextProjektu, doporucenyProjekt } from "./typoveProjekty.js";
 import EditorProjektu from "./EditorProjektu.jsx";
 
 // ── drobnosti ──
@@ -1085,6 +1085,53 @@ function StavOblastiChip({ s }) {
   );
 }
 
+// Výběr typového projektu: karty projektů pro typ zakázky, doporučený nahoře a zeleně.
+export function VyberProjektu({ z, hot, kontext, akce, onUpravit }) {
+  const [rucne, setRucne] = useState(false);
+  const vybrany = z.podklady?.projekt?.typovy || "";
+  const dop = doporucenyProjekt(kontext);
+  const seznam = typoveProjekty(z.typ);
+  const serazene = dop.projekt ? [dop.projekt, ...seznam.filter((p) => p !== dop.projekt)] : seznam;
+  const aktivni = projektById(vybrany) || (!vybrany ? dop.projekt : null);
+  const kdy = z.podklady?.projekt?.vygenerovano;
+  return (
+    <div style={{ fontSize: 13, padding: "3px 0" }}>
+      <div style={{ color: hot ? "#166534" : C.text, fontWeight: 600, marginBottom: 4 }}>{hot ? "✓ " : ""}Typový projekt</div>
+      {!dop.projekt && <div style={{ background: "#fef3c7", color: "#92400e", borderRadius: 8, padding: "5px 8px", marginBottom: 6, fontSize: 12 }}>{dop.duvod}</div>}
+      <div role="radiogroup" aria-label="Typový projekt" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        {serazene.map((p) => {
+          const jeDop = p === dop.projekt, jeVyb = vybrany === p.id;
+          return (
+            <button key={p.id} type="button" role="radio" aria-checked={jeVyb} title={p.popis}
+              onClick={() => { if (!jeVyb) akce.vybratTypovyProjekt?.(z, p.id); }}
+              style={{ textAlign: "left", fontFamily: "inherit", cursor: "pointer", borderRadius: 10, padding: "7px 10px",
+                border: `2px solid ${jeVyb ? "#15803d" : jeDop ? "#86efac" : C.line}`, background: jeDop ? "#dcfce7" : "#fff" }}>
+              <div style={{ display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                <span aria-hidden="true" style={{ fontSize: 14, color: jeVyb ? "#15803d" : C.mu }}>{jeVyb ? "◉" : "○"}</span>
+                <b style={{ fontSize: 13, color: C.text, flex: 1, minWidth: 160 }}>{p.id}</b>
+                {jeDop && <span style={{ background: "#16a34a", color: "#fff", fontSize: 11, fontWeight: 800, borderRadius: 999, padding: "2px 8px" }}>✓ pro tuto zakázku</span>}
+              </div>
+              {jeDop && <div style={{ fontSize: 12, color: "#166534", marginTop: 2, marginLeft: 20 }}>{dop.duvod}</div>}
+            </button>
+          );
+        })}
+      </div>
+      {vybrany && !projektById(vybrany) && <div style={{ marginTop: 6, fontSize: 12, color: C.sub }}>Vybráno ručně: <b>{vybrany}</b></div>}
+      <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
+        {aktivni?.sablona && <button type="button" style={btnS(true, "#15803d")} onClick={() => onUpravit(aktivni)}>✏️ Upravit a vygenerovat projekt</button>}
+        {kdy && <span style={{ fontSize: 12, color: C.sub }}>vygenerováno {new Date(kdy).toLocaleDateString("cs-CZ")}</span>}
+        <span style={{ flex: 1 }} />
+        <button type="button" onClick={() => setRucne(!rucne)} style={{ background: "none", border: "none", color: C.sub, fontSize: 12, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline" }}>jiný projekt…</button>
+      </div>
+      {rucne && (
+        <input autoFocus aria-label="Jiný typový projekt" placeholder="napiš název projektu a Enter" defaultValue={projektById(vybrany) ? "" : vybrany}
+          style={{ ...inpS, width: "100%", marginTop: 6 }}
+          onKeyDown={(e) => { if (e.key === "Enter") { akce.vybratTypovyProjekt?.(z, e.currentTarget.value); setRucne(false); } }} />
+      )}
+    </div>
+  );
+}
+
 function BackOffice({ rows, quotes = [], poznamky, zakaznik, ja, dnes, autoZ, kodZakazky, akce }) {
   const [editor, setEditor] = useState(null); // { z, projekt }
   const o = oddeleniById.bo;
@@ -1158,26 +1205,10 @@ function BackOffice({ rows, quotes = [], poznamky, zakaznik, ja, dnes, autoZ, ko
                   )}
                 </div>
                 {s.ukoly.map(({ f, u, hot }) => u.typovyProjekt ? (
-                  // FVE: výběr typového projektu (seznam TYPOVE_PROJEKTY_FVE, jinak napsat ručně)
-                  <div key={`${f.id}.${u.id}`} style={{ fontSize: 13, padding: "3px 0" }}>
-                    <div style={{ color: hot ? "#166534" : C.text, fontWeight: 600, marginBottom: 3 }}>{hot ? "✓ " : ""}Typový projekt</div>
-                    <input key={z.podklady?.projekt?.typovy || ""} list="typove-projekty-fve" aria-label="Typový projekt" placeholder="vyber nebo napiš typový projekt"
-                      defaultValue={z.podklady?.projekt?.typovy || ""} style={{ ...inpS, width: "100%" }}
-                      onBlur={(e) => { if (e.target.value.trim() !== (z.podklady?.projekt?.typovy || "")) akce.vybratTypovyProjekt?.(z, e.target.value); }}
-                      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
-                    <datalist id="typove-projekty-fve">{typoveProjekty(z.typ).map((t) => <option key={t.id} value={t.id}>{t.popis}</option>)}</datalist>
-                    {(() => {
-                      const pr = projektById(z.podklady?.projekt?.typovy) || (!z.podklady?.projekt?.typovy && typoveProjekty(z.typ).length === 1 ? typoveProjekty(z.typ)[0] : null);
-                      if (!pr?.sablona) return null;
-                      const kdy = z.podklady?.projekt?.vygenerovano;
-                      return (
-                        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 6 }}>
-                          <button type="button" style={btnS(true, "#15803d")} onClick={() => setEditor({ z, projekt: pr })}>✏️ Upravit a vygenerovat projekt</button>
-                          {kdy && <span style={{ fontSize: 12, color: C.sub }}>vygenerováno {new Date(kdy).toLocaleDateString("cs-CZ")}</span>}
-                        </div>
-                      );
-                    })()}
-                  </div>
+                  // FVE: výběr typového projektu — doporučený (podle back-upu z nabídky / specifikace) zeleně
+                  <VyberProjektu key={`${f.id}.${u.id}`} z={z} hot={hot} akce={akce}
+                    kontext={kontextProjektu({ zakaznik: zakaznik(z.customer_id), z, kodZakazky: kodZakazky(z), quote: quotes.find((q) => q.id === z.quote_id) || null, projektant: ja })}
+                    onUpravit={(pr) => setEditor({ z, projekt: pr })} />
                 ) : (
                   <label key={`${f.id}.${u.id}`} style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, padding: "3px 0", color: hot ? C.sub : C.text, cursor: u.auto ? "default" : "pointer" }}>
                     <input type="checkbox" checked={hot} disabled={!!u.auto} onChange={() => akce.toggleUkol(zv, f, u)} style={{ marginTop: 3 }} />

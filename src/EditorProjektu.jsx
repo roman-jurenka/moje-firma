@@ -61,12 +61,13 @@ export default function EditorProjektu({ projekt, z, zakaznik, kodZakazky, quote
       <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 14, flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "10px 16px", borderBottom: "1px solid #e2e8f0", flexWrap: "wrap" }}>
           <b style={{ fontSize: 16, flex: 1, minWidth: 200 }}>📐 {projekt.id}</b>
-          <button type="button" onClick={vychozi} style={{ border: "1px solid #cbd5e1", background: "#fff", borderRadius: 8, padding: "7px 12px", cursor: "pointer", fontFamily: "inherit" }}>Výchozí hodnoty</button>
+          <button type="button" onClick={vychozi} style={{ border: "1px solid #cbd5e1", background: "#fff", borderRadius: 8, padding: "7px 12px", cursor: "pointer", fontFamily: "inherit" }}>↻ Načíst ze specifikace / nabídky</button>
           <button type="button" disabled={pracuji} onClick={vygenerovat} style={{ border: "none", background: "#15803d", color: "#fff", fontWeight: 700, borderRadius: 8, padding: "8px 14px", cursor: "pointer", fontFamily: "inherit" }}>{pracuji ? "Generuji…" : "📄 Vygenerovat projekt"}</button>
           <button type="button" onClick={onZavrit} aria-label="Zavřít" style={{ border: "none", background: "none", fontSize: 22, cursor: "pointer", lineHeight: 1 }}>×</button>
         </div>
         <div style={{ flex: 1, display: "grid", gridTemplateColumns: "minmax(260px, 340px) minmax(0, 1fr)", minHeight: 0 }}>
           <div style={{ overflowY: "auto", padding: 14, borderRight: "1px solid #e2e8f0", display: "flex", flexDirection: "column", gap: 8 }}>
+            <div style={{ fontSize: 12, color: "#475569", background: "#f1f5f9", borderRadius: 8, padding: "6px 8px" }}>Předvyplněno ze Specifikace díla, co tam chybí, z nabídky. Úpravy tady platí jen pro projekt.</div>
             <div style={nadpis}>Parametry</div>
             {projekt.parametry.map(pole)}
             <div style={{ ...nadpis, marginTop: 12 }}>Razítko</div>

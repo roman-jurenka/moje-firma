@@ -37,7 +37,7 @@ export const TYPOVE_PROJEKTY = [
     parametry: [
       { id: "panely_pocet", label: "Počet panelů", typ: "number", vychozi: (c) => c.panelyKs || 6 },
       { id: "panel_typ", label: "Typ panelu", vychozi: (c) => c.panelTyp || "AIKO 450Wp" },
-      { id: "bojler", label: "Typ bojleru / ohřívače", vychozi: () => "Topná Patrona" },
+      { id: "bojler", label: "Typ bojleru / ohřívače", vychozi: (c) => c.bojler || "Topná Patrona" },
     ],
     razitko: [
       ...RAZITKO_ZAKLAD,
@@ -72,7 +72,7 @@ export const TYPOVE_PROJEKTY = [
   },
   {
     id: "FVE hybrid s baterií — back-up zásuvky u technologie",
-    typy: ["FVE"],
+    typy: ["FVE", "FVR"],
     popis: "Přehledové schéma hybridní FVE (ČEZ): 2 řetězce panelů, hybridní střídač s baterií, rozvaděče R-FVE-DC (DC2T2), R-FVE-Z3 (back-up zásuvky u technologie), R-FVE-M4; řízení výkonu 0/100 % a blokace tepelných spotřebičů z HDO. List 1 přehled, list 2 DC rozvaděč.",
     sablona: "/projekty/fve-hybrid-backup-zasuvky.pdf",
     soubor: "Schema_FVE_hybrid",
@@ -88,7 +88,7 @@ export const TYPOVE_PROJEKTY = [
       { id: "baterie_modul", label: "Baterie — modul (s kWh)", vychozi: (c) => c.baterieModul || "Pylontech Force H2 3,55" },
       { id: "baterie_ks", label: "Baterie — počet modulů", typ: "number", vychozi: (c) => c.baterieKs || 3 },
       { id: "baterie_napeti", label: "Baterie — napětí", vychozi: () => "288V (324V)" },
-      { id: "baterie_kabel", label: "Baterie — kabel/set", vychozi: (c) => `set ${slova(c.baterieModul || "Pylontech")[0]} Powercube` },
+      { id: "baterie_kabel", label: "Baterie — kabel/set", vychozi: (c) => (/pylontech/i.test(c.baterieModul || "Pylontech") ? "set Pylontech Powercube" : "BAT kabel dle výrobce baterie") },
     ],
     razitko: [
       ...RAZITKO_ZAKLAD,
@@ -99,8 +99,9 @@ export const TYPOVE_PROJEKTY = [
       const celkem = (h) => cislo(h.retezec1) + cislo(h.retezec2);
       const panely = (h) => `${h.panel_typ || ""} ${h.panel_wp || ""} Wp`.trim();
       const vykon = (h) => `celkový instalovaný výkon ${celkem(h) * cislo(h.panel_wp)} Wp`;
+      const deleniModulu = (h) => { const n = slova(h.baterie_modul).length; return n >= 4 ? n - 2 : 1; };
       const modulBezKwh = (h) => slova(h.baterie_modul).filter((w) => !/^\d+([.,]\d+)?$/.test(w)).join(" ");
-      const kwh = (h) => cislo(String(h.baterie_modul || "").match(/(\d+(?:[.,]\d+)?)\s*(?:kWh)?\s*$/)?.[1]);
+      const kwh = (h) => { const k = cislo(String(h.baterie_modul || "").match(/(\d+(?:[.,]\d+)?)\s*(?:kWh)?\s*$/)?.[1]); return k > 0 && k < 100 ? k : 0; };
       const retezec = (n) => [
         { text: (h) => (cislo(h[n]) ? `SOLÁRNÍ PANELY ŘETĚZEC ${cislo(h[n])} panelů` : "") },
         { text: (h) => (cislo(h[n]) ? `${cislo(h[n]) * cislo(h.panel_wp)} Wp (${cislo(h[n])}x${cislo(h.panel_wp)}W)` : ""), sx: 0.833 },
@@ -119,10 +120,10 @@ export const TYPOVE_PROJEKTY = [
         { text: (h) => `střídač ${slova(h.stridac)[0] || ""}`.trim(), x: 259.97, y: 510.62, size: 7.92, sx: 0.733, max: 75 },
         { text: (h) => slova(h.stridac).slice(1).join(" "), x: 259.97, y: 500.3, size: 7.92, sx: 0.8, max: 75 },
         { text: (h) => `střídač ${slova(h.stridac)[0] || ""}`.trim(), x: 253.73, y: 256.39, size: 7.92, sx: 0.733, max: 75 },
-        { text: (h) => slova(h.baterie_modul).slice(0, -2).join(" "), x: 42.72, y: 404.76, size: 6.96, max: 70 },
-        { text: (h) => slova(h.baterie_modul).slice(-2).join(" "), x: 53.76, y: 396.6, size: 6.96, max: 60 },
+        { text: (h) => slova(h.baterie_modul).slice(0, deleniModulu(h)).join(" "), x: 42.72, y: 404.76, size: 6.96, max: 70 },
+        { text: (h) => slova(h.baterie_modul).slice(deleniModulu(h)).join(" "), x: 53.76, y: 396.6, size: 6.96, max: 60 },
         { text: (h) => h.baterie_napeti, x: 50.4, y: 350.98, size: 7.92, sx: 0.8, max: 70 },
-        { text: (h) => (h.baterie_modul ? `${cislo(h.baterie_ks)}x${modulBezKwh(h).toUpperCase()} ${czk(kwh(h))}kWh-${czk(kwh(h) * cislo(h.baterie_ks))}kWh` : ""), x: 19.92, y: 303.7, size: 7.92, sx: 0.733, max: 150 },
+        { text: (h) => (h.baterie_modul ? `${cislo(h.baterie_ks)}x${modulBezKwh(h).toUpperCase()}${kwh(h) ? ` ${czk(kwh(h))}kWh-${czk(kwh(h) * cislo(h.baterie_ks))}kWh` : ""}` : ""), x: 19.92, y: 303.7, size: 7.92, sx: 0.733, max: 150 },
         { text: (h) => h.baterie_kabel, x: 130.34, y: 401.16, size: 6.48, sx: 0.833, max: 110 },
         // razítko
         { text: (h) => h.ico, x: 438.1, y: 166.85, size: 7.92, max: 50 },
@@ -161,26 +162,53 @@ export function hodnotyProjektu(projekt, kontext = {}, ulozene = {}) {
   return h;
 }
 
-// Kontext pro výchozí hodnoty: zákazník, adresa realizace, číslo zakázky, panely/střídač/baterie z nabídky.
+// Výrobce střídače podle typového označení (ceník má často jen „GW10K-ET“)
+const VYROBCI_STRIDACU = [[/^GW\d/i, "Goodwe"], [/^(X1|X3)-/i, "Solax"], [/^SUN-/i, "Deye"], [/^SUN2000/i, "Huawei"], [/^SYMO|^PRIMO|^GEN24/i, "Fronius"]];
+const sVyrobcem = (t) => {
+  const s = String(t || "").trim();
+  const v = VYROBCI_STRIDACU.find(([re]) => re.test(s));
+  return v && !s.toLowerCase().startsWith(v[1].toLowerCase()) ? `${v[1]} ${s}` : s;
+};
+const bezBez = (t) => (t && !/^bez\b/i.test(String(t).trim()) ? String(t).trim() : "");
+
+// Kontext pro výchozí hodnoty. Přednost má Specifikace díla (podklady zakázky),
+// pak nabídka (quote.data.fve), pak zákazník.
 export function kontextProjektu({ zakaznik, z, kodZakazky, quote, projektant }) {
   const fve = quote?.data?.fve || {};
-  const panel = fve.panel;
-  const nazevPanelu = String(panel?.name || "");
-  const wp = Number(nazevPanelu.match(/(\d{3})\s*w/i)?.[1]) || null;
-  const realne = (x) => x?.name && Number(x.qty ?? 1) > 0;
+  const tech = z?.podklady?.technicka || {};
+  const adr = z?.podklady?.adresa || {};
+  const realne = (x) => bezBez(x?.name) && Number(x.qty ?? 1) > 0;
+  const nazevPanelu = bezBez(tech.typ_panelu) || (realne(fve.panel) ? String(fve.panel.name) : "");
+  const panelyKs = cislo(tech.pocet_panelu) || (realne(fve.panel) ? Number(fve.panel.qty) : 0) || null;
+  const stridac = bezBez(tech.typ_stridace) || (realne(fve.stridac) ? fve.stridac.name : "");
+  const baterie = bezBez(tech.typ_baterie) || (realne(fve.baterie) ? fve.baterie.name : "");
+  const baterieKs = cislo(tech.pocet_baterii) || (realne(fve.baterie) ? Number(fve.baterie.qty) : 0) || null;
+  const bojler = bezBez(tech.typ_bojleru) || bezBez(tech.patrona) || (realne(fve.bojler) ? fve.bojler.name : "");
+  const backup = bezBez(tech.backup) || (realne(fve.backup) ? fve.backup.name : "") || (/^bez/i.test(String(tech.backup || "")) ? "Bez back-upu" : "");
   return {
     jmeno: zakaznik?.name || zakaznik?.company || "",
-    adresa: z?.misto_adresa || zakaznik?.address || "",
+    adresa: adr.adresa || z?.misto_adresa || zakaznik?.address || "",
     cisloZak: kodZakazky || quote?.cislo || "",
-    panelyKs: Number(panel?.qty) || null,
+    panelyKs,
     panelTyp: nazevPanelu ? nazevPanelu.replace(/(\d{3})\s*wp?\b/i, "$1Wp").toUpperCase().replace(/WP$/, "Wp") : "",
-    panelWp: wp,
+    panelWp: Number(nazevPanelu.match(/(\d{3})\s*w/i)?.[1]) || null,
     panelVyrobce: nazevPanelu ? nazevPanelu.replace(/\s*\d{3}\s*wp?\b.*$/i, "").trim() : "",
-    stridac: realne(fve.stridac) ? String(fve.stridac.name).trim() : "",
-    baterieModul: realne(fve.baterie) ? String(fve.baterie.name).replace(/\s*kWh\b/i, "").trim() : "",
-    baterieKs: realne(fve.baterie) ? Number(fve.baterie.qty) || null : null,
+    stridac: sVyrobcem(stridac),
+    baterieModul: String(baterie).replace(/^.*?Energy Storage System\s*-\s*/i, "").replace(/\s*kWh\b/i, "").trim(),
+    baterieKs,
+    bojler,
+    backup,
+    typ: z?.typ || "",
     projektant,
   };
+}
+
+// Který typový projekt sedí na zakázku (podle typu a back-upu z nabídky / specifikace).
+export function doporucenyProjekt(kontext) {
+  const b = String(kontext.backup || "");
+  if (kontext.typ === "FVO") return { projekt: TYPOVE_PROJEKTY[0], duvod: "FVE ohřev vody" };
+  if (/okruh|zásuv|zasuv|vybran/i.test(b)) return { projekt: TYPOVE_PROJEKTY[1], duvod: `back-up: ${b}` };
+  return { projekt: null, duvod: b ? `back-up: ${b} — typový projekt pro tuto variantu zatím není` : "back-up není v nabídce ani ve specifikaci" };
 }
 
 const cache = {};
