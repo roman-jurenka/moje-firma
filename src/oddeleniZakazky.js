@@ -100,11 +100,12 @@ export const oddPoTerminu = (z, dnes, st = stavOddeleni(z)) => (z.stav === "otev
 // Když realizace skončí a kancelář čeká, kancelář pokračuje uzavřením.
 export function posunOdd(z, st, odd, cil, { ted, termin, kdo }) {
   const nove = { bo: { ...st.bo }, re: { ...st.re } };
-  const zaznam = (f) => ({ faze: f.id, od: ted, termin: f.id === CEKA || f.id === HOTOVO ? null : termin(f), kdo: kdo(f) });
-  nove[odd] = zaznam(cil);
+  // terminy = termíny složek back office (distribuce, materiál…) — při posunu zůstávají
+  const zaznam = (f, o) => ({ faze: f.id, od: ted, termin: f.id === CEKA || f.id === HOTOVO ? null : termin(f), kdo: kdo(f), ...(st[o]?.terminy ? { terminy: st[o].terminy } : {}) });
+  nove[odd] = zaznam(cil, odd);
   if (odd === "re" && cil.id === HOTOVO && nove.bo.faze === CEKA) {
     const u = prvniFazeOdd(z, "bo", true);
-    if (u) nove.bo = zaznam(u);
+    if (u) nove.bo = zaznam(u, "bo");
   }
   return nove;
 }

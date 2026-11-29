@@ -1270,6 +1270,14 @@ export default function Prubeh({
     prohra: (zak) => prohrano(zak),
     otevrit: (id, odd) => { otevritOkno(id); if (odd && odd !== "ob") setOddVyber(odd); },
     toggleUkol: (zv, f, u) => toggleUkol(zv, f, u),
+    // Termín jedné složky back office (distribuce, dokumenty, materiál, fakturace)
+    ulozitTerminOblasti: async (zak, oblast, nazevOblasti, iso) => {
+      const real = rows.find((r) => r.id === zak.id) || zak;
+      const st = stavOddeleni(real);
+      const bo = { ...st.bo, terminy: { ...(st.bo?.terminy || {}), [oblast]: iso || null } };
+      const ok = await uloz(real, { oddeleni: { bo, re: st.re } }, `Back office · ${nazevOblasti}: termín ${iso ? iso.split("-").reverse().join(".") : "zrušen"}.`);
+      if (ok) ukazHlasku(`✓ Termín ${nazevOblasti.toLowerCase()} uložen`);
+    },
     // Už v obchodě se rozhodne, jestli řešíme distribuci (krok Distributor v back office).
     rozhodnoutDistribuci: async (zak, resime) => {
       const real = rows.find((r) => r.id === zak.id) || zak;

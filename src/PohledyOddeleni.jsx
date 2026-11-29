@@ -1022,7 +1022,8 @@ function TydenRealizace({ zakazky, calendarEvents, dnes, onOtevrit }) {
 // zpoždění, co je k řešení a na co se čeká. Když jsou všechny oblasti hotové,
 // nabídne se „Předat do realizace“ (kancelář pak čeká na dokončení realizace).
 const BO_OBLASTI = [
-  { id: "distribuce", nazev: "Distribuce", ikona: "⚡", faze: ["dokumentace", "distributor", "dotace"] },
+  { id: "distribuce", nazev: "Distribuce", ikona: "⚡", faze: ["distributor"] },
+  { id: "dokumenty", nazev: "Dokumenty a dotace", ikona: "📑", faze: ["dokumentace", "dotace"] },
   { id: "material", nazev: "Materiál", ikona: "📦", faze: ["material"] },
   { id: "fakturace", nazev: "Fakturace", ikona: "🧾", faze: ["zaloha"] },
 ];
@@ -1042,9 +1043,11 @@ function stavOblasti(zv, oblast, auto, st, dnes) {
   const dalsi = ukoly.find((x) => !x.hot);
   if (!dalsi) return { stav: "hotovo", ukoly };
   const ceka = CEKA_NA[`${dalsi.f.id}.${dalsi.u.id}`];
-  // zpoždění: oblast, ve které back office právě je, má prošlý termín
-  const zpozdeni = oblast.faze.includes(st.bo?.faze) && !!st.bo?.termin && st.bo.termin < dnes;
-  return { stav: ceka ? "ceka" : "resit", text: ceka ? `čeká ${ceka}` : dalsi.u.text, zpozdeni, ukoly, hotovo: ukoly.filter((x) => x.hot).length };
+  // termín složky (zadaný u zakázky); bez něj platí termín back office, když je zakázka právě v této složce
+  const vlastni = st.bo?.terminy?.[oblast.id] || null;
+  const termin = vlastni || (oblast.faze.includes(st.bo?.faze) ? st.bo?.termin || null : null);
+  const zpozdeni = !!termin && termin < dnes;
+  return { stav: ceka ? "ceka" : "resit", text: ceka ? `čeká ${ceka}` : dalsi.u.text, zpozdeni, termin, vlastni, ukoly, hotovo: ukoly.filter((x) => x.hot).length };
 }
 const hotovaOblast = (s) => s.stav === "hotovo" || s.stav === "nepotreba";
 // Tři distribuce (Specifikace → Odběrné místo → Distribuce)
@@ -1104,14 +1107,15 @@ function BackOffice({ rows, poznamky, zakaznik, ja, dnes, autoZ, kodZakazky, akc
       const zv = pohledOdd(z, "bo");
       const auto = autoZ(zv);
       const ob = Object.fromEntries(BO_OBLASTI.map((ob) => [ob.id, stavOblasti(zv, ob, auto, st, dnes)]));
-      return { z, st, zv, auto, ob, hotovo: BO_OBLASTI.every((x) => hotovaOblast(ob[x.id])) };
+      const terminy = BO_OBLASTI.map((x) => ob[x.id]).filter((s) => !hotovaOblast(s) && s.termin).map((s) => s.termin).sort();
+      return { z, st, zv, auto, ob, termin: terminy[0] || st.bo?.termin || null, hotovo: BO_OBLASTI.every((x) => hotovaOblast(ob[x.id])) };
     });
   const pocty = (id) => {
     const ks = polozky.map((p) => p.ob[id]).filter((s) => !hotovaOblast(s));
     return { celkem: ks.length, zpozdeni: ks.filter((s) => s.zpozdeni).length, ceka: ks.filter((s) => s.stav === "ceka").length };
   };
   const pripravene = polozky.filter((p) => p.hotovo);
-  const poTerminu = polozky.filter((p) => p.st.bo?.termin && p.st.bo.termin < dnes);
+  const poTerminu = polozky.filter((p) => !p.hotovo && p.termin && p.termin < dnes);
 
   const odznak = (n, bg, fg, title) => n > 0 && <span title={title} style={{ background: bg, color: fg, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: "1px 7px", marginLeft: 6 }}>{n}</span>;
   const nazevRadku = (z) => {
@@ -1136,7 +1140,15 @@ function BackOffice({ rows, poznamky, zakaznik, ja, dnes, autoZ, kodZakazky, akc
             if (s.stav === "nepotreba") return null;
             return (
               <div key={ob.id} style={{ background: "#fff", border: `1px solid ${s.zpozdeni ? C.red : C.line}`, borderRadius: 10, padding: "8px 12px" }}>
-                <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>{ob.ikona} {ob.nazev} <span style={{ color: C.mu, fontWeight: 400 }}>{s.ukoly.filter((x) => x.hot).length}/{s.ukoly.length}</span></div>
+                <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginBottom: 4 }}>
+                  <span style={{ fontSize: 13, fontWeight: 700, flex: 1 }}>{ob.ikona} {ob.nazev} <span style={{ color: C.mu, fontWeight: 400 }}>{s.ukoly.filter((x) => x.hot).length}/{s.ukoly.length}</span></span>
+                  {s.stav !== "hotovo" && (
+                    <label style={{ fontSize: 11, color: s.zpozdeni ? C.red : C.sub, display: "flex", alignItems: "center", gap: 4 }}>termín
+                      <input type="date" aria-label={`Termín — ${ob.nazev}`} value={s.vlastni || ""} style={{ ...inpS, padding: "2px 4px", fontSize: 12, borderColor: s.zpozdeni ? C.red : "#cbd5e1" }}
+                        onChange={(e) => akce.ulozitTerminOblasti?.(z, ob.id, ob.nazev, e.target.value)} />
+                    </label>
+                  )}
+                </div>
                 {s.ukoly.map(({ f, u, hot }) => (
                   <label key={`${f.id}.${u.id}`} style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, padding: "3px 0", color: hot ? C.sub : C.text, cursor: u.auto ? "default" : "pointer" }}>
                     <input type="checkbox" checked={hot} disabled={!!u.auto} onChange={() => akce.toggleUkol(zv, f, u)} style={{ marginTop: 3 }} />
@@ -1209,12 +1221,12 @@ function BackOffice({ rows, poznamky, zakaznik, ja, dnes, autoZ, kodZakazky, akc
       {/* PŘEHLED: všechny zakázky a stav tří oblastí vedle sebe */}
       {tab === "prehled" && polozky.length > 0 && (
         <div style={karta}>
-          <div className="po-g po-th" style={{ gridTemplateColumns: "minmax(0,1.6fr) repeat(3, minmax(0,1fr)) 40px 100px" }}>
+          <div className="po-g po-th" style={{ gridTemplateColumns: "minmax(0,1.5fr) repeat(4, minmax(0,1fr)) 40px 100px" }}>
             <span>Zakázka</span>{BO_OBLASTI.map((x) => <span key={x.id}>{x.ikona} {x.nazev}</span>)}<span>Kdo</span><span>Termín</span>
           </div>
-          {[...polozky].sort((a, b) => Number(b.hotovo) - Number(a.hotovo) || (a.st.bo?.termin || "9999").localeCompare(b.st.bo?.termin || "9999")).map((p) => (
+          {[...polozky].sort((a, b) => Number(b.hotovo) - Number(a.hotovo) || (a.termin || "9999").localeCompare(b.termin || "9999")).map((p) => (
             <div key={p.z.id}>
-              <div className="po-g po-r" {...rozbal(p.z.id)} style={{ gridTemplateColumns: "minmax(0,1.6fr) repeat(3, minmax(0,1fr)) 40px 100px", boxShadow: pruhTerminu(p.st.bo?.termin, dnes), background: otevreno === p.z.id ? C.bg : undefined }}>
+              <div className="po-g po-r" {...rozbal(p.z.id)} style={{ gridTemplateColumns: "minmax(0,1.5fr) repeat(4, minmax(0,1fr)) 40px 100px", boxShadow: pruhTerminu(p.termin, dnes), background: otevreno === p.z.id ? C.bg : undefined }}>
                 <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>{nazevRadku(p.z)}{p.hotovo && <span>{tlacitkoPredat(p)}</span>}</span>
                 {BO_OBLASTI.map((x) => (
                   <span key={x.id} style={{ minWidth: 0, display: "flex", alignItems: "center" }}>
@@ -1223,7 +1235,7 @@ function BackOffice({ rows, poznamky, zakaznik, ja, dnes, autoZ, kodZakazky, akc
                   </span>
                 ))}
                 <span title={kdoZ(p.z, p.st) || ""} style={{ fontSize: 12, fontWeight: 700, color: kdoZ(p.z, p.st) === ja ? o.barva : C.sub }}>{kdoZ(p.z, p.st) ? inicialy(kdoZ(p.z, p.st)) : "—"}</span>
-                <span><Termin iso={p.st.bo?.termin} dnes={dnes} /></span>
+                <span><Termin iso={p.termin} dnes={dnes} /></span>
               </div>
               {otevreno === p.z.id && detail(p, BO_OBLASTI)}
             </div>
@@ -1269,7 +1281,7 @@ function BackOffice({ rows, poznamky, zakaznik, ja, dnes, autoZ, kodZakazky, akc
                       <span className="po-ell" style={{ fontSize: 14, color: s.stav === "ceka" ? "#92400e" : C.text }}>{jeDist && <DistribuceStitek z={p.z} />}{s.text}</span>
                       <span style={{ fontSize: 12, color: C.sub }}>{s.hotovo}/{s.ukoly.length}</span>
                       <span title={kdoZ(p.z, p.st) || ""} style={{ fontSize: 12, fontWeight: 700, color: kdoZ(p.z, p.st) === ja ? o.barva : C.sub }}>{kdoZ(p.z, p.st) ? inicialy(kdoZ(p.z, p.st)) : "—"}</span>
-                      <span><Termin iso={p.st.bo?.termin} dnes={dnes} /></span>
+                      <span><Termin iso={s.termin} dnes={dnes} prazdne="—" /></span>
                     </div>
                     {otevreno === p.z.id && detail(p, [aktivniOblast])}
                   </div>
