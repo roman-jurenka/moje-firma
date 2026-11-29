@@ -93,7 +93,7 @@ export const TYPOVE_PROJEKTY = [
     razitko: [
       ...RAZITKO_ZAKLAD,
       { id: "ico", label: "IČO", vychozi: () => "19147813" },
-      { id: "formatu", label: "Formátů (A4)", vychozi: () => "5" },
+      { id: "formatu", label: "Formátů (A4)", vychozi: () => "2" },
     ],
     pole: (() => {
       const celkem = (h) => cislo(h.retezec1) + cislo(h.retezec2);
