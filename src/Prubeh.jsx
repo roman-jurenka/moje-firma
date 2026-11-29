@@ -40,7 +40,7 @@ import {
   SEKCE, sekceById, FAZE, fazeById, PRVNI_FAZE, TYPY, normalizujTyp, DUVODY_CEKANI, nazevDuvodu, naTahuMy, naTahuKratky,
   nazevFaze, ukolyPro, nazevCasti, CASTI_MONTAZE, fazeSekce, dalsiFaze, predchoziFaze, fazeKRozhodnuti, ukolHotovy, fazeHotova, prvniNehotovy,
   branaSekce, NAZEV_BRANY, postupSekce, FAZE_ZE_STAVU_ZAKAZKY, FAZE_ZE_STAGE, STAV_ZAKAZKY_ZE_SEKCE, STAGE_Z_FAZE,
-  NASTAVENI_KEY, pouzijNastaveni, zakladFaze, pravidlo, PRAVIDLA_TYPU, terminFaze, planovaneMd, fazePlati, ZDROJE, zdrojById,
+  NASTAVENI_KEY, pouzijNastaveni, zakladFaze, pravidlo, PRAVIDLA_TYPU, terminFaze, planovaneMd, fazePlati, ZDROJE, zdrojById, FAZE_CEKA_RE,
 } from "./prubehFaze.js";
 
 // ─── Průběh zakázek (varianta D: přehled + panel dalšího kroku) ─────────────
@@ -1270,6 +1270,27 @@ export default function Prubeh({
     prohra: (zak) => prohrano(zak),
     otevrit: (id, odd) => { otevritOkno(id); if (odd && odd !== "ob") setOddVyber(odd); },
     toggleUkol: (zv, f, u) => toggleUkol(zv, f, u),
+    // Už v obchodě se rozhodne, jestli řešíme distribuci (krok Distributor v back office).
+    rozhodnoutDistribuci: async (zak, resime) => {
+      const real = rows.find((r) => r.id === zak.id) || zak;
+      const presk = (real.preskocene || []).filter((x) => x !== "distributor");
+      const potr = (real.potrebne || []).filter((x) => x !== "distributor");
+      const patch = resime ? { preskocene: presk, potrebne: [...potr, "distributor"] } : { preskocene: [...presk, "distributor"], potrebne: potr };
+      const ok = await uloz(real, patch, `Distribuce: ${resime ? "řešíme" : "neřešíme"}.`);
+      if (ok) ukazHlasku(resime ? "✓ Distribuci řešíme" : "✓ Distribuci neřešíme");
+    },
+    // Back office má distribuci, materiál i fakturaci hotové → kancelář čeká na dokončení realizace
+    predatRealizaci: async (zak) => {
+      const real = rows.find((r) => r.id === zak.id) || zak;
+      const zv = pohledOdd(real, "bo");
+      if (zv._odd !== "bo") return;
+      if (!(await zeptat({ titulek: "Předat do realizace?", text: `${real.nazev}\n\nBack office má distribuci, materiál i fakturaci hotové. Zakázka přejde realizaci, kancelář se k ní vrátí až při uzavření.`, potvrdit: "Předat do realizace" }))) return;
+      setPracuji(true);
+      try {
+        const ok = await presunOddeleni(zv, FAZE_CEKA_RE, "Back office hotový — předáno do realizace.");
+        if (ok) ukazHlasku("✓ Předáno do realizace");
+      } finally { setPracuji(false); }
+    },
     posunOdd: (zak, odd) => { const real = rows.find((r) => r.id === zak.id) || zak; return posunDal(pohledOdd(real, odd)); },
     naplanovat: (zak) => otevritPlan(zak),
     ulozitZakaznika: async (zak, e) => { const ok = await ulozZakaznikaAMisto(zak, e); if (ok) ukazHlasku("✓ Údaje zákazníka uložené"); return ok; },

@@ -4,7 +4,7 @@
 // práci se zakázkou: zápis poznámky (datum · iniciály · text · termín), rychlé
 // akce a historii. Veškeré zápisy dělá Průběh (prop „akce“), tady je jen pohled.
 import { useMemo, useState } from "react";
-import { FAZE, fazeById, fazePlati, nazevFaze, ukolyPro, ukolHotovy, ZDROJE, zdrojById } from "./prubehFaze.js";
+import { FAZE, fazeById, fazePlati, nazevFaze, ukolyPro, ukolHotovy, ZDROJE, zdrojById, pravidlo } from "./prubehFaze.js";
 import { soubezne, stavOddeleni, aktivni, pohledOdd, oddeleniById, CEKA } from "./oddeleniZakazky.js";
 import { konecnaCenaNabidky } from "./slevaNabidky.js";
 import { bezDiakritiky } from "./hledani.js";
@@ -763,6 +763,24 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
                     </select>
                   </label>
                 </div>
+                {pravidlo(fazeById.distributor, z.typ) !== "-" && (() => {
+                  const resime = (z.potrebne || []).includes("distributor") ? true : (z.preskocene || []).includes("distributor") ? false : null;
+                  const d = distribuceZ(z);
+                  const seg = (on, barva) => ({ ...btnS(on, barva), padding: "4px 10px", fontSize: 12 });
+                  return (
+                    <div style={{ borderTop: `1px solid ${C.line}`, marginTop: 8, paddingTop: 8 }}>
+                      <div style={{ fontSize: 12, color: C.sub, marginBottom: 4 }}>Distribuce (připojení u distributora){resime === null && <b style={{ color: C.org }}> — rozhodni</b>}</div>
+                      <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+                        <button type="button" style={seg(resime === true, "#15803d")} aria-pressed={resime === true} onClick={() => akce.rozhodnoutDistribuci?.(z, true)}>Řešíme</button>
+                        <button type="button" style={seg(resime === false, "#64748b")} aria-pressed={resime === false} onClick={() => akce.rozhodnoutDistribuci?.(z, false)}>Neřešíme</button>
+                        {resime !== false && DISTRIBUCE.map((x) => (
+                          <button key={x.id} type="button" aria-pressed={d === x.id} style={{ ...seg(d === x.id, x.barva) }}
+                            onClick={() => akce.ulozitPodklady(z, { ...(z.podklady || {}), odberne: { ...(z.podklady?.odberne || {}), distribuce: x.id } })}>{x.id}</button>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
 
@@ -999,7 +1017,290 @@ function TydenRealizace({ zakazky, calendarEvents, dnes, onOtevrit }) {
   );
 }
 
-export function PohledOddeleni({ odd, rows, poznamky, zakaznik, ja, dnes, autoZ, calendarEvents = [], kodZakazky, akce }) {
+// ═══ BACK OFFICE: Přehled + tři složky (Distribuce · Materiál · Fakturace) ═══
+// Úkoly fází back office se rozdělí do oblastí; každá oblast ukazuje, co je ve
+// zpoždění, co je k řešení a na co se čeká. Když jsou všechny oblasti hotové,
+// nabídne se „Předat do realizace“ (kancelář pak čeká na dokončení realizace).
+const BO_OBLASTI = [
+  { id: "distribuce", nazev: "Distribuce", ikona: "⚡", faze: ["dokumentace", "distributor", "dotace"] },
+  { id: "material", nazev: "Materiál", ikona: "📦", faze: ["material"] },
+  { id: "fakturace", nazev: "Fakturace", ikona: "🧾", faze: ["zaloha"] },
+];
+// Úkoly, u kterých se čeká na někoho venku (ne na nás).
+const CEKA_NA = {
+  "zaloha.zaplacena": "na zaplacení zálohy",
+  "distributor.souhlas": "na souhlas distributora",
+  "distributor.egd_sop": "na smlouvu o připojení od EG.D",
+  "material.termin": "na potvrzení termínu zákazníkem",
+};
+function stavOblasti(zv, oblast, auto, st, dnes) {
+  // rozhodnuto už v obchodě: distribuci neřešíme
+  if (oblast.id === "distribuce" && (zv.preskocene || []).includes("distributor")) return { stav: "nepotreba", nereseno: true, ukoly: [] };
+  const ukoly = oblast.faze.map((id) => fazeById[id]).filter((f) => f && fazePlati(f, zv))
+    .flatMap((f) => ukolyPro(f, zv).map((u) => ({ f, u, hot: ukolHotovy(zv, f, u, auto) })));
+  if (!ukoly.length) return { stav: "nepotreba", ukoly };
+  const dalsi = ukoly.find((x) => !x.hot);
+  if (!dalsi) return { stav: "hotovo", ukoly };
+  const ceka = CEKA_NA[`${dalsi.f.id}.${dalsi.u.id}`];
+  // zpoždění: oblast, ve které back office právě je, má prošlý termín
+  const zpozdeni = oblast.faze.includes(st.bo?.faze) && !!st.bo?.termin && st.bo.termin < dnes;
+  return { stav: ceka ? "ceka" : "resit", text: ceka ? `čeká ${ceka}` : dalsi.u.text, zpozdeni, ukoly, hotovo: ukoly.filter((x) => x.hot).length };
+}
+const hotovaOblast = (s) => s.stav === "hotovo" || s.stav === "nepotreba";
+// Tři distribuce (Specifikace → Odběrné místo → Distribuce)
+const DISTRIBUCE = [
+  { id: "ČEZ", barva: "#ea580c", bg: "#ffedd5" },
+  { id: "EG.D", barva: "#0369a1", bg: "#e0f2fe" },
+  { id: "PRE", barva: "#7c3aed", bg: "#ede9fe" },
+];
+const distribuceZ = (z) => {
+  const d = String(z?.podklady?.odberne?.distribuce || "");
+  return /ČEZ|CEZ/i.test(d) ? "ČEZ" : /EG\.?D|E\.?ON/i.test(d) ? "EG.D" : /PRE/i.test(d) ? "PRE" : "";
+};
+function DistribuceStitek({ z }) {
+  const d = DISTRIBUCE.find((x) => x.id === distribuceZ(z));
+  return d
+    ? <span style={{ background: d.bg, color: d.barva, fontSize: 11, fontWeight: 800, borderRadius: 6, padding: "1px 6px", marginRight: 6, whiteSpace: "nowrap" }}>{d.id}</span>
+    : <span title="Doplň ve Specifikaci → Odběrné místo → Distribuce" style={{ background: "#f1f5f9", color: C.org, fontSize: 11, fontWeight: 700, borderRadius: 6, padding: "1px 6px", marginRight: 6, whiteSpace: "nowrap" }}>distribuce ?</span>;
+}
+
+function StavOblastiChip({ s }) {
+  if (s.stav === "nepotreba") return <span style={{ color: C.mu, fontSize: 13 }}>{s.nereseno ? "neřešíme" : "—"}</span>;
+  if (s.stav === "hotovo") return <span style={{ color: "#166534", fontWeight: 700, fontSize: 13 }}>✓ hotovo</span>;
+  const barva = s.zpozdeni ? { bg: C.redBg, fg: C.red } : s.stav === "ceka" ? { bg: "#fef3c7", fg: "#92400e" } : { bg: "#e0f2fe", fg: "#075985" };
+  return (
+    <span title={s.text} className="po-ell" style={{ display: "inline-block", maxWidth: "100%", background: barva.bg, color: barva.fg, fontSize: 12, fontWeight: 600, borderRadius: 7, padding: "3px 8px" }}>
+      {s.zpozdeni ? "! " : s.stav === "ceka" ? "⏳ " : ""}{s.text}
+    </span>
+  );
+}
+
+function BackOffice({ rows, poznamky, zakaznik, ja, dnes, autoZ, kodZakazky, akce }) {
+  const o = oddeleniById.bo;
+  const [tab, setTabS] = useState(() => ulozene("bo_tab", "prehled"));
+  const setTab = (v) => { setTabS(v); ulozit("bo_tab", v); setOtevreno(null); };
+  const [jen, setJenS] = useState(() => ulozene("odd_bo_jen", "vse"));
+  const setJen = (v) => { setJenS(v); ulozit("odd_bo_jen", v); };
+  const [hledat, setHledat] = useState("");
+  const [otevreno, setOtevreno] = useState(null);
+  const [cekajiciOtev, setCekajiciOtev] = useState(false);
+  const [dist, setDist] = useState("vse");
+
+  const poznZ = useMemo(() => {
+    const m = {};
+    for (const p of poznamky) (m[p.prubeh_id] ||= []).push(p);
+    for (const k in m) m[k].sort(seraditPozn);
+    return m;
+  }, [poznamky]);
+
+  const vse = useMemo(() => rows.filter((z) => z.stav === "otevrena" && soubezne(z)).map((z) => ({ z, st: stavOddeleni(z) })), [rows]);
+  const cekajici = vse.filter(({ st }) => st.bo?.faze === CEKA);
+  const kdoZ = (z, st) => st.bo?.kdo || z[o.vlastnik] || null;
+  const h = bezDiakritiky(hledat.trim().toLowerCase());
+  const polozky = vse.filter(({ st }) => aktivni(st.bo))
+    .filter(({ z, st }) => (jen === "vse" || kdoZ(z, st) === ja)
+      && (!h || bezDiakritiky(`${z.nazev} ${zakaznik(z.customer_id)?.name || ""} ${z.misto_adresa || ""} ${kodZakazky(z) || ""}`.toLowerCase()).includes(h)))
+    .map(({ z, st }) => {
+      const zv = pohledOdd(z, "bo");
+      const auto = autoZ(zv);
+      const ob = Object.fromEntries(BO_OBLASTI.map((ob) => [ob.id, stavOblasti(zv, ob, auto, st, dnes)]));
+      return { z, st, zv, auto, ob, hotovo: BO_OBLASTI.every((x) => hotovaOblast(ob[x.id])) };
+    });
+  const pocty = (id) => {
+    const ks = polozky.map((p) => p.ob[id]).filter((s) => !hotovaOblast(s));
+    return { celkem: ks.length, zpozdeni: ks.filter((s) => s.zpozdeni).length, ceka: ks.filter((s) => s.stav === "ceka").length };
+  };
+  const pripravene = polozky.filter((p) => p.hotovo);
+  const poTerminu = polozky.filter((p) => p.st.bo?.termin && p.st.bo.termin < dnes);
+
+  const odznak = (n, bg, fg, title) => n > 0 && <span title={title} style={{ background: bg, color: fg, fontSize: 11, fontWeight: 800, borderRadius: 999, padding: "1px 7px", marginLeft: 6 }}>{n}</span>;
+  const nazevRadku = (z) => {
+    const c = zakaznik(z.customer_id);
+    return <span className="po-ell" style={{ fontSize: 14 }}><b style={{ fontWeight: 700 }}>{z.nazev}</b>{kodZakazky(z) ? <span style={{ color: C.mu, fontSize: 12 }}> · {kodZakazky(z)}</span> : c?.name && !z.nazev?.includes(c.name) ? <span style={{ color: C.sub }}> · {c.name}</span> : null}</span>;
+  };
+  const tlacitkoPredat = (p) => (
+    <button type="button" style={{ ...btnS(true, "#15803d") }} onClick={(e) => { e.stopPropagation(); akce.predatRealizaci?.(p.z); }}>🛠️ Předat do realizace →</button>
+  );
+
+  // Rozbalený detail zakázky: úkoly oblastí (všech nebo jedné), poznámky, historie.
+  const detail = (p, oblasti) => {
+    const { z, st, zv } = p;
+    return (
+      <div className="po-det">
+        <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+          <KartaKontaktu z={z} zakaznik={zakaznik}>
+            {kodZakazky(z) && <div style={{ color: C.sub }}>zakázka {kodZakazky(z)}</div>}
+          </KartaKontaktu>
+          {oblasti.map((ob) => {
+            const s = p.ob[ob.id];
+            if (s.stav === "nepotreba") return null;
+            return (
+              <div key={ob.id} style={{ background: "#fff", border: `1px solid ${s.zpozdeni ? C.red : C.line}`, borderRadius: 10, padding: "8px 12px" }}>
+                <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>{ob.ikona} {ob.nazev} <span style={{ color: C.mu, fontWeight: 400 }}>{s.ukoly.filter((x) => x.hot).length}/{s.ukoly.length}</span></div>
+                {s.ukoly.map(({ f, u, hot }) => (
+                  <label key={`${f.id}.${u.id}`} style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, padding: "3px 0", color: hot ? C.sub : C.text, cursor: u.auto ? "default" : "pointer" }}>
+                    <input type="checkbox" checked={hot} disabled={!!u.auto} onChange={() => akce.toggleUkol(zv, f, u)} style={{ marginTop: 3 }} />
+                    <span style={{ textDecoration: hot ? "line-through" : "none" }}>{u.text}{u.auto && <span style={{ fontSize: 11, color: C.mu }}> (odškrtne se samo)</span>}</span>
+                  </label>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+        <div style={{ minWidth: 0 }}>
+          <ZapisPoznamky key={z.id} idPrefix={`bo-${z.id}`} ja={ja} dnes={dnes} termin={st.bo?.termin}
+            placeholder="např. žádost o připojení podána, čeká se na distributora"
+            onZapsat={(d) => akce.zapsatPoznamku(z, { ...d, odd: "bo" })} />
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 10 }}>
+            {p.hotovo ? tlacitkoPredat(p) : <span style={{ fontSize: 12, color: C.sub, alignSelf: "center" }}>Předat do realizace půjde, až budou distribuce, materiál i fakturace hotové.</span>}
+            <span style={{ flex: 1 }} />
+            <button type="button" style={btnS(false)} onClick={() => akce.otevrit(z.id, "bo")}>Celá zakázka ↗</button>
+          </div>
+          <Historie pozn={poznZ[z.id] || []} ja={ja} />
+        </div>
+      </div>
+    );
+  };
+  const rozbal = (id) => ({
+    role: "button", tabIndex: 0, "aria-expanded": otevreno === id,
+    onClick: () => setOtevreno(otevreno === id ? null : id),
+    onKeyDown: (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setOtevreno(otevreno === id ? null : id); } },
+  });
+  const karta = { background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, overflow: "hidden" };
+  const hlavicka = (text, pocet, bg, fg) => (
+    <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "9px 14px", background: bg }}>
+      <b style={{ fontSize: 15, color: fg }}>{text}</b><span style={{ fontSize: 12, color: C.sub }}>{pocet} {pocet === 1 ? "zakázka" : pocet < 5 && pocet > 0 ? "zakázky" : "zakázek"}</span>
+    </div>
+  );
+  const aktivniOblast = BO_OBLASTI.find((x) => x.id === tab);
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <style>{CSS}</style>
+
+      {/* Hlavní rozdělení: Přehled · Distribuce · Materiál · Fakturace */}
+      <div role="tablist" aria-label="Back office" style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 8 }}>
+        {[{ id: "prehled", nazev: "Přehled", ikona: "📋" }, ...BO_OBLASTI].map((t) => {
+          const vyb = tab === t.id;
+          const p = t.id === "prehled" ? null : pocty(t.id);
+          return (
+            <button key={t.id} type="button" role="tab" aria-selected={vyb} onClick={() => setTab(t.id)}
+              style={{ textAlign: "left", border: `2px solid ${vyb ? o.barva : C.line}`, background: vyb ? o.svetla : "#fff", borderRadius: 12, padding: "10px 12px", cursor: "pointer", fontFamily: "inherit" }}>
+              <div style={{ fontSize: 15, fontWeight: 800, color: vyb ? o.tmava : C.text }}>{t.ikona} {t.nazev}</div>
+              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>
+                {t.id === "prehled"
+                  ? <>{polozky.length} zakázek{odznak(poTerminu.length, C.redBg, C.red, "po termínu")}{pripravene.length > 0 && <span style={{ color: "#166534", fontWeight: 700 }}> · {pripravene.length} k předání</span>}</>
+                  : <>{p.celkem ? `${p.celkem} rozpracovaných` : "vše hotovo"}{odznak(p.zpozdeni, C.redBg, C.red, "ve zpoždění")}{odznak(p.ceka, "#fef3c7", "#92400e", "čeká se")}</>}
+              </div>
+            </button>
+          );
+        })}
+      </div>
+
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+        <button type="button" style={chip(jen === "vse", o.barva)} onClick={() => setJen("vse")}>Všechny</button>
+        <button type="button" style={chip(jen === "moje", o.barva)} onClick={() => setJen("moje")}>Moje</button>
+        <span style={{ flex: 1 }} />
+        <input type="search" aria-label="Hledat zakázku" placeholder="Hledat…" value={hledat} onChange={(e) => setHledat(e.target.value)} style={{ ...inpS, width: 190 }} />
+      </div>
+
+      {!polozky.length && <div style={{ ...karta, padding: 24, color: C.sub, fontSize: 14 }}>Nic k řešení{jen === "moje" ? " u tebe" : ""}{hledat ? " pro hledaný text" : ""}.</div>}
+
+      {/* PŘEHLED: všechny zakázky a stav tří oblastí vedle sebe */}
+      {tab === "prehled" && polozky.length > 0 && (
+        <div style={karta}>
+          <div className="po-g po-th" style={{ gridTemplateColumns: "minmax(0,1.6fr) repeat(3, minmax(0,1fr)) 40px 100px" }}>
+            <span>Zakázka</span>{BO_OBLASTI.map((x) => <span key={x.id}>{x.ikona} {x.nazev}</span>)}<span>Kdo</span><span>Termín</span>
+          </div>
+          {[...polozky].sort((a, b) => Number(b.hotovo) - Number(a.hotovo) || (a.st.bo?.termin || "9999").localeCompare(b.st.bo?.termin || "9999")).map((p) => (
+            <div key={p.z.id}>
+              <div className="po-g po-r" {...rozbal(p.z.id)} style={{ gridTemplateColumns: "minmax(0,1.6fr) repeat(3, minmax(0,1fr)) 40px 100px", boxShadow: pruhTerminu(p.st.bo?.termin, dnes), background: otevreno === p.z.id ? C.bg : undefined }}>
+                <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>{nazevRadku(p.z)}{p.hotovo && <span>{tlacitkoPredat(p)}</span>}</span>
+                {BO_OBLASTI.map((x) => (
+                  <span key={x.id} style={{ minWidth: 0, display: "flex", alignItems: "center" }}>
+                    {x.id === "distribuce" && !p.ob[x.id].nereseno && p.ob[x.id].stav !== "nepotreba" && <DistribuceStitek z={p.z} />}
+                    <span style={{ minWidth: 0 }}><StavOblastiChip s={p.ob[x.id]} /></span>
+                  </span>
+                ))}
+                <span title={kdoZ(p.z, p.st) || ""} style={{ fontSize: 12, fontWeight: 700, color: kdoZ(p.z, p.st) === ja ? o.barva : C.sub }}>{kdoZ(p.z, p.st) ? inicialy(kdoZ(p.z, p.st)) : "—"}</span>
+                <span><Termin iso={p.st.bo?.termin} dnes={dnes} /></span>
+              </div>
+              {otevreno === p.z.id && detail(p, BO_OBLASTI)}
+            </div>
+          ))}
+        </div>
+      )}
+
+      {/* SLOŽKA: jen nehotové zakázky oblasti — ve zpoždění · k řešení · čeká se */}
+      {aktivniOblast && polozky.length > 0 && (() => {
+        const id = aktivniOblast.id;
+        const vsechnyNehotove = polozky.filter((p) => !hotovaOblast(p.ob[id]));
+        const jeDist = id === "distribuce";
+        const nehotove = jeDist && dist !== "vse" ? vsechnyNehotove.filter((p) => distribuceZ(p.z) === dist) : vsechnyNehotove;
+        const distFiltr = jeDist && (
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+            <span style={{ fontSize: 12, color: C.sub, fontWeight: 700 }}>Distributor:</span>
+            {[{ id: "vse", nazev: "Všichni" }, ...DISTRIBUCE.map((d) => ({ ...d, nazev: d.id })), { id: "", nazev: "Nezadáno" }].map((d) => {
+              const n = d.id === "vse" ? vsechnyNehotove.length : vsechnyNehotove.filter((p) => distribuceZ(p.z) === d.id).length;
+              if (d.id === "" && !n) return null;
+              return <button key={d.id || "nic"} type="button" style={chip(dist === d.id, d.barva || o.barva)} onClick={() => setDist(d.id)}>{d.nazev} ({n})</button>;
+            })}
+          </div>
+        );
+        const skupiny = [
+          ["! Ve zpoždění", nehotove.filter((p) => p.ob[id].zpozdeni), C.redBg, C.red],
+          ["K řešení", nehotove.filter((p) => !p.ob[id].zpozdeni && p.ob[id].stav === "resit"), "#e0f2fe", "#075985"],
+          ["⏳ Čeká se", nehotove.filter((p) => !p.ob[id].zpozdeni && p.ob[id].stav === "ceka"), "#fef3c7", "#92400e"],
+        ].filter(([, ks]) => ks.length);
+        const hotove = polozky.filter((p) => p.ob[id].stav === "hotovo").length;
+        return <>
+          {distFiltr}
+          {!skupiny.length &&<div style={{ ...karta, padding: 20, color: "#166534", fontWeight: 700, fontSize: 14 }}>✓ {aktivniOblast.nazev}: všechno hotovo.</div>}
+          {skupiny.map(([nazev, ks, bg, fg]) => (
+            <div key={nazev} style={karta}>
+              {hlavicka(nazev, ks.length, bg, fg)}
+              <div className="po-g po-th" style={{ gridTemplateColumns: "minmax(0,1.4fr) minmax(0,1.8fr) 60px 40px 100px" }}><span>Zakázka</span><span>Co je na řadě</span><span>Hotovo</span><span>Kdo</span><span>Termín</span></div>
+              {ks.map((p) => {
+                const s = p.ob[id];
+                return (
+                  <div key={p.z.id}>
+                    <div className="po-g po-r" {...rozbal(p.z.id)} style={{ gridTemplateColumns: "minmax(0,1.4fr) minmax(0,1.8fr) 60px 40px 100px", background: otevreno === p.z.id ? C.bg : undefined }}>
+                      {nazevRadku(p.z)}
+                      <span className="po-ell" style={{ fontSize: 14, color: s.stav === "ceka" ? "#92400e" : C.text }}>{jeDist && <DistribuceStitek z={p.z} />}{s.text}</span>
+                      <span style={{ fontSize: 12, color: C.sub }}>{s.hotovo}/{s.ukoly.length}</span>
+                      <span title={kdoZ(p.z, p.st) || ""} style={{ fontSize: 12, fontWeight: 700, color: kdoZ(p.z, p.st) === ja ? o.barva : C.sub }}>{kdoZ(p.z, p.st) ? inicialy(kdoZ(p.z, p.st)) : "—"}</span>
+                      <span><Termin iso={p.st.bo?.termin} dnes={dnes} /></span>
+                    </div>
+                    {otevreno === p.z.id && detail(p, [aktivniOblast])}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+          {hotove > 0 && <div style={{ fontSize: 13, color: C.sub }}>✓ {aktivniOblast.nazev} hotová u {hotove} {hotove === 1 ? "zakázky" : "zakázek"} — jsou v Přehledu.</div>}
+        </>;
+      })()}
+
+      {tab === "prehled" && cekajici.length > 0 && (
+        <div style={{ ...karta, padding: "10px 14px", fontSize: 13, overflow: "visible" }}>
+          <button type="button" onClick={() => setCekajiciOtev(!cekajiciOtev)} aria-expanded={cekajiciOtev} style={{ background: "none", border: "none", padding: 0, cursor: "pointer", fontFamily: "inherit", fontSize: 13, color: C.sub, fontWeight: 700 }}>
+            {cekajiciOtev ? "▾" : "▸"} Předáno do realizace · čeká na dokončení ({cekajici.length})
+          </button>
+          {cekajiciOtev && <div style={{ marginTop: 6, display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {cekajici.map(({ z }) => <button key={z.id} type="button" style={btnS(false)} onClick={() => akce.otevrit(z.id, "bo")}>{z.nazev}</button>)}
+          </div>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function PohledOddeleni(props) {
+  if (props.odd === "bo") return <BackOffice {...props} />;
+  return <PohledOddeleniRe {...props} />;
+}
+
+function PohledOddeleniRe({ odd, rows, poznamky, zakaznik, ja, dnes, autoZ, calendarEvents = [], kodZakazky, akce }) {
   const o = oddeleniById[odd];
   const [jen, setJenS] = useState(() => ulozene(`odd_${odd}_jen`, "vse"));
   const setJen = (v) => { setJenS(v); ulozit(`odd_${odd}_jen`, v); };
