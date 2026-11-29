@@ -689,6 +689,37 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
 
         {zalozka === "prehled" && (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            {/* Lišta pod hlavičkou, rozdělená: akce obchodu · dokumenty · ukončení */}
+            <div style={{ ...karta, padding: "10px 12px", display: "flex", gap: 10, flexWrap: "wrap", alignItems: "stretch" }}>
+              <div style={{ flex: "1 1 auto" }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: C.mu, textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 5 }}>Akce</div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {akceFaze(z).filter(([l]) => l !== "Vygenerovat smlouvu").map(([l, fn, hl]) => <button key={l} type="button" style={btnS(!!hl)} onClick={fn}>{l}</button>)}
+                </div>
+              </div>
+              <div style={{ borderLeft: `1px solid ${C.line}`, paddingLeft: 10 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: C.mu, textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 5 }}>Dokumenty</div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {[["smlouva", "Smlouva", () => akce.vygenerovatSmlouvu(z)], ["plna_moc", "Plná moc", () => akce.vygenerovatPlnouMoc?.(z)]].map(([k, l, fn]) => {
+                    const hot = z.dokumenty?.[k];
+                    return (
+                      <button key={k} type="button" title={hot?.at ? `Vygenerováno ${kratce(hot.at.slice(0, 10))} — znovu` : "Vygenerovat Word a uložit na OneDrive"} style={btnS(false)}
+                        onClick={() => (z.customer_id ? fn() : alert("Nejdřív doplň zákazníka — dokument se z něj vyplňuje."))}>
+                        📄 {hot?.at ? l : `Vygenerovat ${l.toLowerCase()}`}{hot?.at ? <span style={{ color: "#166534", fontWeight: 700 }}> ✓</span> : ""}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div style={{ borderLeft: `1px solid ${C.line}`, paddingLeft: 10 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: C.mu, textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 5 }}>Ostatní</div>
+                <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  <button type="button" style={btnS(false)} onClick={() => akce.otevrit(z.id)}>Celá zakázka ↗</button>
+                  <button type="button" style={{ ...btnS(false), color: C.red }} onClick={() => akce.prohra(z)}>Prohráno…</button>
+                </div>
+              </div>
+            </div>
+
             {/* Tři karty: kdo · co jsme nabídli · co dál */}
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(270px, 1fr))", gap: 12, alignItems: "start" }}>
               <KartaZakaznika key={`kz-${z.id}`} z={z} zakaznik={zakaznik} zakaznici={zakaznici} onUlozit={(e) => akce.ulozitZakaznika(z, e)} />
@@ -768,22 +799,6 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
               </div>
             </div>
 
-            {/* Pata: akce fáze · dokumenty · prohráno */}
-            <div style={{ ...karta, padding: "10px 12px", display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", position: "sticky", bottom: 8, zIndex: 2, boxShadow: "0 -2px 10px rgba(15,23,42,.06)" }}>
-              {akceFaze(z).map(([l, fn, hl]) => <button key={l} type="button" style={btnS(!!hl)} onClick={fn}>{l}</button>)}
-              <span style={{ flex: 1 }} />
-              {[["smlouva", "Smlouva", () => akce.vygenerovatSmlouvu(z)], ["plna_moc", "Plná moc", () => akce.vygenerovatPlnouMoc?.(z)]].map(([k, l, fn]) => {
-                const hot = z.dokumenty?.[k];
-                return (
-                  <button key={k} type="button" title={hot?.at ? `Vygenerováno ${kratce(hot.at.slice(0, 10))} — znovu` : "Vygenerovat Word a uložit na OneDrive"} style={{ ...btnS(false), padding: "5px 10px" }}
-                    onClick={() => (z.customer_id ? fn() : alert("Nejdřív doplň zákazníka — dokument se z něj vyplňuje."))}>
-                    📄 {l}{hot?.at ? <span style={{ color: "#166534", fontWeight: 700 }}> ✓</span> : ""}
-                  </button>
-                );
-              })}
-              <button type="button" style={{ ...btnS(false), color: C.red }} onClick={() => akce.prohra(z)}>Prohráno…</button>
-              <button type="button" style={btnS(false)} onClick={() => akce.otevrit(z.id)}>Celá zakázka ↗</button>
-            </div>
           </div>
         )}
 
