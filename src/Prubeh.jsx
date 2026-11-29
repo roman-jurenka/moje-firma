@@ -1305,6 +1305,15 @@ export default function Prubeh({
       const ok = await uloz(real, { podklady, hotove_ukoly }, n ? `Typový projekt: ${n}.` : "Typový projekt zrušen.");
       if (ok) ukazHlasku(n ? `✓ Typový projekt: ${n}` : "Typový projekt zrušen");
     },
+    // Editor typového projektu: uloží parametry + razítko (podklady.projekt.hodnoty) a odškrtne úkol
+    ulozitProjekt: async (zak, nazev, hodnoty, text) => {
+      const real = rows.find((r) => r.id === zak.id) || zak;
+      const podklady = { ...(real.podklady || {}), projekt: { ...(real.podklady?.projekt || {}), typovy: nazev, hodnoty, vygenerovano: new Date().toISOString() } };
+      const hotove_ukoly = { ...(real.hotove_ukoly || {}), "dokumentace.typovy": true };
+      const ok = await uloz(real, { podklady, hotove_ukoly }, text || `Vygenerován typový projekt: ${nazev}.`);
+      if (ok) ukazHlasku("✓ Projekt vygenerován a uložen");
+      return ok;
+    },
     // Termín jedné složky back office (distribuce, dokumenty, materiál, fakturace)
     ulozitTerminOblasti: async (zak, oblast, nazevOblasti, iso) => {
       const real = rows.find((r) => r.id === zak.id) || zak;
@@ -2598,7 +2607,7 @@ export default function Prubeh({
           {!nacteno ? <div style={{ ...karta, color: "#64748b" }}>Načítám…</div> : pohled === "ob" ? (
             <PohledObchod rows={rows} quotes={quotes} poznamky={poznamky} zakaznik={zakaznik} zakaznici={customers} kontextNazvu={kontextNazvu} ja={ja} lide={lide} dnes={dnes} currentUser={currentUser} akce={akcePohledu} />
           ) : (
-            <PohledOddeleni odd={pohled} rows={rows} poznamky={poznamky} zakaznik={zakaznik} ja={ja} dnes={dnes} autoZ={autoZ}
+            <PohledOddeleni odd={pohled} rows={rows} quotes={quotes} poznamky={poznamky} zakaznik={zakaznik} ja={ja} dnes={dnes} autoZ={autoZ}
               calendarEvents={calendarEvents} kodZakazky={(r) => contractById(r.contract_id)?.code} akce={akcePohledu} />
           )}
         </div>

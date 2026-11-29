@@ -11,6 +11,8 @@ import { bezDiakritiky } from "./hledani.js";
 import { sekceProTyp, moznostiPole, predvyplnitZNabidky, sSlozenymi, slozitNazev } from "./podkladyZakazky.js";
 import { specifikaceZNabidky } from "./dokumentyZakazky.js";
 import { radkyPorovnani, stahnoutPorovnani } from "./porovnaniNabidek.js";
+import { typoveProjekty, projektById } from "./typoveProjekty.js";
+import EditorProjektu from "./EditorProjektu.jsx";
 
 // ── drobnosti ──
 const inicialy = (jmeno) => {
@@ -1023,17 +1025,7 @@ function TydenRealizace({ zakazky, calendarEvents, dnes, onOtevrit }) {
 // Úkoly fází back office se rozdělí do oblastí; každá oblast ukazuje, co je ve
 // zpoždění, co je k řešení a na co se čeká. Když jsou všechny oblasti hotové,
 // nabídne se „Předat do realizace“ (kancelář pak čeká na dokončení realizace).
-// Typové projekty FVE (typy = pro které typy zakázky se nabízí; jiný název jde napsat ručně).
-const TYPOVE_PROJEKTY_FVE = [
-  {
-    id: "FVE ohřev vody — A-Z WATER INVERTER", typy: ["FVO"],
-    popis: "Přehledové schéma fotovoltaického ohřevu TUV: střídač A-Z WATER INVERTER (1f), rozvaděč R-DC1T1-16P+BPAC (DC jistič B16, SPD T1+T2, přepínač SÍŤ/AUTO/FVE přes 0 — galvanicky odděleno), topná patrona, blokace relé KA1 z HDO",
-  },
-];
-const typoveProjekty = (typ) => {
-  const pro = TYPOVE_PROJEKTY_FVE.filter((t) => !t.typy || t.typy.includes(typ));
-  return pro.length ? pro : TYPOVE_PROJEKTY_FVE;
-};
+// Typové projekty FVE: src/typoveProjekty.js (šablona + parametry + razítko; jiný název jde napsat ručně).
 const BO_OBLASTI = [
   { id: "projekt", nazev: "Projekt", ikona: "📐", faze: ["dokumentace"] },
   { id: "distribuce", nazev: "Distribuce", ikona: "⚡", faze: ["distributor"] },
@@ -1093,7 +1085,8 @@ function StavOblastiChip({ s }) {
   );
 }
 
-function BackOffice({ rows, poznamky, zakaznik, ja, dnes, autoZ, kodZakazky, akce }) {
+function BackOffice({ rows, quotes = [], poznamky, zakaznik, ja, dnes, autoZ, kodZakazky, akce }) {
+  const [editor, setEditor] = useState(null); // { z, projekt }
   const o = oddeleniById.bo;
   const [tab, setTabS] = useState(() => ulozene("bo_tab", "prehled"));
   const setTab = (v) => { setTabS(v); ulozit("bo_tab", v); setOtevreno(null); };
@@ -1173,6 +1166,17 @@ function BackOffice({ rows, poznamky, zakaznik, ja, dnes, autoZ, kodZakazky, akc
                       onBlur={(e) => { if (e.target.value.trim() !== (z.podklady?.projekt?.typovy || "")) akce.vybratTypovyProjekt?.(z, e.target.value); }}
                       onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
                     <datalist id="typove-projekty-fve">{typoveProjekty(z.typ).map((t) => <option key={t.id} value={t.id}>{t.popis}</option>)}</datalist>
+                    {(() => {
+                      const pr = projektById(z.podklady?.projekt?.typovy) || (!z.podklady?.projekt?.typovy && typoveProjekty(z.typ).length === 1 ? typoveProjekty(z.typ)[0] : null);
+                      if (!pr?.sablona) return null;
+                      const kdy = z.podklady?.projekt?.vygenerovano;
+                      return (
+                        <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 6 }}>
+                          <button type="button" style={btnS(true, "#15803d")} onClick={() => setEditor({ z, projekt: pr })}>✏️ Upravit a vygenerovat projekt</button>
+                          {kdy && <span style={{ fontSize: 12, color: C.sub }}>vygenerováno {new Date(kdy).toLocaleDateString("cs-CZ")}</span>}
+                        </div>
+                      );
+                    })()}
                   </div>
                 ) : (
                   <label key={`${f.id}.${u.id}`} style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, padding: "3px 0", color: hot ? C.sub : C.text, cursor: u.auto ? "default" : "pointer" }}>
@@ -1246,12 +1250,12 @@ function BackOffice({ rows, poznamky, zakaznik, ja, dnes, autoZ, kodZakazky, akc
       {/* PŘEHLED: všechny zakázky a stav tří oblastí vedle sebe */}
       {tab === "prehled" && polozky.length > 0 && (
         <div style={karta}>
-          <div className="po-g po-th" style={{ gridTemplateColumns: "minmax(0,1.5fr) repeat(4, minmax(0,1fr)) 40px 100px" }}>
+          <div className="po-g po-th" style={{ gridTemplateColumns: "minmax(0,1.5fr) repeat(5, minmax(0,1fr)) 40px 100px" }}>
             <span>Zakázka</span>{BO_OBLASTI.map((x) => <span key={x.id}>{x.ikona} {x.nazev}</span>)}<span>Kdo</span><span>Termín</span>
           </div>
           {[...polozky].sort((a, b) => Number(b.hotovo) - Number(a.hotovo) || (a.termin || "9999").localeCompare(b.termin || "9999")).map((p) => (
             <div key={p.z.id}>
-              <div className="po-g po-r" {...rozbal(p.z.id)} style={{ gridTemplateColumns: "minmax(0,1.5fr) repeat(4, minmax(0,1fr)) 40px 100px", boxShadow: pruhTerminu(p.termin, dnes), background: otevreno === p.z.id ? C.bg : undefined }}>
+              <div className="po-g po-r" {...rozbal(p.z.id)} style={{ gridTemplateColumns: "minmax(0,1.5fr) repeat(5, minmax(0,1fr)) 40px 100px", boxShadow: pruhTerminu(p.termin, dnes), background: otevreno === p.z.id ? C.bg : undefined }}>
                 <span style={{ minWidth: 0, display: "flex", flexDirection: "column", gap: 4 }}>{nazevRadku(p.z)}{p.hotovo && <span>{tlacitkoPredat(p)}</span>}</span>
                 {BO_OBLASTI.map((x) => (
                   <span key={x.id} style={{ minWidth: 0, display: "flex", alignItems: "center" }}>
@@ -1327,6 +1331,13 @@ function BackOffice({ rows, poznamky, zakaznik, ja, dnes, autoZ, kodZakazky, akc
             {cekajici.map(({ z }) => <button key={z.id} type="button" style={btnS(false)} onClick={() => akce.otevrit(z.id, "bo")}>{z.nazev}</button>)}
           </div>}
         </div>
+      )}
+
+      {editor && (
+        <EditorProjektu projekt={editor.projekt} z={editor.z} zakaznik={zakaznik(editor.z.customer_id)} kodZakazky={kodZakazky(editor.z)}
+          quote={quotes.find((q) => q.id === editor.z.quote_id) || null} ja={ja}
+          onUlozit={(hodnoty) => akce.ulozitProjekt?.(editor.z, editor.projekt.id, hodnoty)}
+          onZavrit={() => setEditor(null)} />
       )}
     </div>
   );
