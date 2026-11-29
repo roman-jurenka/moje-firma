@@ -876,6 +876,8 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
                   {sk.length > 1 && <div style={{ fontSize: 11, color: C.mu, marginTop: 6 }}>Žlutě jsou řádky, kde se varianty liší.</div>}
                   <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginTop: 12 }}>
                     {akceFaze(z).filter(([l]) => /nabíd|Nacenit|variant/i.test(l)).map(([l, fn, hl]) => <button key={l} type="button" style={btnS(!!hl)} onClick={fn}>{l}</button>)}
+                    <button type="button" title="Zkopíruje hodnoty z poslední verze do nové (číslo -V2, -V3…) a otevře ji v Nacenění k úpravě podle přání klienta"
+                      style={btnS(false)} onClick={() => akce.novaVerzeNabidky?.(z, sk[sk.length - 1])}>➕ Další verze nabídky</button>
                   </div>
                 </>
               );

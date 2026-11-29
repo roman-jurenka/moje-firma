@@ -1270,6 +1270,32 @@ export default function Prubeh({
     prohra: (zak) => prohrano(zak),
     otevrit: (id, odd) => { otevritOkno(id); if (odd && odd !== "ob") setOddVyber(odd); },
     toggleUkol: (zv, f, u) => toggleUkol(zv, f, u),
+    // Další verze nabídky z Obchodu: kopie uložené nabídky (číslo -V2, -V3…) → otevře se v Nacenění k úpravě
+    novaVerzeNabidky: async (zak, q0) => {
+      const q = q0 || (zak.quote_id ? quoteById(zak.quote_id) : null);
+      if (!q) { alert("Lead zatím nemá nabídku."); return; }
+      const korenId = q.verze_od || q.id;
+      const koren = quoteById(korenId) || q;
+      const skupina = quotes.filter((x) => (x.verze_od || x.id) === korenId);
+      const n = Math.max(1, ...skupina.map((x) => x.verze || 1)) + 1;
+      const row = {
+        name: `${(koren.name || "Nabídka").replace(/ – verze \d+$/, "")} – verze ${n}`,
+        customer_id: q.customer_id, status: "Návrh", type: q.type, data: q.data, deal_id: q.deal_id || null,
+        verze_od: koren.id, verze: n, updated_at: tedIso(),
+        ...(koren.cislo ? { cislo: `${koren.cislo}-V${n}`, vystaveno: new Date().toLocaleDateString("sv-SE") } : {}),
+      };
+      setPracuji(true);
+      const { data: nova, error } = await supabase.from("quotes").insert(row).select().single();
+      setPracuji(false);
+      if (error) { alert("Novou verzi se nepodařilo založit: " + error.message); return; }
+      setQuotes((qs) => [nova, ...qs]);
+      await supabase.from("nabidky_historie").insert([
+        { quote_id: q.id, kdo: ja || null, typ: "verze", text: `Vytvořena verze ${n}${nova.cislo ? ` (${nova.cislo})` : ""} (z Obchodu).` },
+        { quote_id: nova.id, kdo: ja || null, typ: "verze", text: `Verze ${n} vznikla kopií nabídky ${q.cislo || q.name}.` },
+      ]);
+      await pridatPoznamku(zak, `založena další verze nabídky ${nova.cislo || nova.name} — upravit podle přání klienta`, true);
+      onOtevritNaceneni?.(nova.id);
+    },
     // Typový projekt FVE: uloží se do podkladů a odškrtne úkol Projektu (prázdný název = zrušit)
     vybratTypovyProjekt: async (zak, nazev) => {
       const real = rows.find((r) => r.id === zak.id) || zak;
