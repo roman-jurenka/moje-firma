@@ -1021,10 +1021,17 @@ function TydenRealizace({ zakazky, calendarEvents, dnes, onOtevrit }) {
 // Úkoly fází back office se rozdělí do oblastí; každá oblast ukazuje, co je ve
 // zpoždění, co je k řešení a na co se čeká. Když jsou všechny oblasti hotové,
 // nabídne se „Předat do realizace“ (kancelář pak čeká na dokončení realizace).
-// Typové projekty FVE (doplní se, až budou názvy) — do té doby se název napíše ručně.
+// Typové projekty FVE (typy = pro které typy zakázky se nabízí; jiný název jde napsat ručně).
 const TYPOVE_PROJEKTY_FVE = [
-  { id: "R-DC1T1-16P+BPAC", popis: "FVE ohřev vody — DC jistič B16, SPD T1+T2, přepínač Back-UP/VYP/BP, výstup topná tyč (A-Z TRADERS)" },
+  {
+    id: "FVE ohřev vody — A-Z WATER INVERTER", typy: ["FVO"],
+    popis: "Přehledové schéma fotovoltaického ohřevu TUV: střídač A-Z WATER INVERTER (1f), rozvaděč R-DC1T1-16P+BPAC (DC jistič B16, SPD T1+T2, přepínač SÍŤ/AUTO/FVE přes 0 — galvanicky odděleno), topná patrona, blokace relé KA1 z HDO",
+  },
 ];
+const typoveProjekty = (typ) => {
+  const pro = TYPOVE_PROJEKTY_FVE.filter((t) => !t.typy || t.typy.includes(typ));
+  return pro.length ? pro : TYPOVE_PROJEKTY_FVE;
+};
 const BO_OBLASTI = [
   { id: "projekt", nazev: "Projekt", ikona: "📐", faze: ["dokumentace"] },
   { id: "distribuce", nazev: "Distribuce", ikona: "⚡", faze: ["distributor"] },
@@ -1163,7 +1170,7 @@ function BackOffice({ rows, poznamky, zakaznik, ja, dnes, autoZ, kodZakazky, akc
                       defaultValue={z.podklady?.projekt?.typovy || ""} style={{ ...inpS, width: "100%" }}
                       onBlur={(e) => { if (e.target.value.trim() !== (z.podklady?.projekt?.typovy || "")) akce.vybratTypovyProjekt?.(z, e.target.value); }}
                       onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} />
-                    <datalist id="typove-projekty-fve">{TYPOVE_PROJEKTY_FVE.map((t) => <option key={t.id} value={t.id}>{t.popis}</option>)}</datalist>
+                    <datalist id="typove-projekty-fve">{typoveProjekty(z.typ).map((t) => <option key={t.id} value={t.id}>{t.popis}</option>)}</datalist>
                   </div>
                 ) : (
                   <label key={`${f.id}.${u.id}`} style={{ display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, padding: "3px 0", color: hot ? C.sub : C.text, cursor: u.auto ? "default" : "pointer" }}>
