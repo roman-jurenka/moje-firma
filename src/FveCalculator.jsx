@@ -959,6 +959,8 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
           onUpravy={(nahled) => set({ nahled })}
           typ={jobType}
           dotace={dotaceNabidky}
+          vykonKwp={vykonFve}
+          bateriKwh={bateriKwh}
           customerName={customerName}
           adresa={cfg.adresaInstalace || customerAddress}
           customerEmail={customerEmail || ""}

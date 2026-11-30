@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { supabase } from "./supabase.js";
 import { cenaUkonu, ukonBezCeny, ukonyMajiMaterial, DUVERA, prinosPolozky } from "./nabidkaTexty.js";
+import { parametryEko, vypocetEko, fmtRoky } from "./navratnost.js";
 
 // ─── Náhled nabídky pro zákazníka (FVE, servis, rozšíření, hromosvody, elektro) ─
 // Nabídka se skládá přímo v appce: texty jsou předvyplněné podle typu
@@ -186,7 +187,82 @@ const CSS = `
 .nb-zastarale { display: block; margin-top: 1mm; font-size: 8.5pt; font-style: normal; color: #b45309; background: #fef3c7; border-radius: 3px; padding: 1mm 2mm; }
 .nb-zastarale button { margin-left: 6px; font-size: 8.5pt; color: #0369a1; background: none; border: none; cursor: pointer; padding: 0; text-decoration: underline; }
 .nb-reset { margin-left: 6px; font-size: 8pt; color: #0369a1; background: none; border: none; cursor: pointer; padding: 0; font-style: normal; font-weight: 400; }
+.nb-eko { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.nb-eko-dlazdice { display: flex; gap: 3mm; margin: 0 0 3mm; }
+.nb-eko-dlazdice > div { flex: 1; background: #F4F8FC; border-radius: 2mm; padding: 2.5mm 3mm; text-align: center; }
+.nb-eko-dlazdice b { display: block; font-size: 14pt; color: #16324F; line-height: 1.2; }
+.nb-eko-dlazdice span { display: block; font-size: 7.5pt; color: #5B6472; }
+.nb-eko-dlazdice > div.nb-eko-zisk { background: #E8F5EC; }
+.nb-eko-dlazdice > div.nb-eko-zisk b { color: #1F7A45; }
+.nb-eko-graf { display: block; width: 100%; height: auto; margin: 0 0 2mm; }
+.nb-eko-tab td, .nb-eko-tab th { text-align: right; font-size: 9pt; padding: 1.2mm 1.5mm; }
+.nb-eko-tab td:first-child, .nb-eko-tab th:first-child { text-align: left; color: #5B6472; }
+.nb-eko-tab td.nb-eko-minus { color: #B42318; }
+.nb-eko-tab td.nb-eko-plus { color: #1F7A45; font-weight: 700; }
+.nb-eko-uver { margin-top: 3mm; }
 `;
+
+// Ekonomika elektrárny v nabídce: dlaždice, graf kumulované úspory, tabulka po letech,
+// případně splátka bezúročného úvěru proti měsíční úspoře.
+function BlokEkonomiky({ eko, p, dotaceKc }) {
+  const W = 520, H = 170, L = 46, R = 8, T = 12, B = 22;
+  const hodnoty = eko.roky.map((r) => r.kum);
+  const min = Math.min(-eko.investice, ...hodnoty), max = Math.max(0, ...hodnoty);
+  const y = (v) => T + ((max - v) / (max - min || 1)) * (H - T - B);
+  const sirka = (W - L - R) / eko.roky.length;
+  const tis = (v) => `${Math.round(v / 1000).toLocaleString("cs-CZ")} tis.`;
+  const osa = [min, min / 2, 0, max / 2, max].filter((v, i, a) => a.indexOf(v) === i);
+  const vybrane = [1, 5, 10, 15, 20, 25, 30].filter((r) => r <= p.roky);
+  return (
+    <div className="nb-sekce nb-drzet nb-eko">
+      <div className="nb-h">Ekonomika elektrárny</div>
+      <div className="nb-eko-dlazdice">
+        <div><b>{eko.vyroba1.toLocaleString("cs-CZ")} kWh</b><span>odhad roční výroby</span></div>
+        <div><b>{fmtKc(eko.uspora1)}</b><span>úspora v prvním roce</span></div>
+        <div><b>{fmtRoky(eko.navratnost, p.roky)}</b><span>návratnost investice</span></div>
+        <div className="nb-eko-zisk"><b>{eko.zisk >= 0 ? "+" : ""}{fmtKc(eko.zisk)}</b><span>čistý přínos za {p.roky} let</span></div>
+      </div>
+      <svg className="nb-eko-graf" viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Graf kumulované úspory po letech">
+        {osa.map((v) => (
+          <g key={v}>
+            <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke={v === 0 ? "#16324F" : "#E2E8F0"} strokeWidth={v === 0 ? 1.2 : 0.6} />
+            <text x={L - 4} y={y(v) + 3} fontSize="8" fill="#5B6472" textAnchor="end">{tis(v)}</text>
+          </g>
+        ))}
+        {eko.roky.map((r, i) => {
+          const x = L + i * sirka + sirka * 0.15;
+          const y0 = y(0), y1 = y(r.kum);
+          return <rect key={r.rok} x={x} width={sirka * 0.7} y={Math.min(y0, y1)} height={Math.max(0.8, Math.abs(y1 - y0))} fill={r.kum >= 0 ? "#2F8F5B" : "#E0795B"} rx="1" />;
+        })}
+        {eko.roky.filter((r) => r.rok === 1 || r.rok % 5 === 0).map((r) => (
+          <text key={r.rok} x={L + (r.rok - 0.5) * sirka} y={H - 8} fontSize="8" fill="#5B6472" textAnchor="middle">{r.rok}. rok</text>
+        ))}
+      </svg>
+      <table className="nb-tab nb-eko-tab">
+        <thead><tr><th>Rok</th>{vybrane.map((r) => <th key={r}>{r}.</th>)}</tr></thead>
+        <tbody>
+          <tr><td>Roční úspora</td>{vybrane.map((r) => <td key={r}>{fmtKc(eko.roky[r - 1].uspora)}</td>)}</tr>
+          <tr><td>Celkem po odečtení investice</td>{vybrane.map((r) => { const k = eko.roky[r - 1].kum; return <td key={r} className={k >= 0 ? "nb-eko-plus" : "nb-eko-minus"}>{fmtKc(k)}</td>; })}</tr>
+        </tbody>
+      </table>
+      {eko.splatky.length > 0 && (
+        <table className="nb-tab nb-eko-tab nb-eko-uver">
+          <thead><tr><th>Bezúročný úvěr {fmtKc(eko.uverKc)}</th><th>Splátka / měsíc</th><th>Úspora / měsíc</th><th>Úspora − splátka</th></tr></thead>
+          <tbody>
+            {eko.splatky.map((s) => {
+              const rozdil = eko.usporaMesic1 - s.mesic;
+              return <tr key={s.let}><td>splácení {s.let} let</td><td>{fmtKc(s.mesic)}</td><td>{fmtKc(eko.usporaMesic1)}</td><td className={rozdil >= 0 ? "nb-eko-plus" : "nb-eko-minus"}>{rozdil >= 0 ? "+" : ""}{fmtKc(rozdil)}</td></tr>;
+            })}
+          </tbody>
+        </table>
+      )}
+      <p className="nb-drobne">
+        Vstupy výpočtu: výnos {p.vynos.toLocaleString("cs-CZ")} kWh/kWp ročně · vlastní spotřeba {p.vlastni} % při ceně elektřiny {p.cena.toLocaleString("cs-CZ")} Kč/kWh · přetoky {100 - p.vlastni} % za {p.vykup.toLocaleString("cs-CZ")} Kč/kWh · růst cen energií {p.rust.toLocaleString("cs-CZ")} % ročně · degradace panelů {p.degradace.toLocaleString("cs-CZ")} % ročně · investice {fmtKc(eko.investice)} vč. DPH{dotaceKc > 0 ? " po odečtení dotace" : ""}.
+        Výpočet je orientační, nejde o garanci úspor — skutečnost závisí na počasí, spotřebě domácnosti a vývoji cen energií.
+      </p>
+    </div>
+  );
+}
 
 // Tisk: nabídka se v tiskovém okně sama rozdělí na stránky A4 (skript
 // STRANKOVANI níže) — každá stránka má vlastní záhlaví, zápatí a číslo
@@ -320,6 +396,8 @@ export default function NabidkaNahled({
   upozorneni = [],     // další chybějící údaje od volající stránky
   customerEmail = "",  // e-mail zákazníka — předvyplní se do "Komu" v e-mailu
   sleva = null,        // dodatečná sleva (vypocetSlevy) — cenaBezDph/cenaSDph jsou už po slevě
+  vykonKwp = 0,        // FVE: instalovaný výkon (pro výpočet návratnosti)
+  bateriKwh = 0,       // FVE: kapacita baterií
 }) {
   const nastaveniKlic = klicNastaveni(typ);
   const [nastaveni, setNastaveni] = useState(PRAZDNE_NASTAVENI);
@@ -413,6 +491,12 @@ export default function NabidkaNahled({
   // u servisu jen s revizí / diagnostikou / čištěním se nic nedodává
   const maMaterial = texty.maMaterial ?? (texty.maUkony ? ukonyMajiMaterial(ukony) : true);
   const dotaceKc = Math.max(0, Math.round(Number(dotace) || 0));
+  // Ekonomika FVE (výroba, úspora, návratnost) — z výkonu a ceny po dotaci
+  const maEko = (typ === "FVE" || typ === "FVR") && vykonKwp > 0;
+  const ekoP = parametryEko(u.eko || {}, bateriKwh > 0);
+  const eko = maEko ? vypocetEko(ekoP, vykonKwp, cenaSDph - dotaceKc) : null;
+  const ekoVNabidce = !!eko && ekoP.zapnuto;
+  const nastavEko = (patch) => nastav({ eko: { ...(u.eko || {}), ...patch } });
   const duvera = texty.duvera || DUVERA;
   const doplatekKdy = texty.doplatekKdy || "po dokončení prací a otestování funkčnosti";
   const zarukyNavic = texty.zarukyNavic || [];
@@ -604,9 +688,9 @@ export default function NabidkaNahled({
   // Očekávaný přínos (jen když ho obchodník vyplní — nevymýšlet bez podkladů)
   const maPrinos = ["FVE", "FVO", "FVR"].includes(typ);
   const prinosy = maPrinos ? [
-    ["ODHAD ROČNÍ ÚSPORY", String(u.prinosUspora ?? "").trim()],
-    ["VLASTNÍ SPOTŘEBA VYROBENÉ ENERGIE", String(u.prinosVlastni ?? "").trim()],
-    ["ODHAD NÁVRATNOSTI", String(u.prinosNavratnost ?? "").trim()],
+    ["ODHAD ROČNÍ ÚSPORY", String(u.prinosUspora ?? "").trim() || (ekoVNabidce ? `${fmtKc(eko.uspora1)} / rok` : "")],
+    ["VLASTNÍ SPOTŘEBA VYROBENÉ ENERGIE", String(u.prinosVlastni ?? "").trim() || (ekoVNabidce ? `${ekoP.vlastni} %` : "")],
+    ["ODHAD NÁVRATNOSTI", String(u.prinosNavratnost ?? "").trim() || (ekoVNabidce ? fmtRoky(eko.navratnost, ekoP.roky) : "")],
   ].filter(([, v]) => v) : [];
 
   return (
@@ -693,10 +777,46 @@ export default function NabidkaNahled({
             </div>
           ))}
         </div>
+        {maEko && (
+          <div style={{ background: "#f0fdf4", border: "1px solid #bbf7d0", borderRadius: 8, padding: 10, marginTop: 12 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
+              <label style={{ fontWeight: 700, color: "#166534", display: "flex", alignItems: "center", gap: 6, cursor: "pointer" }}>
+                <input type="checkbox" checked={ekoP.zapnuto} onChange={(e) => nastavEko({ zapnuto: e.target.checked })} />
+                📈 Ekonomika elektrárny v nabídce (výroba, úspora, návratnost, graf)
+              </label>
+              {eko && <span style={{ fontSize: 12, color: "#166534" }}>
+                {eko.vyroba1.toLocaleString("cs-CZ")} kWh/rok · úspora {fmtKc(eko.uspora1)} v 1. roce · návratnost {fmtRoky(eko.navratnost, ekoP.roky)} · zisk za {ekoP.roky} let {fmtKc(eko.zisk)}
+              </span>}
+            </div>
+            {ekoP.zapnuto && (
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))", gap: 8 }}>
+                {[["vynos", "Výnos (kWh/kWp/rok)", "1000"], ["cena", "Cena elektřiny (Kč/kWh)", "6,5"], ["vlastni", "Vlastní spotřeba (%)", bateriKwh > 0 ? "70" : "40"],
+                  ["vykup", "Výkup přetoků (Kč/kWh)", "1"], ["rust", "Růst cen (% ročně)", "3"], ["degradace", "Degradace (% ročně)", "0,4"], ["roky", "Období (let)", "25"]].map(([k, label, ph]) => (
+                  <div key={k}>
+                    <label style={S.label}>{label}</label>
+                    <input style={inp} inputMode="decimal" value={u.eko?.[k] ?? ""} placeholder={ph} onChange={(e) => nastavEko({ [k]: e.target.value === "" ? undefined : e.target.value })} />
+                  </div>
+                ))}
+                <div>
+                  <label style={S.label}>Bezúročný úvěr NZÚ</label>
+                  <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, padding: "8px 0" }}>
+                    <input type="checkbox" checked={ekoP.uver} onChange={(e) => nastavEko({ uver: e.target.checked })} /> splátka vs. úspora
+                  </label>
+                </div>
+                {ekoP.uver && (
+                  <div>
+                    <label style={S.label}>Výše úvěru (Kč)</label>
+                    <input style={inp} inputMode="numeric" value={u.eko?.uverKc ?? ""} placeholder={String(eko?.investice ?? "")} onChange={(e) => nastavEko({ uverKc: e.target.value === "" ? undefined : e.target.value })} />
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
         {maPrinos && (
           <>
             <div style={{ fontSize: 11, fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: 0.4, margin: "12px 0 6px" }}>
-              Očekávaný přínos <span style={{ textTransform: "none", fontWeight: 400 }}>(vyplň jen s podkladem z výpočtu — prázdné se v nabídce neukáže)</span>
+              Očekávaný přínos <span style={{ textTransform: "none", fontWeight: 400 }}>(vyplněné přepíše výpočet; prázdné = z ekonomiky výše, jinak se neukáže)</span>
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))", gap: 10 }}>
               {[["prinosUspora", "Odhad roční úspory", "např. 28 000 Kč / rok"], ["prinosVlastni", "Vlastní spotřeba vyrobené energie", "např. 65 %"], ["prinosNavratnost", "Odhad návratnosti", "např. 12 let"],
@@ -819,7 +939,7 @@ export default function NabidkaNahled({
           {prinosy.length > 0 && (
             <>
               <div className="nb-prinos">{prinosy.map(([l, v]) => <div key={l}><span>{l}</span><b>{v}</b></div>)}</div>
-              <div className="nb-prinos-pozn">Orientační výpočet{String(u.prinosPredpoklady ?? "").trim() ? ` — vychází z: ${String(u.prinosPredpoklady).trim()}` : " podle předpokladů z návrhu"}. Nejde o garantovaný výsledek — skutečnost závisí na počasí a spotřebě domácnosti. Podrobný výpočet Vám rádi předložíme.</div>
+              <div className="nb-prinos-pozn">Orientační výpočet{String(u.prinosPredpoklady ?? "").trim() ? ` — vychází z: ${String(u.prinosPredpoklady).trim()}` : ekoVNabidce ? " — podrobně v části Ekonomika elektrárny" : " podle předpokladů z návrhu"}. Nejde o garantovaný výsledek — skutečnost závisí na počasí a spotřebě domácnosti. Podrobný výpočet Vám rádi předložíme.</div>
             </>
           )}
 
@@ -857,6 +977,7 @@ export default function NabidkaNahled({
             </table>
           </div>
           {specPodCenou && blokSpecifikace}
+          {ekoVNabidce && <BlokEkonomiky eko={eko} p={ekoP} dotaceKc={dotaceKc} />}
 
           <div className="nb-duvera">
             {duvera.map((d) => <div key={d.nadpis}><b>{d.nadpis}</b>{d.text}</div>)}
