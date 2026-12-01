@@ -176,7 +176,7 @@ function UdajeLeadu({ z, zakaznik }) {
     krajObce(a.obec, a.psc).then((k) => { krajCache[klic] = k ? (/praha/i.test(k) ? k : `${k} kraj`) : ""; if (!zrus) setNacteno((n) => n + 1); });
     return () => { zrus = true; };
   }, [klic, a.obec, a.psc]);
-  const casti = String(c.name || "").trim().split(/s+/).filter(Boolean);
+  const casti = String(c.name || "").trim().split(/\s+/).filter(Boolean);
   const prijmeni = casti.length > 1 ? casti[casti.length - 1] : casti[0] || "";
   const jmeno = casti.length > 1 ? casti.slice(0, -1).join(" ") : "";
   const zd = zdrojById[z.zdroj];
@@ -188,7 +188,7 @@ function UdajeLeadu({ z, zakaznik }) {
     ["Typ instalace", TYPY.find((t) => t.id === z.typ)?.label || z.typ],
     ["Příjmení", prijmeni],
     ["Jméno", jmeno],
-    ["Telefon", c.phone && <a href={`tel:${String(c.phone).replace(/s/g, "")}`} style={odkaz}>{c.phone}</a>],
+    ["Telefon", c.phone && <a href={`tel:${String(c.phone).replace(/\s/g, "")}`} style={odkaz}>{c.phone}</a>],
     ["E-mail", c.email && <a href={`mailto:${c.email}`} style={odkaz}>{c.email}</a>],
     ["Kampaň", zd && [zd.label, z.kampan].filter(Boolean).join(" · ")],
     ["Instalační adresa: Ulice", a.ulice],
@@ -258,8 +258,6 @@ function KartaZakaznika({ z, zakaznik, zakaznici = [], onUlozit }) {
           </>}
       </div>
       {c && <div style={{ borderTop: `1px solid ${C.line}`, paddingTop: 6 }}>
-        <div style={radek}><span style={ikona}>📞</span>{c.phone ? <a href={`tel:${String(c.phone).replace(/\s/g, "")}`} style={{ color: "#0369a1", fontWeight: 600 }}>{c.phone}</a> : chybi("telefon chybí")}</div>
-        <div style={radek} className="po-ell"><span style={ikona}>✉️</span>{c.email ? <a href={`mailto:${c.email}`} style={{ color: "#0369a1" }}>{c.email}</a> : chybi("e-mail chybí")}</div>
         <div style={radek}><span style={ikona}>🏠</span><span style={{ minWidth: 0, overflowWrap: "anywhere" }}><span style={{ color: C.sub }}>Bydliště: </span>{c.address || chybi("chybí")}</span></div>
       </div>}
       <div style={radek}><span style={ikona}>📍</span><span style={{ minWidth: 0, overflowWrap: "anywhere" }}><span style={{ color: C.sub }}>Realizace: </span>
@@ -712,7 +710,7 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
     const hz = hodnotaObchodu(z, quotes);
     const c = zakaznik(z.customer_id);
     const fve = /^FV/.test(z.typ || "") || !!hz?.q?.data?.fve;
-    const menu = [["prehled", "Přehled"], ["nabidka", `Nabídka${hz?.skupina?.length > 1 ? ` (${hz.skupina.length} varianty)` : ""}`], ["elektrarna", fve ? "Informace elektrárny" : "Informace k zakázce"], ["poznamky", `Poznámky${(poznZ[z.id] || []).length ? ` (${(poznZ[z.id] || []).length})` : ""}`]];
+    const menu = [["prehled", "Přehled"], ["nabidka", `Nabídka${hz?.skupina?.length > 1 ? ` (${hz.skupina.length} varianty)` : ""}`], ["elektrarna", fve ? "Informace elektrárny" : "Informace k zakázce"]];
     const karta = { background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: 14 };
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 12, textAlign: "left" }}>
@@ -879,27 +877,17 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
             </div>
             )}
 
-            {/* Poslední poznámka — celé poznámky jsou na listu Poznámky */}
-            <div style={{ ...karta, padding: 12, display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap" }}>
-              <b style={{ fontSize: 14 }}>Poslední poznámka</b>
-              <div style={{ flex: "1 1 300px", minWidth: 0, fontSize: 13 }}>
-                {(poznZ[z.id] || [])[0] ? <Poznamka p={(poznZ[z.id] || [])[0]} ja={ja} /> : <span style={{ color: C.mu }}>Zatím žádné poznámky.</span>}
+            {/* Poznámky a historie — pod sloupci Přehledu */}
+            <div style={{ ...karta, padding: 12 }}>
+              <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>Poznámky</div>
+              <ZapisPoznamky key={z.id} idPrefix={`po-${z.id}`} ja={ja} dnes={dnes} termin={z.dalsi_krok_termin}
+                onZapsat={(d) => akce.zapsatPoznamku(z, { ...d, odd: "ob" })} />
+              <Historie pozn={poznZ[z.id] || []} ja={ja} />
+              <div style={{ borderTop: `1px solid ${C.line}`, marginTop: 10, paddingTop: 8 }}>
+                <UpravaZdroje key={`zd-${z.id}`} z={z} onUlozit={(zd, kampan) => akce.zmenitZdroj(z, zd, kampan)} />
               </div>
-              <button type="button" style={btnS(true)} onClick={() => setZalozka("poznamky")}>📝 Poznámky →</button>
             </div>
 
-          </div>
-        )}
-
-        {zalozka === "poznamky" && (
-          <div style={{ ...karta, padding: 12 }}>
-            <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>Poznámky</div>
-            <ZapisPoznamky key={z.id} idPrefix={`po-${z.id}`} ja={ja} dnes={dnes} termin={z.dalsi_krok_termin}
-              onZapsat={(d) => akce.zapsatPoznamku(z, { ...d, odd: "ob" })} />
-            <Historie pozn={poznZ[z.id] || []} ja={ja} />
-            <div style={{ borderTop: `1px solid ${C.line}`, marginTop: 10, paddingTop: 8 }}>
-              <UpravaZdroje key={`zd-${z.id}`} z={z} onUlozit={(zd, kampan) => akce.zmenitZdroj(z, zd, kampan)} />
-            </div>
           </div>
         )}
 
