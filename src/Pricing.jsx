@@ -445,7 +445,7 @@ function SeznamVCene({ nadpis, polozky, onChange }) {
 // Náhled nabídky pro hromosvody (HRM) a elektroinstalace (ELK): položky =
 // sekce (název, popis, cena bez DPH), specifikace = u HRM rozpis materiálu
 // z kusovníků, u ELK počet bodů / hodin. Úpravy textů jdou do data.zakaznik.nahled.
-function NahledSekcove({ type, data, setData, cilovaCena, dphPct, sleva, customer, quote, currentUser, odeslane, onOdeslano, onSave }) {
+function NahledSekcove({ type, data, setData, cilovaCena, dphPct, sleva, customer, obchodAdresa, quote, currentUser, odeslane, onOdeslano, onSave }) {
   const sekce = data.zakaznik.sekce || [];
   const ukony = sekce
     .filter(s => (s.nazev || "").trim() || (s.popis || "").trim())
@@ -500,7 +500,7 @@ function NahledSekcove({ type, data, setData, cilovaCena, dphPct, sleva, custome
       upravy={data.zakaznik.nahled}
       onUpravy={(nahled) => nastavZakaznik({ nahled })}
       customerName={customer?.name}
-      adresa={(data.zakaznik.adresa || "").trim() || customer?.address}
+      adresa={(data.zakaznik.adresa || "").trim() || obchodAdresa || customer?.address}
       customerEmail={customer?.email || customer?.email_contact || ""}
       cisloNabidky={quote?.cislo}
       vystaveno={quote?.vystaveno}
@@ -852,6 +852,17 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
       setNavrhInfo(n);
     });
   }, [navrhZObchodu]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Adresa instalace z Obchodu (místo realizace zakázky) i u nabídek otevřených
+  // později ze seznamu — když nabídka nemá vlastní „Místo realizace“.
+  const [obchodAdresa, setObchodAdresa] = useState("");
+  useEffect(() => {
+    setObchodAdresa("");
+    if (!activeId) return;
+    let zruseno = false;
+    supabase.from("zakazky_prubeh").select("misto_adresa").eq("quote_id", activeId).not("misto_adresa", "is", null).limit(1)
+      .then(({ data: z }) => { if (!zruseno) setObchodAdresa(String(z?.[0]?.misto_adresa || "").trim()); });
+    return () => { zruseno = true; };
+  }, [activeId]);
   const zaPracDni = (k) => { const d = new Date(); let i = 0; while (i < k) { d.setDate(d.getDate() + 1); if (d.getDay() % 6 !== 0) i++; } return d.toLocaleDateString("sv-SE"); };
   const propojitSObchodem = async (q, cenaBez) => {
     const prubehId = prubehRef.current;
@@ -1476,7 +1487,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
           S={S}
           quoteName={name}
           customerName={customers.find((c) => c.id === Number(customerId))?.name}
-          customerAddress={String(data.zakaznik.adresa || "").trim() || customers.find((c) => c.id === Number(customerId))?.address}
+          customerAddress={String(data.zakaznik.adresa || "").trim() || obchodAdresa || customers.find((c) => c.id === Number(customerId))?.address}
           customerEmail={(() => { const c = customers.find((x) => x.id === Number(customerId)); return c?.email || c?.email_contact || ""; })()}
           cisloNabidky={quotes.find((q) => q.id === activeId)?.cislo}
           vystaveno={quotes.find((q) => q.id === activeId)?.vystaveno}
@@ -1679,7 +1690,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
           <div style={{ display: "grid", gridTemplateColumns: "1fr", gap: 12, marginBottom: 14 }}>
             <div>
               <label style={S.label}>Místo realizace <span style={{ textTransform: "none" }}>— prázdné = adresa zákazníka</span></label>
-              <input style={S.input} value={data.zakaznik.adresa ?? ""} placeholder={customers.find(c => c.id === Number(customerId))?.address || "např. Zábřeh, Krumpach 12"}
+              <input style={S.input} value={data.zakaznik.adresa ?? ""} placeholder={obchodAdresa || customers.find(c => c.id === Number(customerId))?.address || "např. Zábřeh, Krumpach 12"}
                 onChange={e => setData({ ...data, zakaznik: { ...data.zakaznik, adresa: e.target.value } })} />
             </div>
           </div>
@@ -1728,7 +1739,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
         )}
         {sekcova && nahledOtevren && (
           <div ref={nahledRef}>
-            <NahledSekcove
+            <NahledSekcove obchodAdresa={obchodAdresa}
               type={type} data={data} setData={setData} cilovaCena={cilovaCena} dphPct={dphPct} sleva={slevaInfo}
               customer={customers.find(c => c.id === Number(customerId))}
               quote={quotes.find(q => q.id === activeId)} currentUser={currentUser}
