@@ -479,7 +479,7 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
   ];
   // Back-up a wallbox mají v rozbalovačce jen své položky (ceník „ostatní“ je dlouhý);
   // aktuálně vybraná položka zůstane v nabídce, i když do skupiny nepatří.
-  const jeBackup = (x) => /back-?up|^bez back/i.test(x.name);
+  const jeBackup = (x) => /back|záloh/i.test(x.name);
   const vyber = (list, fn, aktualni) => { const l = (list || []).filter(fn); return l.some((x) => x.name === aktualni) ? l : [...l, ...(list || []).filter((x) => x.name === aktualni)]; };
   const RADKY_OST = [
     ["backup", "Back-up (záloha při výpadku)", vyber(cenik.ostatni, jeBackup, backup.name), backup],
