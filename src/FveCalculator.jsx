@@ -974,7 +974,7 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
         <div className="fk-li-mhide" style={{ flexGrow: 1 }} />
         <div style={{ textAlign: "right" }}>
           <span className="fk-l">Cena s DPH{jobType !== "SRV" && <span className="fk-li-mhide" style={{ color: "#64748b" }}> (zaokr. na tisíce)</span>}</span>
-          {slevaNahledu && <span className="fk-l" style={{ textDecoration: "line-through", color: "#94a3b8" }}>{fmtKc(cenaNabidkySDph)}</span>}
+          {slevaNahledu && <span className="fk-l" style={{ textDecoration: "line-through", textDecorationThickness: 2, textDecorationColor: "#dc2626", color: "#64748b", fontSize: 17, fontWeight: 700 }}>{fmtKc(cenaNabidkySDph)}</span>}
           <span className="fk-v" style={{ fontSize: 22 }}>{fmtKc(slevaNahledu ? slevaNahledu.poS : cenaNabidkySDph)}</span>
           {slevaNahledu && <span className="fk-l" style={{ color: "#c2410c", fontWeight: 700 }}>{slevaNahledu.popisek} −{fmtKc(slevaNahledu.s)}</span>}
         </div>

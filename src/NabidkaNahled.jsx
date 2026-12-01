@@ -200,8 +200,8 @@ const CSS = `
 .nb-eko-tab td.nb-eko-minus { color: #B42318; }
 .nb-eko-tab td.nb-eko-plus { color: #1F7A45; font-weight: 700; }
 .nb-eko-uver { margin-top: 3mm; }
-.nb-cenabox-tab tr.nb-puvodni td { color: #8A94A3; font-size: 9pt; }
-.nb-cenabox-tab tr.nb-puvodni td:last-child { text-decoration: line-through; text-decoration-thickness: 1px; }
+.nb-cenabox-tab tr.nb-puvodni td { color: #6B7480; font-size: 11pt; }
+.nb-cenabox-tab tr.nb-puvodni td:last-child { font-size: 14pt; font-weight: 700; text-decoration: line-through; text-decoration-thickness: 2px; text-decoration-color: #C0392B; }
 .nb-akce { display: flex; gap: 3mm; align-items: center; background: #FFF4E5; border: 1px solid #F1D9B5; border-radius: 2mm; padding: 2mm 4mm; margin: -2mm 0 4mm; font-size: 9.5pt; color: #5B3A0A; line-height: 1.35; break-inside: avoid; page-break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .nb-akce-ikona { font-size: 15pt; }
 .nb-realizace { break-inside: avoid; page-break-inside: avoid; }
