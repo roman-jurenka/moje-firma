@@ -34,6 +34,10 @@ function findItem(list, name) {
 // s cenou přilepená dole. Na mobilu je řádek dvouřádkový (název + položka,
 // pod tím množství a cena s DPH); lišta sedí nad spodní navigací.
 const FK_CSS = `
+.fk-listy { display: flex; gap: 4px; border-bottom: 2px solid #e2e8f0; margin: 0 0 16px; overflow-x: auto; }
+.fk-listy button { border: none; background: none; padding: 12px 18px; min-height: 46px; font-size: 15px; font-weight: 700; color: #64748b; cursor: pointer; font-family: inherit; border-bottom: 3px solid transparent; margin-bottom: -2px; white-space: nowrap; border-radius: 8px 8px 0 0; }
+.fk-listy button:hover { background: #f8fafc; color: #334155; }
+.fk-listy button.on { color: #075985; border-bottom-color: #0369a1; background: #f0f9ff; }
 .fk-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 72px 100px 78px 112px 112px 36px; gap: 10px; align-items: center; padding: 5px 16px; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
 .fk-head { padding: 9px 16px; font-size: 11px; font-weight: 700; color: #475569; letter-spacing: .4px; background: #fff; border-bottom: 1px solid #e2e8f0; }
 .fk-num { text-align: right; white-space: nowrap; }
@@ -170,11 +174,11 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
   const jeNovaFve = jobType === "FVE" || jobType === "FVO";
 
   const [cenik, setCenik] = useState(null); // { panely: [...], ... }
-  const [adminOpen, setAdminOpen] = useState(false);
+  // Listy jako v konfigurátoru SEFY: Konfigurátor · Nabídka · Ceník (jen admin)
+  const [list, setList] = useState("konfigurator");
   const [savingCenik, setSavingCenik] = useState(false);
   const [newZahrnuto, setNewZahrnuto] = useState("");
   const [newNezahrnuto, setNewNezahrnuto] = useState("");
-  const [nahledOtevren, setNahledOtevren] = useState(false);
   const [doplnitOtevreno, setDoplnitOtevreno] = useState(null); // null = podle toho, jestli něco chybí
   const adresaVyplnena = !!String(cfg.adresaInstalace || customerAddress || "").trim();
   // Režim „U zákazníka“: schová náklady, marže a provize (obrazovka jde ukázat
@@ -646,9 +650,17 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
             <span aria-hidden="true" style={{ width: 34, height: 20, borderRadius: 10, background: uZak ? "#0369a1" : "#cbd5e1", display: "flex", alignItems: "center", padding: 2, boxSizing: "border-box", justifyContent: uZak ? "flex-end" : "flex-start" }}><span style={{ width: 16, height: 16, borderRadius: "50%", background: "#fff" }} /></span>
             <span style={{ textAlign: "left", lineHeight: 1.2 }}>Režim „U zákazníka“{uZak && <span style={{ display: "block", fontSize: 11, fontWeight: 500 }}>náklady a marže skryté</span>}</span>
           </button>
-          {!uZak && <button style={{ ...S.btnGhost, padding: "8px 12px", fontSize: 12 }} onClick={() => setAdminOpen((v) => !v)}>⚙️ Ceník {isAdmin ? "(admin)" : ""}</button>}
         </div>
       </div>
+
+      <div className="fk-listy" role="tablist">
+        {[["konfigurator", "🧮 Konfigurátor"], maNahled && ["nabidka", "📝 Nabídka"], isAdmin && !uZak && ["cenik", "⚙️ Ceník"]].filter(Boolean).map(([k, t]) => (
+          <button key={k} type="button" role="tab" aria-selected={list === k} className={list === k ? "on" : ""}
+            onClick={() => { setList(k); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{t}</button>
+        ))}
+      </div>
+
+      {list === "konfigurator" && (<>
 
       {maNahled && (polozkyNoveFve.length > 0 || seznamNoveFve) && (
         <div style={{ background: "#fef2f2", border: "1px solid #fca5a5", borderRadius: 10, padding: "10px 14px", marginBottom: 16, fontSize: 12, color: "#7f1d1d" }}>
@@ -679,12 +691,14 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
         </div>
       )}
 
-      {adminOpen && (
+      </>)}
+
+      {list === "cenik" && isAdmin && !uZak && (
         <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: 14, marginBottom: 16 }}>
-          {!isAdmin && <div style={{ color: "#f59e0b", fontSize: 12, marginBottom: 10 }}>Ceník smí upravovat jen role administrátor — tady je jen náhled.</div>}
+          <div style={{ fontSize: 13, color: "#475569", marginBottom: 10 }}>Nákupní ceny bez DPH za 1 ks. Položky <b style={{ color: "#b91c1c" }}>bez ceny</b> jsou červeně — v kalkulaci by vyšly zadarmo.</div>
           {Object.keys(cenik).map((cat) => (
             <details key={cat} style={{ marginBottom: 8 }}>
-              <summary style={{ cursor: "pointer", color: "#64748b", fontSize: 12, fontWeight: 700 }}>{CAT_LABELS[cat] || cat} ({cenik[cat].length})</summary>
+              <summary style={{ cursor: "pointer", color: "#334155", fontSize: 14, fontWeight: 700, padding: "6px 0" }}>{CAT_LABELS[cat] || cat} ({cenik[cat].length}){cenik[cat].filter(bezCeny).length > 0 && <span style={{ color: "#b91c1c" }}> · {cenik[cat].filter(bezCeny).length} bez ceny</span>}</summary>
               <table style={{ width: "100%", borderCollapse: "collapse", marginTop: 6 }}>
                 <tbody>
                   {cenik[cat].map((it) => (
@@ -694,7 +708,7 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
                           onChange={(e) => setCenik({ ...cenik, [cat]: cenik[cat].map((x) => x.id === it.id ? { ...x, name: e.target.value } : x) })} />
                       </td>
                       <td style={{ ...S.td, padding: "3px 6px", width: 120 }}>
-                        <input disabled={!isAdmin} type="number" style={{ ...S.input, marginBottom: 0 }} value={it.cena}
+                        <input disabled={!isAdmin} type="number" style={{ ...S.input, marginBottom: 0, ...(bezCeny(it) ? { borderColor: "#dc2626", background: "#fef2f2" } : {}) }} value={it.cena}
                           onChange={(e) => setCenik({ ...cenik, [cat]: cenik[cat].map((x) => x.id === it.id ? { ...x, cena: e.target.value } : x) })} />
                       </td>
                     </tr>
@@ -721,6 +735,7 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
         </div>
       )}
 
+      {list === "konfigurator" && (<>
       {/* Sestava a dotace v jednom řádku s popisky — obchodník hned vidí, z čeho cena vychází */}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 14 }}>
         <div style={{ flex: "2 1 180px" }}>
@@ -973,12 +988,13 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
           naklad={jobType === "SRV" ? null : Math.round(naklad)} aktualni={cenaVNabidce} onSync={onUseAsTarget} />
       )}
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-        {maNahled && <button style={S.btn("#0369a1")} onClick={() => setNahledOtevren((v) => !v)}>📝 {nahledOtevren ? "Skrýt náhled nabídky" : "Náhled nabídky pro zákazníka"}</button>}
+        {maNahled && <button style={S.btn("#0369a1")} onClick={() => { setList("nabidka"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>📝 Pokračovat na nabídku →</button>}
         {jeNovaFve && (
           <button style={S.btnGhost} onClick={generateWordOffer} title="Původní Word šablona — bez čísla nabídky a evidence odeslání">📄 Word (původní šablona)</button>
         )}
       </div>
-      {maNahled && nahledOtevren && (
+      </>)}
+      {maNahled && list === "nabidka" && (
         <NabidkaNahled
           texty={textyNahledu}
           ukony={ukonyNabidky}
