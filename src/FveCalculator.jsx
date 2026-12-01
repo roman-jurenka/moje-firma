@@ -166,7 +166,7 @@ function SyncCilovaCena({ cenaBezDph, cenaSDph, dphPct, naklad, aktualni, onSync
   return null;
 }
 
-export default function FveCalculator({ value, onChange, currentUser, onUseAsTarget, S, customerName, quoteName, jobType, onSave, cenaVNabidce, slevaNabidky, cisloNabidky, vystaveno, customerAddress, customerEmail, odeslane, onOdeslano, uZakaznika, onUZakaznika }) {
+export default function FveCalculator({ value, onChange, currentUser, onUseAsTarget, S, customerName, quoteName, jobType, onSave, cenaVNabidce, slevaNabidky, cisloNabidky, vystaveno, customerAddress, customerEmail, odeslane, onOdeslano, uZakaznika, onUZakaznika, poznamky, onPoznamky }) {
   const cfg = value || PRAZDNA_FVE();
   const set = (patch) => onChange({ ...cfg, ...patch });
   const setItem = (key, patch) => onChange({ ...cfg, [key]: { ...cfg[key], ...patch } });
@@ -654,7 +654,7 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
       </div>
 
       <div className="fk-listy" role="tablist">
-        {[["konfigurator", "🧮 Konfigurátor"], maNahled && ["nabidka", "📝 Nabídka"], isAdmin && !uZak && ["cenik", "⚙️ Ceník"]].filter(Boolean).map(([k, t]) => (
+        {[["konfigurator", "🧮 Konfigurátor"], maNahled && ["nabidka", "📝 Nabídka"], onPoznamky && !uZak && ["poznamky", `🗒️ Poznámky${String(poznamky || "").trim() ? " •" : ""}`], isAdmin && !uZak && ["cenik", "⚙️ Ceník"]].filter(Boolean).map(([k, t]) => (
           <button key={k} type="button" role="tab" aria-selected={list === k} className={list === k ? "on" : ""}
             onClick={() => { setList(k); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{t}</button>
         ))}
@@ -692,6 +692,20 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
       )}
 
       </>)}
+
+      {list === "poznamky" && onPoznamky && !uZak && (
+        <div style={{ marginBottom: 16 }}>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 8 }}>
+            <div style={{ fontSize: 13, color: "#475569" }}>Interní poznámky k nabídce — co zákazník chce, domluvené věci, na co nezapomenout. <b>Zákazník je nevidí.</b> Ukládají se s nabídkou.</div>
+            <button type="button" style={{ ...S.btnGhost, padding: "8px 14px", fontSize: 13 }}
+              onClick={() => onPoznamky(`${new Date().toLocaleDateString("cs-CZ")} – ${currentUser?.name || ""}: 
+${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
+          </div>
+          <textarea style={{ ...S.input, width: "100%", minHeight: 320, resize: "vertical", fontFamily: "inherit", fontSize: 15, lineHeight: 1.5, boxSizing: "border-box" }}
+            placeholder="např. Zákazník chce panely jen na jižní stranu, baterii do garáže, volat po 16:00…"
+            value={poznamky || ""} onChange={(e) => onPoznamky(e.target.value)} />
+        </div>
+      )}
 
       {list === "cenik" && isAdmin && !uZak && (
         <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: 14, marginBottom: 16 }}>

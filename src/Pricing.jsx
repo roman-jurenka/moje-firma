@@ -1470,6 +1470,8 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
         <FveCalculator
           value={data.fve || ((type === "FVR" || type === "SRV") ? vychoziSluzba(type) : null)}
           onChange={(fve) => setData({ ...data, fve })}
+          poznamky={data.notes || ""}
+          onPoznamky={(notes) => setData((d) => ({ ...d, notes }))}
           currentUser={currentUser}
           S={S}
           quoteName={name}
