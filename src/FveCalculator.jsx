@@ -617,7 +617,7 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
   };
 
   return (
-    <div style={S.card} className={uZak ? "fk-wrap fk-zak" : "fk-wrap"}>
+    <div style={{ ...S.card, textAlign: "left" }} className={uZak ? "fk-wrap fk-zak" : "fk-wrap"}>
       <style>{FK_CSS}</style>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
         <div>
@@ -628,16 +628,11 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
           <button type="button" aria-pressed={uZak} onClick={() => setUZak(!uZak)} title="Schová náklady, marže a provize — obrazovku jde ukázat zákazníkovi"
             style={{ display: "flex", alignItems: "center", gap: 10, height: 40, padding: "0 14px", borderRadius: 10, border: `1px solid ${uZak ? "#93c5fd" : "#cbd5e1"}`, background: uZak ? "#eff6ff" : "#fff", color: uZak ? "#1e3a8a" : "#334155", fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>
             <span aria-hidden="true" style={{ width: 34, height: 20, borderRadius: 10, background: uZak ? "#0369a1" : "#cbd5e1", display: "flex", alignItems: "center", padding: 2, boxSizing: "border-box", justifyContent: uZak ? "flex-end" : "flex-start" }}><span style={{ width: 16, height: 16, borderRadius: "50%", background: "#fff" }} /></span>
-            Režim „U zákazníka“
+            <span style={{ textAlign: "left", lineHeight: 1.2 }}>Režim „U zákazníka“{uZak && <span style={{ display: "block", fontSize: 11, fontWeight: 500 }}>náklady a marže skryté</span>}</span>
           </button>
           {!uZak && <button style={{ ...S.btnGhost, padding: "8px 12px", fontSize: 12 }} onClick={() => setAdminOpen((v) => !v)}>⚙️ Ceník {isAdmin ? "(admin)" : ""}</button>}
         </div>
       </div>
-      {uZak && (
-        <div style={{ background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 10, padding: "8px 12px", marginBottom: 14, fontSize: 13, color: "#1e3a8a" }}>
-          Zákazník vidí jen položky a ceny — náklady, marže a provize jsou skryté. Vypneš přepínačem vpravo nahoře.
-        </div>
-      )}
 
       {maNahled && (polozkyNoveFve.length > 0 || seznamNoveFve) && (
         <div style={{ background: "#fef2f2", border: "1px solid #fca5a5", borderRadius: 10, padding: "10px 14px", marginBottom: 16, fontSize: 12, color: "#7f1d1d" }}>
@@ -710,8 +705,11 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
         </div>
       )}
 
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
-        <select style={{ ...S.select, flex: 1, minWidth: 160 }} value={cfg.preset} onChange={(e) => onChange(applyPreset(cfg, e.target.value))}>
+      {/* Sestava a dotace v jednom řádku s popisky — obchodník hned vidí, z čeho cena vychází */}
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 14 }}>
+        <div style={{ flex: "2 1 180px" }}>
+        <label style={S.label}>Sestava</label>
+        <select style={{ ...S.select, width: "100%", marginBottom: 0 }} value={cfg.preset} onChange={(e) => onChange(applyPreset(cfg, e.target.value))}>
           <option value="custom">Vlastní sestava</option>
           <option value="light">LIGHT</option>
           <option value="basic">BASIC</option>
@@ -720,23 +718,31 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
           <option value="emobilita">E-MOBILITA</option>
           <option value="servis">SERVIS (úpravy stávající instalace)</option>
         </select>
-        <select style={{ ...S.select, width: 170 }} value={cfg.kraj} onChange={(e) => set({ kraj: e.target.value })}>
-          <option value="ostatni">Ostatní kraje</option>
-          <option value="zvyhodnene">Zvýhodněné kraje</option>
-        </select>
-        <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8, padding: "0 10px" }}>
-          <input type="checkbox" checked={cfg.dotaceOn} onChange={(e) => set({ dotaceOn: e.target.checked })} /> S dotací
-        </label>
-      </div>
-
-      {cfg.dotaceOn && (
-        <div style={{ marginBottom: 14, maxWidth: 320 }}>
-          <label style={S.label}>Typ dotace (podle střídače)</label>
-          <select style={S.select} value={cfg.dotaceZaklad} onChange={(e) => set({ dotaceZaklad: e.target.value })}>
-            {(cenik.dotace_zaklad || []).map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
-          </select>
         </div>
-      )}
+        <div>
+          <label style={S.label}>Dotace NZÚ</label>
+          <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 600, height: 44, boxSizing: "border-box", background: cfg.dotaceOn ? "#ecfdf5" : "#f8fafc", border: `1px solid ${cfg.dotaceOn ? "#a7f3d0" : "#e2e8f0"}`, borderRadius: 8, padding: "0 12px", cursor: "pointer" }}>
+            <input type="checkbox" checked={cfg.dotaceOn} onChange={(e) => set({ dotaceOn: e.target.checked })} /> {cfg.dotaceOn ? "S dotací" : "Bez dotace"}
+          </label>
+        </div>
+        {cfg.dotaceOn && (
+          <>
+            <div style={{ flex: "1 1 200px" }}>
+              <label style={S.label}>Typ dotace (podle střídače)</label>
+              <select style={{ ...S.select, width: "100%", marginBottom: 0 }} value={cfg.dotaceZaklad} onChange={(e) => set({ dotaceZaklad: e.target.value })}>
+                {(cenik.dotace_zaklad || []).map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
+              </select>
+            </div>
+            <div style={{ flex: "0 1 190px" }}>
+              <label style={S.label}>Kraj</label>
+              <select style={{ ...S.select, width: "100%", marginBottom: 0 }} value={cfg.kraj} onChange={(e) => set({ kraj: e.target.value })}>
+                <option value="ostatni">Ostatní kraje</option>
+                <option value="zvyhodnene">Zvýhodněný kraj (+10 %)</option>
+              </select>
+            </div>
+          </>
+        )}
+      </div>
 
       <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: 14, marginBottom: 16 }}>
         <div style={{ fontSize: 12, color: "#475569", marginBottom: 10 }}>Údaje pro nabídku pro zákazníka — nepočítají se, jen se vypíšou do nabídky.</div>

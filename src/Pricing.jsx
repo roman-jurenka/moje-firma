@@ -1417,19 +1417,17 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
         <button onClick={() => { if (confirmDiscardChanges()) closeQuote(); }} style={{ ...S.btnGhost, padding: "6px 14px" }}>← Zpět na seznam</button>
       </div>
       {navrhInfo && (
-        <div style={{ ...S.card, background: "#f0f9ff", borderColor: "#bae6fd", marginBottom: 12, fontSize: 13, lineHeight: 1.5 }}>
-          <b>Nabídka pro zakázku „{navrhInfo.zakazka}“ z Obchodu.</b>{" "}
-          {activeId ? "Je propojená se zakázkou — hodnota se v Obchodě počítá z ní." : "Zákazník a typ jsou předvyplněné. Po uložení se nabídka se zakázkou sama propojí."}
+        <div style={{ background: "#f0f9ff", border: "1px solid #bae6fd", borderRadius: 10, padding: "8px 14px", marginBottom: 12, fontSize: 13, lineHeight: 1.45, textAlign: "left", display: "flex", gap: "4px 16px", flexWrap: "wrap", alignItems: "baseline" }}>
+          <span title={activeId ? "Hodnota zakázky se v Obchodě počítá z této nabídky." : "Po uložení se nabídka se zakázkou sama propojí."}>
+            🔗 <b>{navrhInfo.zakazka}</b> <span style={{ color: "#475569" }}>· {activeId ? "propojeno s Obchodem" : "propojí se po uložení"}</span>
+          </span>
           {navrhInfo.info?.length > 0 && (
-            <div style={{ marginTop: 6, color: "#334155" }}>
-              <div style={{ fontWeight: 700, fontSize: 12, color: "#475569" }}>Poznámky z Obchodu:</div>
-              {navrhInfo.info.map((t, i) => <div key={i}>• {t}</div>)}
-            </div>
+            <span style={{ color: "#334155" }}>📝 {navrhInfo.info.join(" · ")}</span>
           )}
         </div>
       )}
 
-      <div style={{ ...S.card, display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr", gap: 12 }}>
+      <div style={{ ...S.card, display: "grid", gridTemplateColumns: "2fr 1fr 1fr 1fr", gap: 12, textAlign: "left" }}>
         <div><label style={S.label}>Název nabídky</label><input style={S.input} value={name} onChange={e => setName(e.target.value)} placeholder="např. FVE Novák 9kWp" /></div>
         <div>
           <label style={S.label}>Typ zakázky</label>
