@@ -95,8 +95,8 @@ function popisBackupu(name) {
   if (/FullBack.*automat/i.test(n)) return "Záloha celého domu — při výpadku sítě se přepne automaticky";
   if (/FullBack.*p[řr]ep[íi]na/i.test(n)) return "Záloha celého domu — přepnutí vypínačem";
   if (/SmartGuard|back-?up box/i.test(n)) return "Záloha celého domu — automatické přepnutí (back-up box)";
-  if (/2x230/i.test(n)) return "Napájí 2 zásuvky 230 V a sjednaný okruh i při výpadku proudu";
-  if (/okruh/i.test(n)) return "Napájí sjednané okruhy i při výpadku proudu";
+  if (/2x230/i.test(n)) return "Záloha 2× zásuvka 230 V a vybraný okruh";
+  if (/okruh/i.test(n)) return "Záloha vybraných okruhů";
   return "";
 }
 

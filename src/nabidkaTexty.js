@@ -113,6 +113,8 @@ const PRINOSY = [
 ];
 export const prinosPolozky = (label = "", hodnota = "") => {
   if (/^bez /i.test(String(hodnota).trim())) return "";
+  // FullBack (automaticky i vypínačem) a back-up boxy zálohují celý dům
+  if (/back.?up|zálo/i.test(label + " " + hodnota) && /celého domu|fullback|smartguard|back.?up box/i.test(hodnota)) return "Napájí celý dům i při výpadku proudu";
   // nejdřív podle druhu (Baterie … + BMS je pořád baterie), až pak podle výrobku
   const nalez = PRINOSY.find(([re]) => re.test(label)) || PRINOSY.find(([re]) => re.test(hodnota));
   return nalez ? nalez[1] : "";
