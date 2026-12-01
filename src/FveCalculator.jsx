@@ -264,6 +264,10 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
   const vykonFve = (panel.wp || 0) * (Number(cfg.panel.qty) || 0) / 1000;
   const bateriKwh = (baterie.kwh || 0) * (Number(cfg.baterie.qty) || 0);
 
+  // Akce / dodatečná sleva z Nacenění snižuje cenu, ze které se počítá
+  // strop dotace (max. 50 % ceny s DPH) i cena po dotaci.
+  const slevaPredDotaci = jobType === "SRV" ? null : vypocetSlevy(Math.round(cenaDphRounded / (1 + dph)), Math.round(cenaDphRounded), Math.round(dph * 100), slevaNabidky);
+  const cenaProDotaci = slevaPredDotaci ? slevaPredDotaci.poS : cenaDphRounded;
   let dotace = 0;
   let dotaceDuvod = "";
   if (cfg.dotaceOn) {
@@ -271,13 +275,13 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
     const strop = 205000 + ((cfg.wallbox.qty > 0) ? 20000 : 0);
     dotaceDuvod = "podle výkonu a baterie";
     if (zaklad > strop) { zaklad = strop; dotaceDuvod = `strop ${fmtKc(strop)}`; }
-    if (cenaDphRounded * 0.5 < zaklad) dotaceDuvod = "max. 50 % ceny s DPH";
-    dotace = Math.min(zaklad, cenaDphRounded * 0.5);
+    if (cenaProDotaci * 0.5 < zaklad) dotaceDuvod = "max. 50 % ceny s DPH";
+    dotace = Math.min(zaklad, cenaProDotaci * 0.5);
     if (cfg.kraj === "zvyhodnene") dotace = dotace * 1.1 - 500;
     if (cfg.wallbox.qty > 0) dotace += 10000;
     if (dotace < 0) dotace = 0;
   }
-  const cenaPoDotaci = cenaDphRounded - dotace;
+  const cenaPoDotaci = cenaProDotaci - dotace;
   const marzeKc = cenaDphRounded / (1 + dph) - naklad;
 
   const doporucenoPct = Math.max(1, Math.min(10, (0.2 * marze - 0.05) * 100));
@@ -618,7 +622,7 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
         <div>
           <div style={{ fontWeight: 800, fontSize: 18, color: "#1A1A1A" }}>☀️ Kalkulačka FVE</div>
-          <div style={{ fontSize: 13, color: "#475569", marginTop: 2 }}>{[PRESET_NAZVY[cfg.preset] || "Vlastní sestava", vykonFve > 0 ? `${Math.round(vykonFve * 10) / 10} kWp` : null, bateriKwh > 0 ? `${Math.round(bateriKwh * 10) / 10} kWh` : null, cfg.dotaceOn ? "s dotací" : "bez dotace"].filter(Boolean).join(" · ")}</div>
+          <div style={{ fontSize: 13, color: "#475569", marginTop: 2 }}>{[PRESET_NAZVY[cfg.preset] || "Vlastní sestava", vykonFve > 0 ? `${(Math.round(vykonFve * 100) / 100).toLocaleString("cs-CZ")} kWp` : null, bateriKwh > 0 ? `${(Math.round(bateriKwh * 100) / 100).toLocaleString("cs-CZ")} kWh` : null, cfg.dotaceOn ? "s dotací" : "bez dotace"].filter(Boolean).join(" · ")}</div>
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <button type="button" aria-pressed={uZak} onClick={() => setUZak(!uZak)} title="Schová náklady, marže a provize — obrazovku jde ukázat zákazníkovi"
@@ -911,7 +915,9 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
         <div className="fk-li-mhide" style={{ flexGrow: 1 }} />
         <div style={{ textAlign: "right" }}>
           <span className="fk-l">Cena s DPH{jobType !== "SRV" && <span className="fk-li-mhide" style={{ color: "#64748b" }}> (zaokr. na tisíce)</span>}</span>
-          <span className="fk-v" style={{ fontSize: 22 }}>{fmtKc(cenaNabidkySDph)}</span>
+          {slevaNahledu && <span className="fk-l" style={{ textDecoration: "line-through", color: "#94a3b8" }}>{fmtKc(cenaNabidkySDph)}</span>}
+          <span className="fk-v" style={{ fontSize: 22 }}>{fmtKc(slevaNahledu ? slevaNahledu.poS : cenaNabidkySDph)}</span>
+          {slevaNahledu && <span className="fk-l" style={{ color: "#c2410c", fontWeight: 700 }}>{slevaNahledu.popisek} −{fmtKc(slevaNahledu.s)}</span>}
         </div>
         {jobType !== "SRV" && cfg.dotaceOn && (
           <div style={{ textAlign: "right", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 10, padding: "6px 12px" }}>

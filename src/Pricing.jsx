@@ -1440,7 +1440,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
         </div>
         <div>
           <label style={S.label}>Zákazník</label>
-          <select style={S.select} value={customerId} onChange={e => setCustomerId(e.target.value)}>
+          <select style={{ ...S.select, ...(customerId ? {} : { borderColor: "#f59e0b", background: "#fffbeb" }) }} value={customerId} onChange={e => setCustomerId(e.target.value)}>
             <option value="">— bez zákazníka —</option>
             {customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
@@ -1451,6 +1451,11 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
             {["Návrh", "Odesláno", "Schváleno", "Zamítnuto"].map(s => <option key={s} value={s}>{s}</option>)}
           </select>
         </div>
+        {!customerId && (
+          <div style={{ gridColumn: "1 / -1", background: "#fffbeb", border: "1px solid #fcd34d", borderRadius: 8, padding: "6px 10px", fontSize: 12, color: "#92400e", textAlign: "left" }}>
+            ⚠️ Nabídka nemá zákazníka — v nabídce pak chybí jméno a adresa a e-mail se nepředvyplní. Vyber ho výš{navrhInfo ? " (zakázka v Obchodě zákazníka propojeného nemá)" : ""}.
+          </div>
+        )}
       </div>
 
       {/* VERZE NABÍDKY — klient chce víc variant (jiná baterie, bez wallboxu…) */}
