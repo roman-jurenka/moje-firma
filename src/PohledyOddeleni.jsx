@@ -190,7 +190,7 @@ function UdajeLeadu({ z, zakaznik }) {
     ["Jméno", jmeno],
     ["Telefon", c.phone && <a href={`tel:${String(c.phone).replace(/\s/g, "")}`} style={odkaz}>{c.phone}</a>],
     ["E-mail", c.email && <a href={`mailto:${c.email}`} style={odkaz}>{c.email}</a>],
-    ["Kampaň", zd && [zd.label, z.kampan].filter(Boolean).join(" · ")],
+    ["Číslo účtu pro dotaci", z.podklady?.dotace?.cislo_uctu || z.podklady?.smluvni?.bankovni_ucet],
     ["Instalační adresa: Ulice", a.ulice],
     ["Instalační adresa: ČP", a.cp],
     ["Instalační adresa: Město", a.obec],
@@ -198,7 +198,7 @@ function UdajeLeadu({ z, zakaznik }) {
     ["Instalační adresa: Kraj", kraj],
     ["Adresa instalace", adresa],
     ["Mapy.cz", adresa && <a href={`https://mapy.cz/zakladni?q=${encodeURIComponent(adresa)}`} target="_blank" rel="noreferrer" style={odkaz}>Otevřít v Mapy.cz ↗</a>],
-    ["Číslo účtu pro dotaci", z.podklady?.dotace?.cislo_uctu || z.podklady?.smluvni?.bankovni_ucet],
+    ["Kampaň", zd && [zd.label, z.kampan].filter(Boolean).join(" · ")],
   ];
   return (
     <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: "10px 14px", fontSize: 13 }}>
