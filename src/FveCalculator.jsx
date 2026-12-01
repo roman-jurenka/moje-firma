@@ -81,10 +81,13 @@ const IKONY_SEKCI = {
 
 const CAT_LABELS = { panely: "Panely", konstrukce: "Konstrukce", stridace: "Střídače", baterie: "Baterie", bms: "BMS", rozvadec_dc: "Rozvaděč DC", ostatni: "Ostatní materiál (Back-up, wallbox, drobný materiál)", regulace: "Regulace", bojlery: "Bojlery", prace: "Práce", sluzby: "Služby", elmr: "Úpravy ELMR", dotace_zaklad: "Základ dotace (podle typu střídače)", zaruky_stridac: "Záruka 10 let (podle střídače)" };
 
+// Položka převzatá do ceníku bez nákupní ceny (např. ze seznamu SEFY) — náklad se musí doplnit.
+const bezCeny = (x) => !!x?.name && !(Number(x.cena) > 0) && !/^(Bez |Jin)/.test(x.name);
+
 function Sel({ list, value, onChange, style }) {
   return (
     <select style={style} value={value} onChange={(e) => onChange(e.target.value)}>
-      {(list || []).map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
+      {(list || []).map((x) => <option key={x.name} value={x.name}>{x.name}{bezCeny(x) ? " — bez ceny" : ""}</option>)}
     </select>
   );
 }
@@ -533,12 +536,13 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
           {!uZak && (() => {
             const vlastni = c.cenaKs !== "" && c.cenaKs != null;
             const cenik1 = vlastni ? item.cenaCenik : item.cena;
+            const chybi = !vlastni && bezCeny(item) && cislo(c.qty) > 0;
             return (
               <label style={{ display: "flex", flexDirection: "column", flex: "0 0 108px", fontSize: 10, color: "#64748b", lineHeight: 1.2 }}>
-                náklad / ks
-                <input type="number" min="0" aria-label={`Náklad na 1 ks – ${nazev} (Kč bez DPH)`} placeholder={String(Math.round(cenik1 || 0))}
+                {chybi ? <b style={{ color: "#b91c1c" }}>doplň náklad</b> : "náklad / ks"}
+                <input type="number" min="0" aria-label={`Náklad na 1 ks – ${nazev} (Kč bez DPH)`} placeholder={chybi ? "Kč/ks" : String(Math.round(cenik1 || 0))}
                   title={vlastni ? `Vlastní náklad na 1 ks — v ceníku ${fmtKc(cenik1)}. Vymaž pro cenu z ceníku.` : "Náklad na 1 ks z ceníku — přepiš, když nakupuješ za jinou cenu"}
-                  style={{ ...inpS, padding: "4px 6px", fontSize: 13, textAlign: "right", color: vlastni ? "#0369a1" : "#64748b", fontWeight: vlastni ? 700 : 400, borderColor: vlastni ? "#0369a1" : undefined }}
+                  style={{ ...inpS, padding: "4px 6px", fontSize: 13, textAlign: "right", color: vlastni ? "#0369a1" : "#64748b", fontWeight: vlastni ? 700 : 400, borderColor: vlastni ? "#0369a1" : chybi ? "#dc2626" : undefined, background: chybi ? "#fef2f2" : undefined }}
                   value={c.cenaKs ?? ""} onChange={(e) => setItem(key, { cenaKs: e.target.value })} />
               </label>
             );
