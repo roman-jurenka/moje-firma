@@ -3,8 +3,10 @@
 // celkovým pohledem). Řádky jsou tabulka se sloupci vedle sebe, klik otevře
 // práci se zakázkou: zápis poznámky (datum · iniciály · text · termín), rychlé
 // akce a historii. Veškeré zápisy dělá Průběh (prop „akce“), tady je jen pohled.
-import { useMemo, useState } from "react";
-import { FAZE, fazeById, fazePlati, nazevFaze, ukolyPro, ukolHotovy, ZDROJE, zdrojById, pravidlo } from "./prubehFaze.js";
+import { useEffect, useMemo, useState } from "react";
+import { FAZE, fazeById, fazePlati, nazevFaze, ukolyPro, ukolHotovy, ZDROJE, zdrojById, pravidlo, TYPY } from "./prubehFaze.js";
+import { COMPANY } from "./invoicingUtils.js";
+import { rozdelAdresu, krajObce } from "./formulareZakazky.js";
 import { soubezne, stavOddeleni, aktivni, pohledOdd, oddeleniById, CEKA } from "./oddeleniZakazky.js";
 import { konecnaCenaNabidky } from "./slevaNabidky.js";
 import { bezDiakritiky } from "./hledani.js";
@@ -44,6 +46,9 @@ const CSS = `
 .po-th{font-size:11px;color:${C.sub};font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding-top:6px;padding-bottom:6px;border-bottom:1px solid ${C.line}}
 .po-r{border-top:1px solid #f1f5f9;cursor:pointer}.po-r:hover{background:${C.bg}}
 .po-ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.po-lead{display:grid;grid-template-columns:minmax(280px,400px) minmax(0,1fr);gap:12px;align-items:start}
+.po-udaj{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px;padding:5px 0;border-bottom:1px solid #eef2f6;align-items:baseline}
+@media (max-width:900px){.po-lead{grid-template-columns:1fr}}
 .po-det{display:grid;grid-template-columns:250px minmax(0,1fr);gap:16px;padding:14px;background:${C.bg};border-top:1px solid ${C.line}}
 .po-frm{display:grid;grid-template-columns:132px 44px minmax(0,1fr) 140px auto;gap:6px;align-items:end}
 .po-frm>label{display:flex;flex-direction:column;gap:2px;min-width:0}.po-frm>label>span{font-size:11px;font-weight:600;color:#64748b;white-space:nowrap}
@@ -151,6 +156,59 @@ function KartaKontaktu({ z, zakaznik, children }) {
       {c.email && <div className="po-ell">✉️ <a href={`mailto:${c.email}`} style={{ color: "#0369a1" }}>{c.email}</a></div>}
       {adresa && <div className="po-ell" title={adresa}>📍 <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(adresa)}`} target="_blank" rel="noreferrer" style={{ color: "#0369a1" }}>{adresa}</a></div>}
       {children}
+    </div>
+  );
+}
+
+// Údaje leadu v jednom sloupci (jméno, kontakt, kampaň, instalační adresa…) — jen náhled,
+// upravuje se v kartě zákazníka / na listu Poznámky (kampaň).
+const krajCache = {};
+function UdajeLeadu({ z, zakaznik }) {
+  const c = zakaznik(z.customer_id) || {};
+  const adresa = z.misto_adresa || c.address || "";
+  const a = rozdelAdresu(adresa);
+  const klic = `${a.obec}|${a.psc}`;
+  const [, setNacteno] = useState(0);
+  const kraj = krajCache[klic] || "";
+  useEffect(() => {
+    if (!a.obec || krajCache[klic] !== undefined) return;
+    let zrus = false;
+    krajObce(a.obec, a.psc).then((k) => { krajCache[klic] = k ? (/praha/i.test(k) ? k : `${k} kraj`) : ""; if (!zrus) setNacteno((n) => n + 1); });
+    return () => { zrus = true; };
+  }, [klic, a.obec, a.psc]);
+  const casti = String(c.name || "").trim().split(/s+/).filter(Boolean);
+  const prijmeni = casti.length > 1 ? casti[casti.length - 1] : casti[0] || "";
+  const jmeno = casti.length > 1 ? casti.slice(0, -1).join(" ") : "";
+  const zd = zdrojById[z.zdroj];
+  const odkaz = { color: "#0369a1", fontWeight: 600 };
+  const nic = <span style={{ color: C.mu }}>—</span>;
+  const radky = [
+    ["Název", z.nazev],
+    ["Zhotovitel", COMPANY.name],
+    ["Typ instalace", TYPY.find((t) => t.id === z.typ)?.label || z.typ],
+    ["Příjmení", prijmeni],
+    ["Jméno", jmeno],
+    ["Telefon", c.phone && <a href={`tel:${String(c.phone).replace(/s/g, "")}`} style={odkaz}>{c.phone}</a>],
+    ["E-mail", c.email && <a href={`mailto:${c.email}`} style={odkaz}>{c.email}</a>],
+    ["Kampaň", zd && [zd.label, z.kampan].filter(Boolean).join(" · ")],
+    ["Instalační adresa: Ulice", a.ulice],
+    ["Instalační adresa: ČP", a.cp],
+    ["Instalační adresa: Město", a.obec],
+    ["Instalační adresa: PSČ", a.psc],
+    ["Instalační adresa: Kraj", kraj],
+    ["Adresa instalace", adresa],
+    ["Mapy.cz", adresa && <a href={`https://mapy.cz/zakladni?q=${encodeURIComponent(adresa)}`} target="_blank" rel="noreferrer" style={odkaz}>Otevřít v Mapy.cz ↗</a>],
+    ["Číslo účtu pro dotaci", z.podklady?.dotace?.cislo_uctu || z.podklady?.smluvni?.bankovni_ucet],
+  ];
+  return (
+    <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: "10px 14px", fontSize: 13 }}>
+      <b style={{ fontSize: 14, display: "block", marginBottom: 4 }}>Údaje leadu</b>
+      {radky.map(([l, v]) => (
+        <div key={l} className="po-udaj">
+          <span style={{ color: C.sub, fontSize: 12 }}>{l}</span>
+          <span style={{ overflowWrap: "anywhere", fontWeight: 500 }}>{v || nic}</span>
+        </div>
+      ))}
     </div>
   );
 }
@@ -725,7 +783,9 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
               </div>
             </div>
 
-            {/* Tři karty: kdo · co jsme nabídli · co dál */}
+            {/* Vlevo údaje leadu v jednom sloupci, vpravo tři karty: kdo · co jsme nabídli · co dál */}
+            <div className="po-lead">
+            <UdajeLeadu z={z} zakaznik={zakaznik} />
             <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(270px, 1fr))", gap: 12, alignItems: "start" }}>
               <KartaZakaznika key={`kz-${z.id}`} z={z} zakaznik={zakaznik} zakaznici={zakaznici} onUlozit={(e) => akce.ulozitZakaznika(z, e)} />
 
@@ -788,6 +848,7 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
                   );
                 })()}
               </div>
+            </div>
             </div>
 
             {/* Dotazy z akcí (termín obhlídky, výběr varianty) */}
