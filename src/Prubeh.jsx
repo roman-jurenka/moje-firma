@@ -1242,7 +1242,7 @@ export default function Prubeh({
   const nacenitZObchodu = (zak) => {
     const c = zakaznik(zak.customer_id);
     const info = poznamky.filter((p) => p.prubeh_id === zak.id && !p.system).slice(0, 6).map((p) => `${kratceD(p.datum || String(p.created_at).slice(0, 10))} ${p.text}`);
-    onNacenit?.({ prubehId: zak.id, customerId: zak.customer_id || null, typ: zak.typ || "", nazev: `${zak.typ ? zak.typ + " " : ""}${c?.name || zak.nazev}`.trim(), info, zakazka: zak.nazev });
+    onNacenit?.({ prubehId: zak.id, customerId: zak.customer_id || null, typ: zak.typ || "", nazev: `${zak.typ ? zak.typ + " " : ""}${c?.name || zak.nazev}`.trim(), info, zakazka: zak.nazev, adresa: String(zak.misto_adresa || c?.address || "").trim() });
   };
   // Údaje pro složený název ve specifikaci („Příjmení | Město | FVE 8,1 kWp | číslo“)
   const kontextNazvu = (zak) => {

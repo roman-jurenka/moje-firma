@@ -867,6 +867,8 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
     onClearNavrh?.();
     Promise.resolve().then(() => {
       const fresh = PRAZDNA_NABIDKA();
+      // místo realizace ze zakázky v Obchodě → adresa instalace v nabídce
+      if (n.adresa) fresh.zakaznik = { ...fresh.zakaznik, adresa: n.adresa };
       setActiveId(null);
       setName(n.nazev || "");
       setCustomerId(n.customerId ? String(n.customerId) : "");
@@ -1504,7 +1506,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
           S={S}
           quoteName={name}
           customerName={customers.find((c) => c.id === Number(customerId))?.name}
-          customerAddress={customers.find((c) => c.id === Number(customerId))?.address}
+          customerAddress={String(data.zakaznik.adresa || "").trim() || customers.find((c) => c.id === Number(customerId))?.address}
           customerEmail={(() => { const c = customers.find((x) => x.id === Number(customerId)); return c?.email || c?.email_contact || ""; })()}
           cisloNabidky={quotes.find((q) => q.id === activeId)?.cislo}
           vystaveno={quotes.find((q) => q.id === activeId)?.vystaveno}

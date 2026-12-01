@@ -43,6 +43,8 @@ const FK_CSS = `
 .fk-soucty { display: flex; gap: 20px; text-align: right; }
 .fk-lista { position: sticky; bottom: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; box-shadow: 0 -8px 24px rgba(15, 23, 42, .10); padding: 12px 18px; margin: 8px 0 16px; }
 .fk-l { display: block; font-size: 12px; color: #475569; }
+.fk-wrap input[type="checkbox"] { width: 18px; height: 18px; accent-color: #0369a1; cursor: pointer; flex: none; }
+.fk-doplnit summary::marker { color: #64748b; }
 .fk-v { font-size: 18px; font-weight: 800; white-space: nowrap; }
 .fk-varovani { flex-basis: 100%; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 8px; padding: 6px 10px; font-size: 13px; font-weight: 700; }
 @media (max-width: 900px) {
@@ -170,6 +172,8 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
   const [newZahrnuto, setNewZahrnuto] = useState("");
   const [newNezahrnuto, setNewNezahrnuto] = useState("");
   const [nahledOtevren, setNahledOtevren] = useState(false);
+  const [doplnitOtevreno, setDoplnitOtevreno] = useState(null); // null = podle toho, jestli něco chybí
+  const adresaVyplnena = !!String(cfg.adresaInstalace || customerAddress || "").trim();
   // Režim „U zákazníka“: schová náklady, marže a provize (obrazovka jde ukázat
   // zákazníkovi). Nepoužité řádky (0 ks, „Bez …“) jsou schované, dokud se neukážou.
   const [uZakLokalne, setUZakLokalne] = useState(false);
@@ -626,7 +630,7 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
         </div>
         <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
           <button type="button" aria-pressed={uZak} onClick={() => setUZak(!uZak)} title="Schová náklady, marže a provize — obrazovku jde ukázat zákazníkovi"
-            style={{ display: "flex", alignItems: "center", gap: 10, height: 40, padding: "0 14px", borderRadius: 10, border: `1px solid ${uZak ? "#93c5fd" : "#cbd5e1"}`, background: uZak ? "#eff6ff" : "#fff", color: uZak ? "#1e3a8a" : "#334155", fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>
+            style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 44, padding: "0 14px", borderRadius: 10, border: `1px solid ${uZak ? "#93c5fd" : "#cbd5e1"}`, background: uZak ? "#eff6ff" : "#fff", color: uZak ? "#1e3a8a" : "#334155", fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>
             <span aria-hidden="true" style={{ width: 34, height: 20, borderRadius: 10, background: uZak ? "#0369a1" : "#cbd5e1", display: "flex", alignItems: "center", padding: 2, boxSizing: "border-box", justifyContent: uZak ? "flex-end" : "flex-start" }}><span style={{ width: 16, height: 16, borderRadius: "50%", background: "#fff" }} /></span>
             <span style={{ textAlign: "left", lineHeight: 1.2 }}>Režim „U zákazníka“{uZak && <span style={{ display: "block", fontSize: 11, fontWeight: 500 }}>náklady a marže skryté</span>}</span>
           </button>
@@ -744,8 +748,16 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
         )}
       </div>
 
-      <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: 14, marginBottom: 16 }}>
-        <div style={{ fontSize: 12, color: "#475569", marginBottom: 10 }}>Údaje pro nabídku pro zákazníka — nepočítají se, jen se vypíšou do nabídky.</div>
+      {/* Údaje jen pro text nabídky — sbalené, rozbalí se samy, když něco chybí */}
+      <details className="fk-doplnit" open={doplnitOtevreno ?? !adresaVyplnena} onToggle={(e) => setDoplnitOtevreno(e.currentTarget.open)}
+        style={{ background: adresaVyplnena ? "#f8fafc" : "#fffbeb", border: `1px solid ${adresaVyplnena ? "#e2e8f0" : "#fcd34d"}`, borderRadius: 10, padding: "10px 14px", marginBottom: 16 }}>
+        <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 14, color: "#1A1A1A", listStyle: "revert", minHeight: 28, display: "list-item" }}>
+          📝 Doplnit do nabídky{" "}
+          <span style={{ fontWeight: 500, fontSize: 13, color: adresaVyplnena ? "#15803d" : "#b45309" }}>
+            {adresaVyplnena ? "✓ adresa instalace" : "⚠️ chybí adresa instalace"} · v ceně {cfg.zahrnutoItems.filter((x) => x.checked).length} položek · není v ceně {cfg.nezahrnutoItems.filter((x) => x.checked).length}
+          </span>
+        </summary>
+        <div style={{ fontSize: 12, color: "#475569", margin: "8px 0 10px" }}>Nepočítají se, jen se vypíšou do nabídky pro zákazníka.</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 10 }}>
           <div><label style={S.label}>Číslo obchodního případu</label><input style={S.input} placeholder="RJ-26-08-0001" value={cfg.cisloOP} onChange={(e) => set({ cisloOP: e.target.value })} /></div>
           <div><label style={S.label}>Adresa instalace</label><input style={S.input} placeholder={customerAddress ? `prázdné = ${customerAddress}` : "např. Zábřeh, Krumpach 12"} value={cfg.adresaInstalace} onChange={(e) => set({ adresaInstalace: e.target.value })} /></div>
@@ -782,7 +794,7 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
             </div>
           </div>
         </div>
-      </div>
+      </details>
 
       {!uZak && naklad > 0 && (
         <div style={{ marginBottom: 16 }}>
@@ -911,7 +923,7 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
               const neplatna = ![12, 21].includes(sz);
               return (
                 <button key={sz} type="button" className="fk-dph" aria-pressed={akt} onClick={() => set({ dph: sz / 100 })} title={neplatna ? "Nestandardní sazba" : undefined}
-                  style={{ height: 34, padding: "0 12px", borderRadius: 8, fontSize: 14, fontWeight: 800, cursor: "pointer", fontFamily: "inherit", background: akt ? (neplatna ? "#b45309" : "#0369a1") : "#fff", color: akt ? "#fff" : "#334155", border: `1px solid ${akt ? (neplatna ? "#b45309" : "#0369a1") : "#cbd5e1"}` }}>
+                  style={{ height: 44, minWidth: 56, padding: "0 14px", borderRadius: 10, fontSize: 15, fontWeight: 800, cursor: "pointer", fontFamily: "inherit", background: akt ? (neplatna ? "#b45309" : "#0369a1") : "#fff", color: akt ? "#fff" : "#334155", border: `1px solid ${akt ? (neplatna ? "#b45309" : "#0369a1") : "#cbd5e1"}` }}>
                   {sz} %
                 </button>
               );
