@@ -45,7 +45,8 @@ const CSS = `
 .po-r{border-top:1px solid #f1f5f9;cursor:pointer}.po-r:hover{background:${C.bg}}
 .po-ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .po-det{display:grid;grid-template-columns:250px minmax(0,1fr);gap:16px;padding:14px;background:${C.bg};border-top:1px solid ${C.line}}
-.po-frm{display:grid;grid-template-columns:132px 44px minmax(0,1fr) 140px auto;gap:6px;align-items:center}
+.po-frm{display:grid;grid-template-columns:132px 44px minmax(0,1fr) 140px auto;gap:6px;align-items:end}
+.po-frm>label{display:flex;flex-direction:column;gap:2px;min-width:0}.po-frm>label>span{font-size:11px;font-weight:600;color:#64748b;white-space:nowrap}
 .po-tyden{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
 .po-pole-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:8px 28px;align-items:start}
 .po-pole{display:grid;grid-template-columns:170px minmax(0,1fr);gap:10px;align-items:start}.po-pole>label{padding-top:6px}
@@ -126,14 +127,14 @@ function ZapisPoznamky({ ja, dnes, termin, onZapsat, idPrefix, placeholder }) {
   return (
     <div>
       <div className="po-frm">
-        <input type="date" aria-label="Datum zápisu" title="Datum zápisu" style={inpS} value={datum} max={dnes} onChange={(e) => setDatum(e.target.value)} />
-        <span title={ja} style={{ textAlign: "center", fontWeight: 700, background: "#f1f5f9", borderRadius: 8, padding: "6px 0", fontSize: 13 }}>{inicialy(ja)}</span>
-        <input id={`${idPrefix}-txt`} className="po-txt" autoFocus aria-label="Obsah poznámky" style={inpS} value={text} placeholder={placeholder || "co se stalo, např. klient volán, nezvedá telefon, poslán e-mail"}
-          onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") zapsat(); }} />
-        <input type="date" aria-label="Termín dalšího kroku" title="Termín dalšího kroku" style={inpS} value={ter} onChange={(e) => setTer(e.target.value)} />
+        <label><span>Datum zápisu</span><input type="date" style={inpS} value={datum} max={dnes} onChange={(e) => setDatum(e.target.value)} /></label>
+        <label title={ja}><span>Kdo</span><span style={{ textAlign: "center", fontWeight: 700, background: "#f1f5f9", borderRadius: 8, padding: "6px 0", fontSize: 13, color: "inherit" }}>{inicialy(ja)}</span></label>
+        <label className="po-txt"><span>Poznámka</span><input id={`${idPrefix}-txt`} autoFocus style={inpS} value={text} placeholder={placeholder || "co se stalo, např. klient volán, nezvedá telefon, poslán e-mail"}
+          onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") zapsat(); }} /></label>
+        <label title="Termín dalšího kroku obchodního zástupce"><span>Termín OZ</span><input type="date" style={inpS} value={ter} onChange={(e) => setTer(e.target.value)} /></label>
         <button type="button" style={btnS(true)} disabled={!text.trim() || ukladam} onClick={zapsat}>{ukladam ? "…" : "Zapsat"}</button>
       </div>
-      <div style={{ fontSize: 11, color: C.mu, marginTop: 3 }}>datum zápisu · iniciály · poznámka · termín dalšího kroku · Enter = zapsat</div>
+      <div style={{ fontSize: 11, color: C.mu, marginTop: 3 }}>Enter = zapsat</div>
     </div>
   );
 }
