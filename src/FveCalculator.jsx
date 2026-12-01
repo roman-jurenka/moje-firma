@@ -34,11 +34,11 @@ function findItem(list, name) {
 // s cenou přilepená dole. Na mobilu je řádek dvouřádkový (název + položka,
 // pod tím množství a cena s DPH); lišta sedí nad spodní navigací.
 const FK_CSS = `
-.fk-row { display: grid; grid-template-columns: 170px minmax(0, 1fr) 72px 100px 78px 112px 112px 36px; gap: 10px; align-items: center; padding: 5px 16px; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
+.fk-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 72px 100px 78px 112px 112px 36px; gap: 10px; align-items: center; padding: 5px 16px; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
 .fk-head { padding: 9px 16px; font-size: 11px; font-weight: 700; color: #475569; letter-spacing: .4px; background: #fff; border-bottom: 1px solid #e2e8f0; }
 .fk-num { text-align: right; white-space: nowrap; }
 .fk-zak .fk-int { display: none !important; }
-.fk-zak .fk-row { grid-template-columns: 170px minmax(0, 1fr) 72px 140px 140px 36px; }
+.fk-zak .fk-row { grid-template-columns: 150px minmax(0, 1fr) 72px 140px 140px 36px; }
 .fk-hlava { display: flex; align-items: center; gap: 14px; padding: 12px 16px; }
 .fk-soucty { display: flex; gap: 20px; text-align: right; }
 .fk-lista { position: sticky; bottom: 0; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; box-shadow: 0 -8px 24px rgba(15, 23, 42, .10); padding: 12px 18px; margin: 8px 0 16px; }
@@ -86,7 +86,7 @@ const bezCeny = (x) => !!x?.name && !(Number(x.cena) > 0) && !/^(Bez |Jin)/.test
 
 function Sel({ list, value, onChange, style }) {
   return (
-    <select style={style} value={value} onChange={(e) => onChange(e.target.value)}>
+    <select style={style} title={value} value={value} onChange={(e) => onChange(e.target.value)}>
       {(list || []).map((x) => <option key={x.name} value={x.name}>{x.name}{bezCeny(x) ? " — bez ceny" : ""}</option>)}
     </select>
   );
@@ -473,10 +473,18 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
     ["bms", "BMS", cenik.bms, bms], ["rozvadecDc", "Rozvaděč DC", cenik.rozvadec_dc, rozvadecDc],
     ["regulace", "Regulace (AZrouter)", cenik.regulace, regulace],
   ];
+  // Back-up a wallbox mají v rozbalovačce jen své položky (ceník „ostatní“ je dlouhý);
+  // aktuálně vybraná položka zůstane v nabídce, i když do skupiny nepatří.
+  const jeBackup = (x) => /back-?up|^bez back/i.test(x.name);
+  const vyber = (list, fn, aktualni) => { const l = (list || []).filter(fn); return l.some((x) => x.name === aktualni) ? l : [...l, ...(list || []).filter((x) => x.name === aktualni)]; };
   const RADKY_OST = [
-    ["ostatniFixed", "Elektro drobný materiál", cenik.ostatni, ostatniFixed], ["backup", "Back-up", cenik.ostatni, backup],
-    ["wallbox", "Wallbox / regulace navíc", cenik.ostatni, wallbox], ["bojler", "Bojler", cenik.bojlery, bojler],
+    ["backup", "Back-up (záloha při výpadku)", vyber(cenik.ostatni, jeBackup, backup.name), backup],
+    ["ostatniFixed", "Elektro drobný materiál", cenik.ostatni, ostatniFixed],
+    ["wallbox", "Wallbox / regulace navíc", vyber(cenik.ostatni, (x) => !jeBackup(x) || /^Bez /.test(x.name), wallbox.name), wallbox], ["bojler", "Bojler", cenik.bojlery, bojler],
   ];
+  // Back-up je vidět vždy (i když je „Bez Back-up“), ať ho obchodník nepřehlédne.
+  const VZDY_VIDET = new Set(["backup"]);
+  const skryta = ([key, , , item]) => !VZDY_VIDET.has(key) && nepouzita(item, cfg[key]);
   const vlastniRadky = (sekce) => (cfg.customRows || []).filter((r) => (r.sekce || "ostatni") === sekce);
   const nVlastni = (sekce) => vlastniRadky(sekce).reduce((sum, r) => sum + cislo(r.qty) * cislo(r.cena), 0);
   const nRadku = ([key, , , item]) => item.cena * cislo(cfg[key].qty);
@@ -531,8 +539,8 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
     return radek({
       klic: key, nazev, n: nRadku([key, nazev, list, item]), frac: rowMarzeFrac(c), slabe: nepouzita(item, c),
       polozka: (
-        <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
-          <Sel list={list} value={item.name} onChange={(name) => setItem(key, { name, cenaKs: "" })} style={{ ...S.select, marginBottom: 0, width: "100%", minWidth: 0, flex: "1 1 auto" }} />
+        <span style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, minWidth: 0 }}>
+          <Sel list={list} value={item.name} onChange={(name) => setItem(key, { name, cenaKs: "" })} style={{ ...S.select, marginBottom: 0, width: "100%", minWidth: 0, flex: "1 1 240px", fontSize: 15 }} />
           {!uZak && (() => {
             const vlastni = c.cenaKs !== "" && c.cenaKs != null;
             const cenik1 = vlastni ? item.cenaCenik : item.cena;
@@ -878,11 +886,11 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
       {sekceBlok("ostatni", (ukaz) => (
         <>
           {hlavickaSloupcu("ŘÁDEK", "POLOŽKA", "KS")}
-          {RADKY_OST.filter(([key, , , item]) => ukaz || !nepouzita(item, cfg[key])).map(radekMat)}
+          {RADKY_OST.filter((rr) => ukaz || !skryta(rr)).map(radekMat)}
           {vlastniRadky("ostatni").map(radekVlastni)}
         </>
-      ), RADKY_OST.filter(([key, , , item]) => nepouzita(item, cfg[key])).length,
-      RADKY_OST.filter(([key, , , item]) => !nepouzita(item, cfg[key])).length + vlastniRadky("ostatni").length)}
+      ), RADKY_OST.filter(skryta).length,
+      RADKY_OST.filter((rr) => !skryta(rr)).length + vlastniRadky("ostatni").length)}
 
       {!uZak && (
         <div style={{ border: "1px solid #e2e8f0", borderRadius: 14, padding: "14px 16px", background: "#f8fafc", marginBottom: 8 }}>
