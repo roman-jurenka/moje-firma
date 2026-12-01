@@ -100,6 +100,10 @@ function popisBackupu(name) {
   return "";
 }
 
+// Pevná odrážka „Back-up kompletní záloha domu s přepínačem“ z výchozího seznamu
+// se nahrazuje automatickou podle vybraného back-upu (jinak by byla i u nabídek bez něj).
+const jeStaraBackupOdrazka = (it) => it?.id === "z8" || /^back-?up kompletn/i.test(String(it?.text || ""));
+
 function Sel({ list, value, onChange, style }) {
   return (
     <select style={style} title={value} value={value} onChange={(e) => onChange(e.target.value)}>
@@ -374,7 +378,7 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
         dotace: fmtNum(dotace),
         cenaPoDotaci: fmtNum(cfg.dotaceOn ? cenaPoDotaci : cenaDphRounded),
         dph: String(Math.round(dph * 100)),
-        zahrnuto: (cfg.zahrnutoItems || []).filter((it) => it.checked).map((it) => it.text),
+        zahrnuto: [...(cfg.zahrnutoItems || []).filter((it) => it.checked && !jeStaraBackupOdrazka(it)).map((it) => it.text), ...(backupOdrazka ? [backupOdrazka] : [])],
         nezahrnuto: (cfg.nezahrnutoItems || []).filter((it) => it.checked).map((it) => it.text),
       });
       aktualizujOdkazy(doc.getZip());
@@ -459,8 +463,11 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
   // "Co je / není v ceně" pro náhled: zaškrtnuté položky + u rozšíření změna
   // připojení u distributora podle volby (někdy v ceně, někdy ne).
   const zmenaPripojeni = ZMENA_PRIPOJENI[cfg.zmenaPripojeni];
+  const backupPopis = Number(cfg.backup?.qty) > 0 ? popisBackupu(backup.name) : "";
+  const backupOdrazka = backupPopis ? `Back-up — ${backupPopis.charAt(0).toLowerCase()}${backupPopis.slice(1)}` : "";
   const zahrnutoNahled = [
-    ...(cfg.zahrnutoItems || []).filter((it) => it.checked).map((it) => it.text),
+    ...(cfg.zahrnutoItems || []).filter((it) => it.checked && !jeStaraBackupOdrazka(it)).map((it) => it.text),
+    ...(backupOdrazka ? [backupOdrazka] : []),
     ...(jobType === "FVR" && cfg.zmenaPripojeni === "vcene" ? [zmenaPripojeni.text] : []),
   ];
   const nezahrnutoNahled = [
@@ -808,10 +815,10 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
         <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 14, color: "#1A1A1A", listStyle: "revert", minHeight: 28, display: "list-item" }}>
           📝 Doplnit do nabídky{" "}
           <span style={{ fontWeight: 500, fontSize: 13, color: adresaVyplnena ? "#15803d" : "#b45309" }}>
-            {adresaVyplnena ? "✓ adresa instalace" : "⚠️ chybí adresa instalace"} · v ceně {cfg.zahrnutoItems.filter((x) => x.checked).length} položek · není v ceně {cfg.nezahrnutoItems.filter((x) => x.checked).length}
+            {adresaVyplnena ? "✓ adresa instalace" : "⚠️ chybí adresa instalace"} · v ceně {cfg.zahrnutoItems.filter((x) => x.checked && !jeStaraBackupOdrazka(x)).length + (backupOdrazka ? 1 : 0)} položek · není v ceně {cfg.nezahrnutoItems.filter((x) => x.checked).length}
           </span>
         </summary>
-        <div style={{ fontSize: 12, color: "#475569", margin: "8px 0 10px" }}>Nepočítají se, jen se vypíšou do nabídky pro zákazníka.</div>
+        <div style={{ fontSize: 12, color: "#475569", margin: "8px 0 10px" }}>Nepočítají se, jen se vypíšou do nabídky pro zákazníka. Text odrážky upravíš kliknutím na něj, zaškrtnutím ji zapneš/vypneš, ✕ ji smaže.</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 10 }}>
           <div><label style={S.label}>Číslo obchodního případu</label><input style={S.input} placeholder="RJ-26-08-0001" value={cfg.cisloOP} onChange={(e) => set({ cisloOP: e.target.value })} /></div>
           <div><label style={S.label}>Adresa instalace</label><input style={S.input} placeholder={customerAddress ? `prázdné = ${customerAddress}` : "např. Zábřeh, Krumpach 12"} value={cfg.adresaInstalace} onChange={(e) => set({ adresaInstalace: e.target.value })} /></div>
@@ -821,10 +828,13 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginTop: 16 }}>
           <div>
             <div style={{ fontSize: 12, fontWeight: 700, color: "#64748b", marginBottom: 6 }}>Ve výše uvedené ceně elektrárny JE zahrnuto</div>
-            {cfg.zahrnutoItems.map((it) => (
+            {backupOdrazka && <div style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4, fontSize: 13, color: "#047857" }}>✓ {backupOdrazka} <span style={{ fontSize: 11, color: "#64748b" }}>(automaticky podle Back-upu)</span></div>}
+            {cfg.zahrnutoItems.filter((it) => !jeStaraBackupOdrazka(it)).map((it) => (
               <div key={it.id} style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
                 <input type="checkbox" checked={it.checked} onChange={() => toggleItem("zahrnutoItems", it.id)} />
-                <span style={{ flex: 1, fontSize: 13, color: it.checked ? "#1A1A1A" : "#64748b", textDecoration: it.checked ? "none" : "line-through" }}>{it.text}</span>
+                <input aria-label="Text odrážky" value={it.text} onChange={(e) => set({ zahrnutoItems: cfg.zahrnutoItems.map((x) => x.id === it.id ? { ...x, text: e.target.value } : x) })}
+                  style={{ flex: 1, minWidth: 0, fontSize: 13, fontFamily: "inherit", border: "1px solid transparent", borderRadius: 6, padding: "3px 6px", background: "transparent", color: it.checked ? "#1A1A1A" : "#64748b", textDecoration: it.checked ? "none" : "line-through" }}
+                  onFocus={(e) => { e.target.style.borderColor = "#cbd5e1"; e.target.style.background = "#fff"; }} onBlur={(e) => { e.target.style.borderColor = "transparent"; e.target.style.background = "transparent"; }} />
                 <button onClick={() => removeItem("zahrnutoItems", it.id)} style={{ ...S.btn("#ef4444"), padding: "2px 8px", fontSize: 10 }}>✕</button>
               </div>
             ))}
@@ -838,7 +848,9 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
             {cfg.nezahrnutoItems.map((it) => (
               <div key={it.id} style={{ display: "flex", alignItems: "center", gap: 6, marginBottom: 4 }}>
                 <input type="checkbox" checked={it.checked} onChange={() => toggleItem("nezahrnutoItems", it.id)} />
-                <span style={{ flex: 1, fontSize: 13, color: it.checked ? "#1A1A1A" : "#64748b", textDecoration: it.checked ? "none" : "line-through" }}>{it.text}</span>
+                <input aria-label="Text odrážky" value={it.text} onChange={(e) => set({ nezahrnutoItems: cfg.nezahrnutoItems.map((x) => x.id === it.id ? { ...x, text: e.target.value } : x) })}
+                  style={{ flex: 1, minWidth: 0, fontSize: 13, fontFamily: "inherit", border: "1px solid transparent", borderRadius: 6, padding: "3px 6px", background: "transparent", color: it.checked ? "#1A1A1A" : "#64748b", textDecoration: it.checked ? "none" : "line-through" }}
+                  onFocus={(e) => { e.target.style.borderColor = "#cbd5e1"; e.target.style.background = "#fff"; }} onBlur={(e) => { e.target.style.borderColor = "transparent"; e.target.style.background = "transparent"; }} />
                 <button onClick={() => removeItem("nezahrnutoItems", it.id)} style={{ ...S.btn("#ef4444"), padding: "2px 8px", fontSize: 10 }}>✕</button>
               </div>
             ))}
