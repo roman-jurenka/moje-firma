@@ -200,6 +200,20 @@ const CSS = `
 .nb-eko-tab td.nb-eko-minus { color: #B42318; }
 .nb-eko-tab td.nb-eko-plus { color: #1F7A45; font-weight: 700; }
 .nb-eko-uver { margin-top: 3mm; }
+.nb-cenabox-tab tr.nb-puvodni td { color: #8A94A3; font-size: 9pt; }
+.nb-cenabox-tab tr.nb-puvodni td:last-child { text-decoration: line-through; text-decoration-thickness: 1px; }
+.nb-akce { display: flex; gap: 3mm; align-items: center; background: #FFF4E5; border: 1px solid #F1D9B5; border-radius: 2mm; padding: 2mm 4mm; margin: -2mm 0 4mm; font-size: 9.5pt; color: #5B3A0A; line-height: 1.35; break-inside: avoid; page-break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.nb-akce-ikona { font-size: 15pt; }
+.nb-realizace { break-inside: avoid; page-break-inside: avoid; }
+.nb-realizace-foto { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
+.nb-realizace-foto figure { margin: 0; border: 1px solid #E3E8EE; border-radius: 2mm; overflow: hidden; }
+.nb-realizace-foto img { display: block; width: 100%; object-fit: cover; }
+.nb-realizace-foto figcaption { display: flex; justify-content: space-between; gap: 2mm; padding: 1.2mm 2.5mm; font-size: 8.5pt; color: #5B6472; }
+.nb-realizace-foto figcaption b { color: #16324F; }
+.nb-realizace-pata { display: flex; gap: 3mm; margin-top: 3mm; }
+.nb-realizace-pata > div { flex: 1; background: #F4F8FC; border-radius: 2mm; padding: 2.5mm 3.5mm; font-size: 9pt; }
+.nb-realizace-pata b { display: block; color: #16324F; font-size: 10pt; margin-bottom: 1mm; }
+.nb-realizace-pata ul { margin: 0; padding-left: 4.5mm; }
 `;
 
 // Ekonomika elektrárny v nabídce: dlaždice, graf kumulované úspory, tabulka po letech,
@@ -382,6 +396,19 @@ function Upravitelne({ hodnota, vychozi, zaklad, onZmena, className, placeholder
     </div>
   );
 }
+
+// Ukázky naší práce v nabídce FVE (fotky v public/nabidka/realizace, bez čísel popisných)
+const REALIZACE = [
+  { foto: "/nabidka/realizace/rovna-strecha.jpg", alt: "Panely na rovné střeše", misto: "Senorady", popis: "rovná střecha · 12 panelů", h: "38mm", pos: "center 70%" },
+  { foto: "/nabidka/realizace/sikma-strecha.jpg", alt: "Panely na šikmé střeše", misto: "Bystřice pod Lopeníkem", popis: "šikmá střecha · 5 panelů", h: "38mm", pos: "center 55%" },
+  { foto: "/nabidka/realizace/stridac-baterie.jpg", alt: "Střídač Goodwe s baterií", misto: "Senorady", popis: "střídač Goodwe + baterie", h: "62mm", pos: "center 82%" },
+  { foto: "/nabidka/realizace/ohrev-vody.jpg", alt: "Ohřev vody A-Z Water Inverter", misto: "Bystřice pod Lopeníkem", popis: "ohřev vody · A-Z Water Inverter", h: "62mm", pos: "center 50%" },
+];
+const ODBORNOST = [
+  "Více než 6 let zkušeností s elektroinstalacemi",
+  "Certifikace Elektromontér fotovoltaických systémů (26-014-H)",
+  "Certifikace Montér dobíjecích stanic pro elektromobily (26-036-H)",
+];
 
 const Chybi = ({ co }) => <span className="nb-chybi">doplnit: {co}</span>;
 
@@ -954,7 +981,12 @@ export default function NabidkaNahled({
                 dotace a cena po dotaci). Zvýrazněná je částka, kterou zákazník platí. */}
             <table className="nb-cenabox-tab">
               <tbody>
-                {sleva ? (
+                {sleva?.akceText ? (
+                  <>
+                    <tr className="nb-puvodni"><td>Původní cena s DPH</td><td>{fmtKc(sleva.zakladS)}</td></tr>
+                    <tr><td>Cena{dotaceKc > 0 ? " díla" : ""} po akci bez DPH</td><td>{fmtKc(cenaBezDph)}</td></tr>
+                  </>
+                ) : sleva ? (
                   <>
                     <tr><td>Cena bez DPH</td><td>{fmtKc(sleva.zakladBez)}</td></tr>
                     <tr className="nb-dotace"><td>{sleva.popisek}</td><td>− {fmtKc(sleva.bez)}</td></tr>
@@ -976,6 +1008,12 @@ export default function NabidkaNahled({
               </tbody>
             </table>
           </div>
+          {sleva?.akceText && (
+            <div className="nb-akce">
+              <span className="nb-akce-ikona" aria-hidden="true">🎁</span>
+              <div><b>{sleva.popisek} −{fmtKc(sleva.s)}</b><br />{sleva.akceText}</div>
+            </div>
+          )}
           {specPodCenou && blokSpecifikace}
           {ekoVNabidce && <BlokEkonomiky eko={eko} p={ekoP} dotaceKc={dotaceKc} />}
 
@@ -1079,6 +1117,24 @@ export default function NabidkaNahled({
             </div>
             {texty.zarukyPozn && <p className="nb-drobne">{texty.zarukyPozn}{zarukaPrace ? ` Záruka na naše montážní práce činí ${zarukaPrace}.` : ""}</p>}
           </div>
+
+          {maPrinos && (
+            <div className="nb-sekce nb-drzet nb-realizace">
+              <div className="nb-h">Naše realizace</div>
+              <div className="nb-realizace-foto">
+                {REALIZACE.map((f) => (
+                  <figure key={f.foto}>
+                    <img src={f.foto} alt={f.alt} style={{ height: f.h, objectPosition: f.pos }} />
+                    <figcaption><b>{f.misto}</b><span>{f.popis}</span></figcaption>
+                  </figure>
+                ))}
+              </div>
+              <div className="nb-realizace-pata">
+                <div><b>Chcete vidět elektrárnu naživo?</b>Domluvíme Vám návštěvu u některého z našich zákazníků — uvidíte montáž, technologii i aplikaci s výrobou.</div>
+                <div><b>Odbornost a oprávnění</b><ul>{ODBORNOST.map((o) => <li key={o}>{o}</li>)}</ul></div>
+              </div>
+            </div>
+          )}
 
           <div className="nb-sekce">
             <div className="nb-h">{texty.nadpisPostup}</div>

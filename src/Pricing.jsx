@@ -684,6 +684,21 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
   const [historie, setHistorie] = useState([]);
   const [novaInfo, setNovaInfo] = useState("");
   const [upravaMarze, setUpravaMarze] = useState(null); // cílová marže (%) v rámečku slevy; null = zavřeno
+  // Aktuální akce firmy (např. Vánoční sleva) — jedna pro všechny nabídky,
+  // mění se během roku (app_settings "nabidky_akce"). Do nabídky se vloží
+  // tlačítkem jako sleva v Kč s DPH s podmínkou pro zákazníka.
+  const [akce, setAkce] = useState(null);
+  const [akceForm, setAkceForm] = useState(null); // null = editor zavřený
+  useEffect(() => {
+    supabase.from("app_settings").select("value").eq("key", "nabidky_akce").maybeSingle()
+      .then(({ data: d }) => setAkce(d?.value || null));
+  }, []);
+  const ulozAkci = async () => {
+    const v = { nazev: String(akceForm.nazev || "").trim(), slevaKc: String(akceForm.slevaKc || "").trim(), text: String(akceForm.text || "").trim() };
+    const { error } = await supabase.from("app_settings").upsert({ key: "nabidky_akce", value: v, updated_at: new Date().toISOString() });
+    if (error) { alert("Akci se nepodařilo uložit: " + error.message); return; }
+    setAkce(v); setAkceForm(null);
+  };
   const aktivniRef = useRef(null);
   useEffect(() => {
     aktivniRef.current = activeId;
@@ -1610,8 +1625,29 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
                   {zapnuta
                     ? <button type="button" style={{ ...S.btnGhost, padding: "4px 10px", fontSize: 12 }} onClick={() => { const z = { ...data.zakaznik }; delete z.sleva; setData({ ...data, zakaznik: z }); }}>Zrušit slevu</button>
                     : <button type="button" style={{ ...S.btnGhost, padding: "4px 10px", fontSize: 12 }} onClick={() => nastav({})}>+ Přidat slevu</button>}
+                  {Number(akce?.slevaKc) > 0 && akce?.nazev && (
+                    <button type="button" style={{ ...S.btn("#c2410c"), padding: "4px 10px", fontSize: 12 }}
+                      title="Vloží aktuální akci jako slevu s DPH — v nabídce se původní cena přeškrtne"
+                      onClick={() => nastav({ zpusob: "kcS", hodnota: String(akce.slevaKc), popisek: akce.nazev, akceText: akce.text || "", duvod: sl.duvod || `akce ${akce.nazev}` })}>
+                      🎁 Použít akci: {akce.nazev} −{fmtKc(Number(akce.slevaKc))}
+                    </button>
+                  )}
+                  {currentUser?.role === "admin" && (
+                    <button type="button" style={{ ...S.btnGhost, padding: "4px 10px", fontSize: 12 }} onClick={() => setAkceForm(akceForm ? null : { nazev: "", slevaKc: "", text: "", ...(akce || {}) })}>⚙️ Aktuální akce</button>
+                  )}
                 </div>
               </div>
+              {akceForm && (
+                <div style={{ background: "#fff", border: "1px solid #fdba74", borderRadius: 8, padding: 10, marginTop: 10 }}>
+                  <div style={{ fontSize: 12, color: "#9a3412", marginBottom: 8 }}>Aktuální akce pro všechny nabídky — měníš ji během roku. Do nabídky se vloží tlačítkem 🎁, už vložené nabídky se nezmění. Prázdná částka = žádná akce.</div>
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 140px 2fr auto", gap: 10, alignItems: "end" }}>
+                    <div><label style={S.label}>Název akce</label><input style={S.input} value={akceForm.nazev} placeholder="např. Vánoční sleva" onChange={e => setAkceForm({ ...akceForm, nazev: e.target.value })} /></div>
+                    <div><label style={S.label}>Sleva Kč s DPH</label><input type="number" min="0" step="1000" style={S.input} value={akceForm.slevaKc} placeholder="25000" onChange={e => setAkceForm({ ...akceForm, slevaKc: e.target.value })} /></div>
+                    <div><label style={S.label}>Podmínka pro zákazníka</label><input style={S.input} value={akceForm.text} placeholder="např. Aktuální akce při podpisu smlouvy do konce roku." onChange={e => setAkceForm({ ...akceForm, text: e.target.value })} /></div>
+                    <button type="button" style={S.btn("#c2410c")} onClick={ulozAkci}>Uložit akci</button>
+                  </div>
+                </div>
+              )}
               {/* ÚPRAVA MARŽE: cílová marže (přirážka k nákladu) → sleva, která na ni cenu srazí */}
               {upravaMarze != null && (() => {
                 const cil = upravaMarze === "" ? null : Number(String(upravaMarze).replace(",", "."));
@@ -1655,6 +1691,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
                     <label style={S.label} htmlFor="nb-sleva-zpusob">Sleva v</label>
                     <select id="nb-sleva-zpusob" style={S.select} value={sl.zpusob || "kc"} onChange={e => nastav({ zpusob: e.target.value })}>
                       <option value="kc">Kč bez DPH</option>
+                      <option value="kcS">Kč s DPH</option>
                       <option value="pct">% z ceny</option>
                     </select>
                   </div>
@@ -1669,6 +1706,10 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
                   <div>
                     <label style={S.label} htmlFor="nb-sleva-duvod">Důvod (interní)</label>
                     <input id="nb-sleva-duvod" style={S.input} value={sl.duvod ?? ""} placeholder="např. sousedé, věrný zákazník, dorovnání konkurence" onChange={e => nastav({ duvod: e.target.value })} />
+                  </div>
+                  <div style={{ gridColumn: "1 / -1" }}>
+                    <label style={S.label} htmlFor="nb-sleva-akce">Podmínka akce pro zákazníka <span style={{ textTransform: "none" }}>— vyplněné = v nabídce se původní cena přeškrtne a ukáže štítek akce</span></label>
+                    <input id="nb-sleva-akce" style={S.input} value={sl.akceText ?? ""} placeholder="např. Aktuální akce při podpisu smlouvy do konce roku." onChange={e => nastav({ akceText: e.target.value })} />
                   </div>
                 </div>
               )}

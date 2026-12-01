@@ -14,9 +14,12 @@ export function vypocetSlevy(zakladBez, zakladS, dphPct, sleva) {
   const bez = Math.round(Number(zakladBez) || 0);
   if (!sleva || h <= 0 || bez <= 0) return null;
   const s = Math.round(Number(zakladS) || bez * (1 + (Number(dphPct) || 0) / 100));
-  const slevaBez = sleva.zpusob === "pct" ? Math.round((bez * Math.min(h, 100)) / 100) : Math.min(Math.round(h), bez);
+  // kcS … částka s DPH (akce typu „Vánoční sleva 25 000 Kč“) — přepočte se na bez DPH
+  const slevaBez = sleva.zpusob === "pct" ? Math.round((bez * Math.min(h, 100)) / 100)
+    : sleva.zpusob === "kcS" ? Math.min(Math.round((h * bez) / s), bez)
+    : Math.min(Math.round(h), bez);
   // s DPH ve stejném poměru jako bez DPH (u FVE je cena s DPH zaokrouhlená na tisíce)
-  const slevaS = Math.round((s * slevaBez) / bez);
+  const slevaS = sleva.zpusob === "kcS" ? Math.min(Math.round(h), s) : Math.round((s * slevaBez) / bez);
   return {
     zakladBez: bez, zakladS: s,
     bez: slevaBez, s: slevaS,
@@ -24,12 +27,14 @@ export function vypocetSlevy(zakladBez, zakladS, dphPct, sleva) {
     pct: Math.round((slevaBez / bez) * 1000) / 10,
     popisek: String(sleva.popisek || "").trim() || "Sleva",
     duvod: String(sleva.duvod || "").trim(),
+    akceText: String(sleva.akceText || "").trim(), // podmínka akce pro zákazníka
   };
 }
 
 // Popis slevy pro historii a hlášky, např. „10 % (25 000 Kč bez DPH)“.
 export function textSlevy(sleva, vypocet) {
   if (!vypocet) return "bez slevy";
+  if (sleva?.zpusob === "kcS") return `${vypocet.s.toLocaleString("cs-CZ")} Kč s DPH`;
   const kc = `${vypocet.bez.toLocaleString("cs-CZ")} Kč bez DPH`;
   return sleva?.zpusob === "pct" ? `${String(sleva.hodnota).replace(".", ",")} % (${kc})` : kc;
 }
