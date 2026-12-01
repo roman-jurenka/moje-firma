@@ -88,6 +88,18 @@ const CAT_LABELS = { panely: "Panely", konstrukce: "Konstrukce", stridace: "Stř
 // Položka převzatá do ceníku bez nákupní ceny (např. ze seznamu SEFY) — náklad se musí doplnit.
 const bezCeny = (x) => !!x?.name && !(Number(x.cena) > 0) && !/^(Bez |Jin)/.test(x.name);
 
+// Co back-up zákazníkovi dá — FullBack (automaticky i vypínačem) zálohuje celý dům.
+function popisBackupu(name) {
+  const n = String(name || "");
+  if (/^Bez /i.test(n)) return "";
+  if (/FullBack.*automat/i.test(n)) return "Záloha celého domu — při výpadku sítě se přepne automaticky";
+  if (/FullBack.*p[řr]ep[íi]na/i.test(n)) return "Záloha celého domu — přepnutí vypínačem";
+  if (/SmartGuard|back-?up box/i.test(n)) return "Záloha celého domu — automatické přepnutí (back-up box)";
+  if (/2x230/i.test(n)) return "Záloha 2× zásuvka 230 V a vybraný okruh";
+  if (/okruh/i.test(n)) return "Záloha vybraných okruhů";
+  return "";
+}
+
 function Sel({ list, value, onChange, style }) {
   return (
     <select style={style} title={value} value={value} onChange={(e) => onChange(e.target.value)}>
@@ -416,6 +428,7 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
       label: (jeNovaFve ? FVE_RADKY[key] : RADEK_LABELS[key]) || key,
       hodnota: key === "baterie" && bateriKwh > 0
         ? `${item.name} (celkem ${fmtCz(bateriKwh)} kWh)${jeNovaFve && vNabidce(bms, cfg.bms) ? " + BMS" : ""}`
+        : key === "backup" && popisBackupu(item.name) ? `${popisBackupu(item.name)} (${item.name})`
         : item.name,
       ks: String(cfgItem.qty),
     }));
@@ -515,9 +528,9 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
   const presunNa = (id) => document.getElementById(`fk-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
 
   // Jeden řádek kalkulace (stejné sloupce ve všech sekcích).
-  const radek = ({ klic, nazev, polozka, mnozstvi, n, frac, marzeBunka, akce, slabe }) => (
+  const radek = ({ klic, nazev, polozka, polozkaJmeno, mnozstvi, n, frac, marzeBunka, akce, slabe }) => (
     <div key={klic} className="fk-row" style={slabe ? { opacity: 0.6 } : undefined}>
-      <div className="fk-lbl" style={{ fontWeight: 600, minWidth: 0 }}>{nazev}</div>
+      <div className="fk-lbl" style={{ fontWeight: 600, minWidth: 0 }}>{nazev}{klic === "backup" && popisBackupu(polozkaJmeno) && <div style={{ fontSize: 12, fontWeight: 500, color: "#047857", marginTop: 2 }}>{popisBackupu(polozkaJmeno)}</div>}</div>
       <div className="fk-pol" style={{ minWidth: 0 }}>{polozka}</div>
       <div>{mnozstvi}</div>
       <div className="fk-num fk-int" style={{ color: "#475569" }}>{fmtKc(n)}</div>
@@ -541,7 +554,7 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
     const c = cfg[key];
     const prepsano = c.marzeOverride !== "" && c.marzeOverride != null;
     return radek({
-      klic: key, nazev, n: nRadku([key, nazev, list, item]), frac: rowMarzeFrac(c), slabe: nepouzita(item, c),
+      klic: key, nazev, polozkaJmeno: item.name, n: nRadku([key, nazev, list, item]), frac: rowMarzeFrac(c), slabe: nepouzita(item, c),
       polozka: (
         <span style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, minWidth: 0 }}>
           <Sel list={list} value={item.name} onChange={(name) => setItem(key, { name, cenaKs: "" })} style={{ ...S.select, marginBottom: 0, width: "100%", minWidth: 0, flex: "1 1 240px", fontSize: 15 }} />
