@@ -654,7 +654,7 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
     const hz = hodnotaObchodu(z, quotes);
     const c = zakaznik(z.customer_id);
     const fve = /^FV/.test(z.typ || "") || !!hz?.q?.data?.fve;
-    const menu = [["prehled", "Přehled"], ["nabidka", `Nabídka${hz?.skupina?.length > 1 ? ` (${hz.skupina.length} varianty)` : ""}`], ["elektrarna", fve ? "Informace elektrárny" : "Informace k zakázce"]];
+    const menu = [["prehled", "Přehled"], ["nabidka", `Nabídka${hz?.skupina?.length > 1 ? ` (${hz.skupina.length} varianty)` : ""}`], ["elektrarna", fve ? "Informace elektrárny" : "Informace k zakázce"], ["poznamky", `Poznámky${(poznZ[z.id] || []).length ? ` (${(poznZ[z.id] || []).length})` : ""}`]];
     const karta = { background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: 14 };
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 12, textAlign: "left" }}>
@@ -790,13 +790,11 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
               </div>
             </div>
 
-            {/* Poznámky a historie */}
+            {/* Dotazy z akcí (termín obhlídky, výběr varianty) */}
+            {dotaz?.id === z.id && (dotaz.typ === "obhlidka" || (dotaz.typ === "varianta" && hz?.varianty)) && (
             <div style={{ ...karta, padding: 12 }}>
-              <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>Poznámky</div>
-              <ZapisPoznamky key={z.id} idPrefix={`po-${z.id}`} ja={ja} dnes={dnes} termin={z.dalsi_krok_termin}
-                onZapsat={(d) => akce.zapsatPoznamku(z, { ...d, odd: "ob" })} />
               {dotaz?.id === z.id && dotaz.typ === "obhlidka" && (
-                <div style={{ marginTop: 8, padding: 10, borderRadius: 8, background: "#f1f5f9", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                <div style={{ marginTop: 0, padding: 10, borderRadius: 8, background: "#f1f5f9", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
                   <span style={{ fontSize: 13 }}>Obhlídka kdy?</span>
                   <input type="date" autoFocus style={inpS} value={dotaz.datum} min={dnes} onChange={(e) => setDotaz({ ...dotaz, datum: e.target.value })} />
                   <button type="button" style={btnS(true)} disabled={!dotaz.datum} onClick={() => { akce.obchod(z, "obhlidka", { datum: dotaz.datum }); setDotaz(null); }}>Uložit</button>
@@ -817,12 +815,30 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
                   </div>
                 </div>
               )}
-              <Historie pozn={poznZ[z.id] || []} ja={ja} />
-              <div style={{ borderTop: `1px solid ${C.line}`, marginTop: 10, paddingTop: 8 }}>
-                <UpravaZdroje key={`zd-${z.id}`} z={z} onUlozit={(zd, kampan) => akce.zmenitZdroj(z, zd, kampan)} />
+            </div>
+            )}
+
+            {/* Poslední poznámka — celé poznámky jsou na listu Poznámky */}
+            <div style={{ ...karta, padding: 12, display: "flex", gap: 10, alignItems: "baseline", flexWrap: "wrap" }}>
+              <b style={{ fontSize: 14 }}>Poslední poznámka</b>
+              <div style={{ flex: "1 1 300px", minWidth: 0, fontSize: 13 }}>
+                {(poznZ[z.id] || [])[0] ? <Poznamka p={(poznZ[z.id] || [])[0]} ja={ja} /> : <span style={{ color: C.mu }}>Zatím žádné poznámky.</span>}
               </div>
+              <button type="button" style={btnS(true)} onClick={() => setZalozka("poznamky")}>📝 Poznámky →</button>
             </div>
 
+          </div>
+        )}
+
+        {zalozka === "poznamky" && (
+          <div style={{ ...karta, padding: 12 }}>
+            <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>Poznámky</div>
+            <ZapisPoznamky key={z.id} idPrefix={`po-${z.id}`} ja={ja} dnes={dnes} termin={z.dalsi_krok_termin}
+              onZapsat={(d) => akce.zapsatPoznamku(z, { ...d, odd: "ob" })} />
+            <Historie pozn={poznZ[z.id] || []} ja={ja} />
+            <div style={{ borderTop: `1px solid ${C.line}`, marginTop: 10, paddingTop: 8 }}>
+              <UpravaZdroje key={`zd-${z.id}`} z={z} onUlozit={(zd, kampan) => akce.zmenitZdroj(z, zd, kampan)} />
+            </div>
           </div>
         )}
 
