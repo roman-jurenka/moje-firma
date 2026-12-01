@@ -497,6 +497,10 @@ export default function Prubeh({
   // ── Zápis do databáze ──
   const uloz = async (zak, patch, poznamka) => {
     const plny = { ...patch, updated_at: tedIso() };
+    // Datum zápisu dalšího kroku — mění se jen s novým textem kroku
+    if ("dalsi_krok" in patch && (patch.dalsi_krok || null) !== (zak.dalsi_krok || null)) {
+      plny.dalsi_krok_zapsano = patch.dalsi_krok ? new Date().toLocaleDateString("sv-SE") : null;
+    }
     const { error } = await supabase.from("zakazky_prubeh").update(plny).eq("id", zak.id);
     if (error) { alert("Změnu se nepodařilo uložit: " + error.message); return false; }
     setRows((rs) => rs.map((r) => (r.id === zak.id ? { ...r, ...plny } : r)));

@@ -74,6 +74,8 @@ export function Termin({ iso, dnes, prazdne = "bez termínu" }) {
   if (iso === dnes) return <span style={{ background: C.orgBg, color: C.org, fontWeight: 700, fontSize: 12, borderRadius: 7, padding: "2px 8px", whiteSpace: "nowrap" }}>⏰ dnes</span>;
   return <span style={{ fontSize: 12, color: C.sub, whiteSpace: "nowrap" }}>{sDnem(iso)}</span>;
 }
+// "2026-12-01" → "1. 12."
+const fmtDen = (iso) => { const [, m, d] = String(iso).split("-").map(Number); return m && d ? `${d}. ${m}.` : String(iso); };
 const pruhTerminu = (iso, dnes) => (!iso ? "none" : iso < dnes ? `inset 3px 0 0 ${C.red}` : iso === dnes ? "inset 3px 0 0 #f97316" : "none");
 
 function Poznamka({ p, ja }) {
@@ -754,7 +756,8 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
                 <b style={{ fontSize: 14 }}>Další krok</b>
                 <div style={{ fontWeight: 600, margin: "2px 0" }}>{z.dalsi_krok || <span style={{ color: C.mu, fontWeight: 400 }}>nezadaný — zapiš poznámku s termínem</span>}</div>
                 <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", color: C.sub }}>
-                  <Termin iso={z.dalsi_krok_termin} dnes={dnes} />
+                  {z.dalsi_krok_zapsano && <span>zapsáno {fmtDen(z.dalsi_krok_zapsano)} ·</span>}
+                  <span>do</span> <Termin iso={z.dalsi_krok_termin} dnes={dnes} />
                   {(z.dalsi_krok_kdo || z.vlastnik_obchod) && <span>· {z.dalsi_krok_kdo || z.vlastnik_obchod}</span>}
                 </div>
                 <div style={{ borderTop: `1px solid ${C.line}`, marginTop: 8, paddingTop: 8 }}>
@@ -954,7 +957,7 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
                     <span><StitekFaze z={z} /></span>
                     <span style={{ textAlign: "right", lineHeight: 1.25 }}><BunkaHodnoty h={hz} onNacenit={() => akce.nacenit(z)} /></span>
                     <span className="po-ell">{posl ? <Poznamka p={posl} ja={ja} /> : <span style={{ color: C.mu }}>{z.dalsi_krok || "zatím bez poznámky — klikněte a zapište"}</span>}{pz.length > 1 && <span style={{ fontSize: 11, color: C.mu, marginLeft: 6 }}>+{pz.length - 1}</span>}</span>
-                    <span><Termin iso={z.dalsi_krok_termin} dnes={dnes} /></span>
+                    <span title={z.dalsi_krok ? `${z.dalsi_krok}${z.dalsi_krok_zapsano ? ` — zapsáno ${fmtDen(z.dalsi_krok_zapsano)}` : ""}` : undefined}><Termin iso={z.dalsi_krok_termin} dnes={dnes} /></span>
                   </div>
                 </div>
               );
