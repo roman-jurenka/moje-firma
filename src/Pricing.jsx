@@ -442,35 +442,6 @@ function SeznamVCene({ nadpis, polozky, onChange }) {
   );
 }
 
-// ─── Tabulka rozvrhu po dnech ────────────────────────────────────────────────
-function DenniPlanTabulka({ plan, setPlan }) {
-  const update = (id, key, value) => setPlan(plan.map(p => p.id === id ? { ...p, [key]: value } : p));
-  const remove = (id) => setPlan(plan.filter(p => p.id !== id));
-  const add = () => setPlan([...plan, { id: uid(), datum: "", pocetLidi: 1, poznamka: "" }]);
-
-  return (
-    <div>
-      <table style={{ width: "100%", borderCollapse: "collapse" }}>
-        <thead><tr><th style={S.th}>Datum</th><th style={S.th}>Počet lidí</th><th style={S.th}>Poznámka</th><th style={S.th}></th></tr></thead>
-        <tbody>
-          {plan.map(p => (
-            <tr key={p.id}>
-              <td style={S.td}><input type="date" style={{ ...S.input, marginBottom: 0, width: 150 }} value={p.datum} onChange={e => update(p.id, "datum", e.target.value)} /></td>
-              <td style={S.td}><input type="number" min={1} style={{ ...S.input, marginBottom: 0, width: 90 }} value={p.pocetLidi} onChange={e => update(p.id, "pocetLidi", e.target.value)} /></td>
-              <td style={S.td}><input style={{ ...S.input, marginBottom: 0 }} value={p.poznamka} onChange={e => update(p.id, "poznamka", e.target.value)} /></td>
-              <td style={S.td}><button onClick={() => remove(p.id)} style={{ ...S.btn("#ef4444"), padding: "4px 9px", fontSize: 11 }}>✕</button></td>
-            </tr>
-          ))}
-          {plan.length === 0 && (
-            <tr><td colSpan={4} style={{ ...S.td, color: "#64748b", padding: "12px 8px" }}>Zatím žádné naplánované dny.</td></tr>
-          )}
-        </tbody>
-      </table>
-      <button onClick={add} style={{ ...S.btnGhost, marginTop: 10, padding: "6px 14px", fontSize: 12 }}>+ Přidat den</button>
-    </div>
-  );
-}
-
 // Náhled nabídky pro hromosvody (HRM) a elektroinstalace (ELK): položky =
 // sekce (název, popis, cena bez DPH), specifikace = u HRM rozpis materiálu
 // z kusovníků, u ELK počet bodů / hodin. Úpravy textů jdou do data.zakaznik.nahled.
@@ -971,9 +942,6 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
 
   // Plán práce v MD: u FVE/FVR z kalkulace, jinak z interního nacenění.
   const planMd = data ? (nakladZKalkulace ? planovaneMd(data, type) : celkemMd) : 0;
-  const planMdZdroj = nakladZKalkulace ? "kalkulace" : "nacenění";
-  const planClovekDni = data ? data.denniPlan.reduce((s, p) => s + (Number(p.pocetLidi) || 0), 0) : 0;
-  const planDniPocet = data ? data.denniPlan.length : 0;
 
   const save = async () => {
     if (!name.trim()) { alert("Zadejte název nabídky."); return; }
@@ -1569,23 +1537,6 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
       </div>
       )}
 
-      {/* ROZVRH PO DNECH — u FVR (rozšíření) skrytý, obvykle jde o jednodenní zásah */}
-      {type !== "FVR" && !(uZakaznika && kalkulacni) && (
-        <div style={S.card}>
-          <div style={{ fontWeight: 700, color: "#1A1A1A", marginBottom: 4 }}>📅 Rozvrh po dnech</div>
-          <div style={{ fontSize: 12, color: "#475569", marginBottom: 14 }}>Kolik lidí je potřeba který den — přenese se do projektu a zakázky jako plán, proti kterému appka srovná skutečnou docházku.{nakladZKalkulace ? ` Plán práce z kalkulace: ${Math.round(planMd * 100) / 100} MD.` : ""}</div>
-          <DenniPlanTabulka plan={data.denniPlan} setPlan={plan => setData({ ...data, denniPlan: plan })} />
-          <div style={{ marginTop: 12, fontSize: 13 }}>
-            <span style={{ color: "#475569" }}>Naplánováno: </span><b>{planDniPocet} dní, {planClovekDni} člověko-dní celkem</b>
-            {planMd > 0 && (
-              <span style={{ marginLeft: 10, color: Math.abs(planClovekDni - planMd) < 0.5 ? "#15803d" : "#b45309" }}>
-                {Math.abs(planClovekDni - planMd) < 0.5 ? `✓ odpovídá ${planMdZdroj}` : `⚠️ ${planMdZdroj} počítá s ${Math.round(planMd * 100) / 100} MD — rozvrh ${planClovekDni > planMd ? "přesahuje" : "nepokrývá"} o ${Math.round(Math.abs(planClovekDni - planMd) * 100) / 100}`}
-              </span>
-            )}
-          </div>
-        </div>
-      )}
-
       {/* NABÍDKA PRO ZÁKAZNÍKA — po sekcích */}
       <div style={S.card}>
         <div style={{ fontWeight: 700, color: "#1A1A1A", marginBottom: 4 }}>📋 Nabídka pro zákazníka — po sekcích</div>
@@ -1785,8 +1736,8 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
         )}
       </div>
 
-      {!(uZakaznika && kalkulacni) && <div style={S.card}>
-        <label style={S.label}>{!type || sekcova ? "Poznámka k nabídce — zobrazí se zákazníkovi" : "Interní poznámka — zákazník ji nevidí"}</label>
+      {(!type || sekcova) && <div style={S.card}>
+        <label style={S.label}>Poznámka k nabídce — zobrazí se zákazníkovi</label>
         <textarea style={{ ...S.input, minHeight: 70, resize: "vertical", fontFamily: "inherit" }} value={data.notes} onChange={e => setData({ ...data, notes: e.target.value })} />
       </div>}
 
