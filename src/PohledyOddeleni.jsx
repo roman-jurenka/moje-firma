@@ -80,6 +80,12 @@ export function Termin({ iso, dnes, prazdne = "bez termínu" }) {
   if (iso === dnes) return <span style={{ background: C.orgBg, color: C.org, fontWeight: 700, fontSize: 12, borderRadius: 7, padding: "2px 8px", whiteSpace: "nowrap" }}>⏰ dnes</span>;
   return <span style={{ fontSize: 12, color: C.sub, whiteSpace: "nowrap" }}>{sDnem(iso)}</span>;
 }
+// Telefon po trojicích: "+420775908998" → "+420 775 908 998", "775908998" → "775 908 998"
+const fmtTel = (t) => {
+  const s = String(t || "").replace(/\s/g, "");
+  const m = s.match(/^(\+\d{3})?(\d{9})$/);
+  return m ? [m[1], m[2].slice(0, 3), m[2].slice(3, 6), m[2].slice(6)].filter(Boolean).join(" ") : String(t || "");
+};
 // "2026-12-01" → "1. 12."
 const fmtDen = (iso) => { const [, m, d] = String(iso).split("-").map(Number); return m && d ? `${d}. ${m}.` : String(iso); };
 const pruhTerminu = (iso, dnes) => (!iso ? "none" : iso < dnes ? `inset 3px 0 0 ${C.red}` : iso === dnes ? "inset 3px 0 0 #f97316" : "none");
@@ -152,7 +158,7 @@ function KartaKontaktu({ z, zakaznik, children }) {
     <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 10, padding: 12, fontSize: 13, lineHeight: 1.7, alignSelf: "start" }}>
       <div style={{ fontWeight: 700 }}>{c.name || z.nazev}</div>
       {z.misto_kontakt && z.misto_kontakt !== c.name && <div style={{ color: C.sub }}>kontakt: {z.misto_kontakt}</div>}
-      {tel && <div>📞 <a href={`tel:${String(tel).replace(/\s/g, "")}`} style={{ color: "#0369a1", fontWeight: 600 }}>{tel}</a></div>}
+      {tel && <div>📞 <a href={`tel:${String(tel).replace(/\s/g, "")}`} style={{ color: "#0369a1", fontWeight: 600 }}>{fmtTel(tel)}</a></div>}
       {c.email && <div className="po-ell">✉️ <a href={`mailto:${c.email}`} style={{ color: "#0369a1" }}>{c.email}</a></div>}
       {adresa && <div className="po-ell" title={adresa}>📍 <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(adresa)}`} target="_blank" rel="noreferrer" style={{ color: "#0369a1" }}>{adresa}</a></div>}
       {children}
@@ -188,7 +194,7 @@ function UdajeLeadu({ z, zakaznik }) {
     ["Typ instalace", TYPY.find((t) => t.id === z.typ)?.label || z.typ],
     ["Příjmení", prijmeni],
     ["Jméno", jmeno],
-    ["Telefon", c.phone && <a href={`tel:${String(c.phone).replace(/\s/g, "")}`} style={odkaz}>{c.phone}</a>],
+    ["Telefon", c.phone && <a href={`tel:${String(c.phone).replace(/\s/g, "")}`} style={odkaz}>{fmtTel(c.phone)}</a>],
     ["E-mail", c.email && <a href={`mailto:${c.email}`} style={odkaz}>{c.email}</a>],
     ["Číslo účtu pro dotaci", z.podklady?.dotace?.cislo_uctu || z.podklady?.smluvni?.bankovni_ucet],
     ["Instalační adresa: Ulice", a.ulice],
@@ -263,7 +269,7 @@ function KartaZakaznika({ z, zakaznik, zakaznici = [], onUlozit }) {
       <div style={radek}><span style={ikona}>📍</span><span style={{ minWidth: 0, overflowWrap: "anywhere" }}><span style={{ color: C.sub }}>Realizace: </span>
         {stejna ? <span style={{ color: C.sub }}>stejná jako bydliště</span>
           : z.misto_adresa ? <a href={`https://mapy.cz/zakladni?q=${encodeURIComponent(z.misto_adresa)}`} target="_blank" rel="noreferrer" style={{ color: "#0369a1" }}>{z.misto_adresa}</a> : chybi("chybí")}</span></div>
-      {(z.misto_kontakt || z.misto_telefon) && <div style={radek}><span style={ikona}>👷</span><span>Na místě: <b>{z.misto_kontakt || ""}</b>{z.misto_vztah && <span style={{ color: C.sub }}> ({z.misto_vztah})</span>}{z.misto_telefon && <> · <a href={`tel:${String(z.misto_telefon).replace(/\s/g, "")}`} style={{ color: "#0369a1" }}>{z.misto_telefon}</a></>}</span></div>}
+      {(z.misto_kontakt || z.misto_telefon) && <div style={radek}><span style={ikona}>👷</span><span>Na místě: <b>{z.misto_kontakt || ""}</b>{z.misto_vztah && <span style={{ color: C.sub }}> ({z.misto_vztah})</span>}{z.misto_telefon && <> · <a href={`tel:${String(z.misto_telefon).replace(/\s/g, "")}`} style={{ color: "#0369a1" }}>{fmtTel(z.misto_telefon)}</a></>}</span></div>}
       {c && <div style={{ borderTop: `1px solid ${C.line}`, marginTop: 6, paddingTop: 6 }}>
         <div style={{ fontSize: 11, color: C.sub }}>Do smlouvy a plné moci</div>
         <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><span style={{ color: C.sub }}>Datum narození</span>{sm.datum_narozeni || chybi("chybí")}</div>
