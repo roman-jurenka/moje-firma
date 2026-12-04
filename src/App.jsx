@@ -440,6 +440,7 @@ const JOB_TYPES = [
   { id: "HRM", label: "HRM — Hromosvody" },
   { id: "ELK", label: "ELK — Elektroinstalace" },
   { id: "SRV", label: "SRV — Servis" },
+  { id: "TKF", label: "TKF — Technická kontrola FVE" },
 ];
 const TAG_COLORS = { VIP: "#f59e0b", Aktivní: "#34d399", Nový: "#0369a1" };
 const PRIO_COLORS = { Vysoká: "#f87171", Střední: "#f59e0b", Nízká: "#34d399" };

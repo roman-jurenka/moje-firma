@@ -37,13 +37,14 @@ const JOB_TYPES = [
   { id: "HRM", label: "HRM — Hromosvody" },
   { id: "ELK", label: "ELK — Elektroinstalace" },
   { id: "SRV", label: "SRV — Servis" },
+  { id: "TKF", label: "TKF — Technická kontrola FVE" },
 ];
 
 // Číslo nabídky: N-{typ}-{rok}-{pořadí}, např. N-SRV-2026-0001 nebo
 // N-FVE-2026-0001. Pořadí se počítá zvlášť pro každý typ a rok z čerstvých
 // dat v databázi (ne z lokálního stavu), duplicitu hlídá UNIQUE index
 // quotes_cislo_key (sql-cislo-nabidky.sql).
-const CISLOVANE_TYPY = ["FVE", "FVR", "FVO", "SRV", "HRM", "ELK", "REA"];
+const CISLOVANE_TYPY = ["FVE", "FVR", "FVO", "SRV", "HRM", "ELK", "REA", "TKF"];
 // Hromosvody a elektroinstalace: nabídka pro zákazníka se skládá ze sekcí
 // (název, popis, cena bez DPH) — cílová cena je u nich BEZ DPH.
 const SEKCOVE_TYPY = ["HRM", "ELK"];
@@ -1242,7 +1243,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
     .filter(q => typeFilter === "vse" || q.type === typeFilter || (typeFilter === "bez" && !q.type))
     .filter(q => statusFilter === "vse" || q.status === statusFilter);
 
-  const typeBadgeColor = (id) => ({ FVE: "#f59e0b", FVR: "#ea580c", FVO: "#ca8a04", REA: "#334155", HRM: "#a78bfa", ELK: "#0369a1", SRV: "#34d399" }[id] || "#475569");
+  const typeBadgeColor = (id) => ({ FVE: "#f59e0b", FVR: "#ea580c", FVO: "#ca8a04", REA: "#334155", HRM: "#a78bfa", ELK: "#0369a1", SRV: "#34d399", TKF: "#0d9488" }[id] || "#475569");
   const statusColor = (s) => ({ "Návrh": "#64748b", "Odesláno": "#0369a1", "Schváleno": "#34d399", "Zamítnuto": "#ef4444" }[s] || "#64748b");
 
   // KPI nad seznamem — kolik nabídek je rozpracovaných/schválených a jaká je

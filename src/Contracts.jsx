@@ -37,6 +37,7 @@ const TYPY_ZAKAZEK = [
   { id: "HRM", label: "HRM — Hromosvody" },
   { id: "ELK", label: "ELK — Elektroinstalace" },
   { id: "SRV", label: "SRV — Servis" },
+  { id: "TKF", label: "TKF — Technická kontrola FVE" },
 ];
 const initialsFromName = (name) => (name || "").trim().split(/\s+/).filter(Boolean).map(w => w[0]).join("").toUpperCase().slice(0, 3);
 

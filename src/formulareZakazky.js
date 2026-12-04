@@ -8,6 +8,8 @@
 // a z naposledy použitých hodnot (střídač, certifikát, ochrany…). Do PDF se
 // píše písmem DejaVu Sans (čeština), pole zůstanou vyplnitelná.
 
+import { predvyplnitKontrolu, pdfKontroly, wordKontroly } from "./kontrolaFve.js";
+
 export const POSLEDNI_KEY = "formulare_posledni"; // app_settings: { [formId]: {…}, ["formId:customerId"]: {…} }
 
 const dnesCz = () => { const d = new Date(); return `${d.getDate()}. ${d.getMonth() + 1}. ${d.getFullYear()}`; };
@@ -288,6 +290,19 @@ export const FORMULARE = [
       const zaskrtnout = { a: true, b: false, ...Object.fromEntries(certifikaty.map((k) => [k, !!h.certifikaty])) };
       return { text: Object.fromEntries(Object.entries(text).map(([k, v]) => [String(k), v])), zaskrtnout, vybrat: {} };
     },
+  },
+
+  // ── Technická kontrola FVE (zkušební zpráva FV pole, ČSN EN 62446-1) ───────
+  // vlastní editor (KontrolaFveEditor.jsx): stringy, střídače, baterie, body, fotky
+  {
+    id: "kontrola_fve", nazev: "Technická kontrola FVE – zkušební zpráva FV pole", ikona: "🔍", soubor: "Technicka kontrola FVE", editor: true,
+    plati: (z) => ["FVE", "FVR", "FVO", "REA", "TKF"].includes(z?.typ),
+    sekce: [],
+    pamatovat: ["pristroj", "spojitostBod"],
+    pamatovatZakaznik: ["hlavicka"],
+    predvyplnit: predvyplnitKontrolu,
+    pdf: pdfKontroly,
+    word: wordKontroly,
   },
 
   // ── Protokol o nastavení ochran ────────────────────────────────────────────

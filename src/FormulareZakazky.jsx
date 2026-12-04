@@ -8,6 +8,9 @@ import { supabase } from "./supabase.js";
 import { FORMULARE, POSLEDNI_KEY, krajObce, vyplnitPdf, protokolPdf } from "./formulareZakazky.js";
 import { aktualniFirma } from "./firmaDokumenty.js";
 import { nahratFotkuZakazky } from "./fotkyZakazky.js";
+import KontrolaFveEditor from "./KontrolaFveEditor.jsx";
+
+const EDITORY = { kontrola_fve: KontrolaFveEditor };
 
 const bezpecne = (t) => String(t || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^\w .-]+/g, "").replace(/\s+/g, " ").trim();
 
@@ -64,8 +67,9 @@ export default function FormulareZakazky({ z, zakaznik, slozka, currentUser, onU
     await supabase.from("app_settings").upsert({ key: POSLEDNI_KEY, value: pamet, updated_at: new Date().toISOString() });
   };
 
-  const vytvorit = async (def, h) => (def.html ? protokolPdf(h, firma || {}) : vyplnitPdf(def, h));
-  const nazevSouboru = (def) => `${def.soubor} - ${bezpecne(zakaznik?.company || zakaznik?.name || z.nazev)}.pdf`;
+  const vytvorit = async (def, h) => (def.pdf ? def.pdf(h, firma || {}) : def.html ? protokolPdf(h, firma || {}) : vyplnitPdf(def, h));
+  const nazevSouboru = (def, pripona = "pdf") => `${def.soubor} - ${bezpecne(zakaznik?.company || zakaznik?.name || z.nazev)}.${pripona}`;
+  const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
   const akce = async (co) => {
     const { def, h } = otevreny;
@@ -73,6 +77,21 @@ export default function FormulareZakazky({ z, zakaznik, slozka, currentUser, onU
     try {
       await ulozitHodnoty(def, h);
       if (co === "ulozit") { setZprava({ text: "✓ Uloženo u zakázky." }); setPracuji(""); return; }
+      if (co === "word" || co === "wordDokumenty") {
+        const blob = await def.word(h, firma || {});
+        const nazev = nazevSouboru(def, "docx");
+        if (co === "word") {
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement("a"); a.href = url; a.download = nazev; a.click();
+          setTimeout(() => URL.revokeObjectURL(url), 4000);
+          setZprava({ text: "✓ Word stažen." });
+        } else {
+          const row = await nahratFotkuZakazky(new File([blob], nazev, { type: DOCX }), { slozka, contractId: z.contract_id || null, prubehId: z.id, kategorie: "Dokumenty", nahral: currentUser?.employeeId || null, popis: nazev, pripraveno: true });
+          onNahrano?.(row);
+          setZprava({ text: "✓ Word uložen do Dokumentů zakázky." });
+        }
+        setPracuji(""); return;
+      }
       const blob = await vytvorit(def, h);
       if (co === "stahnout") {
         const url = URL.createObjectURL(blob);
@@ -127,6 +146,10 @@ export default function FormulareZakazky({ z, zakaznik, slozka, currentUser, onU
               <button type="button" aria-label="Zavřít" style={tl("#fff", "#334155")} onClick={() => setOtevreny(null)}>✕</button>
             </div>
             <div style={{ overflowY: "auto", padding: "10px 18px", display: "flex", flexDirection: "column", gap: 14 }}>
+              {EDITORY[otevreny.def.id] && (() => {
+                const Editor = EDITORY[otevreny.def.id];
+                return <Editor h={otevreny.h} setH={(n) => setOtevreny((o) => ({ ...o, h: typeof n === "function" ? n(o.h) : n }))} />;
+              })()}
               {otevreny.def.sekce.map((s) => (
                 <fieldset key={s.nazev} style={{ border: "1px solid #e2e8f0", borderRadius: 10, padding: "8px 12px 12px", margin: 0 }}>
                   <legend style={{ fontWeight: 800, fontSize: 13, padding: "0 4px" }}>{s.nazev}</legend>
@@ -161,6 +184,8 @@ export default function FormulareZakazky({ z, zakaznik, slozka, currentUser, onU
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center", padding: "12px 18px", borderTop: "1px solid #e2e8f0" }}>
               <button type="button" style={tl("#0369a1")} disabled={!!pracuji} onClick={() => akce("dokumenty")}>{pracuji === "dokumenty" ? "Ukládám…" : "📁 Uložit PDF do Dokumentů"}</button>
               <button type="button" style={tl("#fff", "#0369a1")} disabled={!!pracuji} onClick={() => akce("stahnout")}>{pracuji === "stahnout" ? "Připravuji…" : "⬇ Stáhnout PDF"}</button>
+              {otevreny.def.word && <button type="button" style={tl("#1d4ed8")} disabled={!!pracuji} onClick={() => akce("wordDokumenty")}>{pracuji === "wordDokumenty" ? "Ukládám…" : "📁 Uložit Word do Dokumentů"}</button>}
+              {otevreny.def.word && <button type="button" style={tl("#fff", "#1d4ed8")} disabled={!!pracuji} onClick={() => akce("word")}>{pracuji === "word" ? "Připravuji…" : "⬇ Stáhnout Word"}</button>}
               <button type="button" style={tl("#fff", "#334155")} disabled={!!pracuji} onClick={() => akce("nahled")}>👁 Náhled</button>
               <button type="button" style={tl("#fff", "#334155")} disabled={!!pracuji} onClick={() => akce("ulozit")}>💾 Jen uložit údaje</button>
               {zprava && <span role="status" style={{ fontSize: 13, color: zprava.chyba ? "#b91c1c" : "#15803d" }}>{zprava.text}</span>}
