@@ -8,6 +8,7 @@ import { supabase } from "./supabase.js";
 import { FORMULARE, POSLEDNI_KEY, krajObce, vyplnitPdf, protokolPdf } from "./formulareZakazky.js";
 import { aktualniFirma } from "./firmaDokumenty.js";
 import { nahratFotkuZakazky } from "./fotkyZakazky.js";
+import { sloucit } from "./slouceniFormulare.js";
 import KontrolaFveEditor from "./KontrolaFveEditor.jsx";
 
 const EDITORY = { kontrola_fve: KontrolaFveEditor };
@@ -45,8 +46,11 @@ export default function FormulareZakazky({ z, zakaznik, slozka, currentUser, onU
       // přednost: uložené u zakázky > dodavatel pro tohoto klienta > předvyplnění ze zakázky > technika z minula (jen do prázdných)
       const technika = Object.fromEntries((def.pamatovat || []).filter((k) => prazdne(zaklad[k]) && !prazdne(minule[k])).map((k) => [k, minule[k]]));
       const proKlienta = Object.fromEntries((def.pamatovatZakaznik || []).filter((k) => !prazdne(minuleZak[k])).map((k) => [k, minuleZak[k]]));
-      const h = { ...zaklad, ...technika, ...proKlienta, ...(vyplnene[def.id]?.hodnoty || {}) };
-      setOtevreny({ def, h });
+      // uložené hodnoty vždy čerstvě z databáze (mohl je mezitím změnit jiné zařízení)
+      const ulozene = (await nacistDokumenty())?.vyplnene?.[def.id]?.hodnoty || vyplnene[def.id]?.hodnoty || {};
+      const h = { ...zaklad, ...technika, ...proKlienta, ...ulozene };
+      // zaklad = stav při otevření; při uložení se zapíše jen to, co se tady změnilo
+      setOtevreny({ def, h, zaklad: h });
       // kraj dohledat podle obce (NZÚ)
       if ("kraj" in h && !h.kraj && h.obec) krajObce(h.obec, h.psc).then((k) => k && setOtevreny((o) => (o && o.def.id === def.id && !o.h.kraj ? { ...o, h: { ...o.h, kraj: k } } : o)));
     } catch (e) {
@@ -55,16 +59,31 @@ export default function FormulareZakazky({ z, zakaznik, slozka, currentUser, onU
     setPracuji("");
   };
 
-  const ulozitHodnoty = async (def, h) => {
-    const dokumenty = { ...(z.dokumenty || {}), vyplnene: { ...vyplnene, [def.id]: { hodnoty: h, upraveno: new Date().toISOString(), kdo: currentUser?.name || null } } };
+  const nacistDokumenty = async () => {
+    const { data, error } = await supabase.from("zakazky_prubeh").select("dokumenty").eq("id", z.id).maybeSingle();
+    if (error) throw error;
+    return data?.dokumenty || {};
+  };
+
+  // Uloží hodnoty sloučené s aktuálním stavem v databázi (víc zařízení najednou,
+  // zápisy Clauda) a vrátí výsledné hodnoty, ze kterých se pak dělá PDF/Word.
+  const ulozitHodnoty = async (def, h, zaklad) => {
+    const aktualni = await nacistDokumenty();
+    const server = aktualni.vyplnene?.[def.id]?.hodnoty;
+    const hodnoty = zaklad && server ? sloucit(zaklad, h, server) : h;
+    const dokumenty = { ...aktualni, vyplnene: { ...(aktualni.vyplnene || {}), [def.id]: { hodnoty, upraveno: new Date().toISOString(), kdo: currentUser?.name || null } } };
     const { error } = await supabase.from("zakazky_prubeh").update({ dokumenty, updated_at: new Date().toISOString() }).eq("id", z.id);
     if (error) throw error;
+    // editor ukáže i změny z jiných zařízení a ty už se příště nepočítají jako lokální
+    setOtevreny((o) => (o && o.def.id === def.id ? { ...o, h: hodnoty, zaklad: hodnoty } : o));
     onUlozeno?.(dokumenty);
+    h = hodnoty;
     // zapamatovat technické a firemní údaje na příště
     const { data: posl } = await supabase.from("app_settings").select("value").eq("key", POSLEDNI_KEY).maybeSingle();
     const pamet = { ...(posl?.value || {}), [def.id]: Object.fromEntries((def.pamatovat || []).map((k) => [k, h[k]])) };
     if (def.pamatovatZakaznik && z.customer_id) pamet[`${def.id}:${z.customer_id}`] = Object.fromEntries(def.pamatovatZakaznik.map((k) => [k, h[k]]));
     await supabase.from("app_settings").upsert({ key: POSLEDNI_KEY, value: pamet, updated_at: new Date().toISOString() });
+    return h;
   };
 
   const vytvorit = async (def, h) => (def.pdf ? def.pdf(h, firma || {}) : def.html ? protokolPdf(h, firma || {}) : vyplnitPdf(def, h));
@@ -72,10 +91,11 @@ export default function FormulareZakazky({ z, zakaznik, slozka, currentUser, onU
   const DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 
   const akce = async (co) => {
-    const { def, h } = otevreny;
+    const { def, zaklad } = otevreny;
+    let { h } = otevreny;
     setPracuji(co); setZprava(null);
     try {
-      await ulozitHodnoty(def, h);
+      h = await ulozitHodnoty(def, h, zaklad);
       if (co === "ulozit") { setZprava({ text: "✓ Uloženo u zakázky." }); setPracuji(""); return; }
       if (co === "word" || co === "wordDokumenty") {
         const blob = await def.word(h, firma || {});
