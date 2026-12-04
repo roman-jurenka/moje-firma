@@ -45,6 +45,7 @@ import { DOVEDNOSTI, dovednost, NA_STAROSTI, naStarosti, umi, seraditPodleDovedn
 import { PodkladyNahled } from "./PodkladyZakazky.jsx";
 import Navrh3D from "./Navrh3D.jsx";
 import StatikaFve from "./StatikaFve.jsx";
+import TechnickeKontroly from "./TechnickeKontroly.jsx";
 import ElektroCad from "./ElektroCad.jsx";
 import Posta from "./Posta.jsx";
 import AutoDne from "./AutoDne.jsx";
@@ -473,6 +474,7 @@ const NAV = [
   { id: "calendar", label: "Kalendář", icon: "ti-calendar", group: "Zakázky" },
   { id: "tasks", label: "Úkoly", icon: "ti-checkbox", group: "Zakázky" },
   { id: "servis", label: "Servis", icon: "ti-tool", group: "Zakázky" },
+  { id: "tkf", label: "Technické kontroly", icon: "ti-clipboard-check", group: "Zakázky" },
   { id: "warehouse", label: "Sklad", icon: "ti-package", group: "Zakázky" },
   { id: "attendance", label: "Docházka", icon: "ti-clock", group: "Terén" },
   { id: "fotoupload", label: "Fotky", icon: "ti-camera", group: "Terén" },
@@ -1204,7 +1206,8 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
   // Pošta (firemní schránka WEDOS) — vidí kancelář, tj. kdo má Faktury (admin vše).
   const sPostouZaklad = allowedTabs.includes("invoices") && !allowedTabs.includes("posta") ? [...allowedTabs, "posta"] : allowedTabs;
   // Kdo vidí Průběh zakázek, vidí i pohledy oddělení (Obchod, Back office, Realizace).
-  const sPostou = sPostouZaklad.includes("prubeh") ? [...new Set([...sPostouZaklad, "obchod", "backoffice", "realizace"])] : sPostouZaklad;
+  // Technické kontroly FVE (zakázky TKF) vidí taky každý, kdo vidí Průběh.
+  const sPostou = sPostouZaklad.includes("prubeh") ? [...new Set([...sPostouZaklad, "obchod", "backoffice", "realizace", "tkf"])] : sPostouZaklad;
   const visibleNav = NAV.filter(n => sPostou.includes(n.id));
   // počet nepřečtených e-mailů u položky Pošta v menu (obnova každé 2 minuty)
   const maPostu = sPostou.includes("posta");
@@ -1765,6 +1768,8 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
 
         {tab === "navrh3d" && allowedTabs.includes("navrh3d") && <Navrh3D currentUser={currentUser} />}
         {tab === "posta" && sPostou.includes("posta") && <Posta key={postaOtevrit?.id || "posta"} customers={customers} currentUser={currentUser} otevritId={postaOtevrit?.id || null} />}
+        {tab === "tkf" && sPostou.includes("tkf") && <TechnickeKontroly customers={customers} contracts={contracts} currentUser={currentUser}
+          onZakazkaZalozena={(k) => setContracts(prev => [k, ...prev])} onOtevritPrubeh={(id) => { setPrubehInitialId(id); setTab("prubeh"); }} />}
         {tab === "statika" && allowedTabs.includes("statika") && <StatikaFve contracts={contracts} customers={customers} currentUser={currentUser} />}
         {tab === "elektrocad" && allowedTabs.includes("elektrocad") && <ElektroCad contracts={contracts} customers={customers} currentUser={currentUser} />}
         {tab === "instagram" && allowedTabs.includes("instagram") && <Instagram currentUser={currentUser} />}

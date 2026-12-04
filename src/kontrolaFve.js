@@ -327,3 +327,30 @@ export async function fotkaNaData(file, maxDim = 1200) {
   bitmap.close?.();
   return { data: c.toDataURL("image/jpeg", 0.72), w, h: hh };
 }
+
+// ── Stav vyplnění zprávy: co je hotové a co ještě chybí (modul Technické kontroly) ──
+const vyplneno = (x) => x !== undefined && x !== null && String(x).trim() !== "" && x !== false;
+export function stavKontroly(h) {
+  if (!h) return { hotovo: 0, celkem: 1, chybi: ["Zpráva zatím není založená"] };
+  const polozky = []; // [název, hotovo]
+  const skupina = (nazev, seznam) => { const ok = seznam.filter(Boolean).length; polozky.push([nazev, ok, seznam.length]); };
+  skupina("Základní údaje (datum, technik, přístroj, ozáření, teplota)", ["datum", "technik", "pristroj", "ozareni", "teplota"].map((k) => vyplneno(h[k])));
+  const st = h.stringy || [];
+  skupina("Měření stringů (Voc, Isc, polarita)", st.map((s) => vyplneno(s.vocMer) && vyplneno(s.iscMer) && s.polarita));
+  skupina("Izolační odpor stringů", st.map((s) => vyplneno(s.izolU) && vyplneno(s.izolPlus) && vyplneno(s.izolMinus)));
+  skupina("Odpojovač pole – kontrola funkce", [vyplneno(h.odpojovacFunkce)]);
+  skupina("Výrobní čísla střídačů", (h.stridace || []).map((s) => vyplneno(s.sn)));
+  skupina("Funkce střídačů", (h.stridace || []).map((s) => vyplneno(s.funguje)));
+  if ((h.baterie || []).length) {
+    skupina("Výrobní čísla baterií", h.baterie.map((b) => vyplneno(b.sn)));
+    skupina("Baterie – SOH a BMS", h.baterie.map((b) => vyplneno(b.soh) && b.bms));
+  }
+  skupina("Spojitost PE – měřicí body", (h.body || []).map((b) => vyplneno(b.ohm)));
+  skupina("Termokamera", [vyplneno(h.termo)]);
+  skupina("Fotodokumentace", [(h.fotky || []).some((f) => f.data)]);
+  skupina("Závěr", [vyplneno(h.zaver)]);
+  const celkem = polozky.reduce((a, [, , n]) => a + n, 0) || 1;
+  const hotovo = polozky.reduce((a, [, ok]) => a + ok, 0);
+  const chybi = polozky.filter(([, ok, n]) => n > 0 && ok < n).map(([nazev, ok, n]) => (n > 1 ? `${nazev} (${ok}/${n})` : nazev));
+  return { hotovo, celkem, chybi };
+}
