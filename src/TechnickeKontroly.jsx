@@ -7,7 +7,10 @@ import { useEffect, useMemo, useState } from "react";
 import { supabase } from "./supabase.js";
 import * as ui from "./ui.js";
 import FormulareZakazky from "./FormulareZakazky.jsx";
-import { stavKontroly } from "./kontrolaFve.js";
+import { stavKontroly, predvyplnitKontrolu } from "./kontrolaFve.js";
+import { FORMULARE, POSLEDNI_KEY } from "./formulareZakazky.js";
+import { aktualniFirma } from "./firmaDokumenty.js";
+import NahledKontroly from "./NahledKontroly.jsx";
 import { FAZE } from "./prubehFaze.js";
 
 const SLOUPCE = "id, nazev, customer_id, contract_id, deal_id, typ, faze, stav, misto_adresa, misto_kontakt, misto_telefon, dokumenty, dalsi_krok_termin, updated_at";
@@ -67,6 +70,35 @@ export default function TechnickeKontroly({ customers = [], contracts = [], curr
   }, [rows, hledat, vse, customers, contracts, mistniKody]);
 
   const vybranaZ = rows?.find((z) => z.id === vybrano) || null;
+
+  // Podklady pro náhled vybrané kontroly: firma (záhlaví), výrobní čísla a
+  // údaje zapamatované z minulých formulářů — stejně jako při otevření formuláře.
+  const [podklady, setPodklady] = useState(null);
+  const [nahled, setNahled] = useState(true);
+  useEffect(() => {
+    if (!vybranaZ) { setPodklady(null); return undefined; }
+    let platne = true;
+    (async () => {
+      const z = vybranaZ;
+      const [{ znacky }, { data: posl }, { data: sn }] = await Promise.all([
+        aktualniFirma(),
+        supabase.from("app_settings").select("value").eq("key", POSLEDNI_KEY).maybeSingle(),
+        supabase.from("vyrobni_cisla").select("sn, nazev, druh").or([z.contract_id && `contract_id.eq.${z.contract_id}`, `prubeh_id.eq.${z.id}`].filter(Boolean).join(",")),
+      ]);
+      if (platne) setPodklady({ id: z.id, firma: znacky, pamet: posl?.value || {}, sn: sn || [] });
+    })().catch(() => platne && setPodklady({ id: vybranaZ.id, firma: {}, pamet: {}, sn: [] }));
+    return () => { platne = false; };
+  }, [vybranaZ?.id]);
+  const hodnotyNahledu = (z) => {
+    if (!podklady || podklady.id !== z.id) return null;
+    const def = FORMULARE.find((f) => f.id === "kontrola_fve") || {};
+    const prazdne = (x) => x === undefined || x === null || x === "";
+    const zaklad = predvyplnitKontrolu({ z, zakaznik: zakaznik(z.customer_id) || {}, sn: podklady.sn, technik: currentUser?.name || "" });
+    const minule = podklady.pamet.kontrola_fve || {}, minuleZak = podklady.pamet[`kontrola_fve:${z.customer_id}`] || {};
+    const technika = Object.fromEntries((def.pamatovat || []).filter((k) => prazdne(zaklad[k]) && !prazdne(minule[k])).map((k) => [k, minule[k]]));
+    const proKlienta = Object.fromEntries((def.pamatovatZakaznik || []).filter((k) => !prazdne(minuleZak[k])).map((k) => [k, minuleZak[k]]));
+    return { ...zaklad, ...technika, ...proKlienta, ...(z.dokumenty?.vyplnene?.kontrola_fve?.hodnoty || {}) };
+  };
 
   // ── Nová kontrola: obchodní případ + zakázka s kódem + průběh (fáze Objednávka) ──
   const otevritNovou = () => {
@@ -131,6 +163,16 @@ export default function TechnickeKontroly({ customers = [], contracts = [], curr
               </ul>
             </div>
           )}
+        </div>
+        <div style={{ ...ui.karta, padding: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: nahled ? 10 : 0 }}>
+            <div style={{ fontWeight: 700, marginRight: "auto" }}>👁 Náhled předvyplněné zprávy</div>
+            <button type="button" style={ui.tlacitkoObrys("male")} onClick={() => setNahled((x) => !x)}>{nahled ? "Skrýt" : "Zobrazit"}</button>
+          </div>
+          {nahled && (hodnotyNahledu(z)
+            ? <><div style={{ fontSize: 12, color: ui.barvy.textSlaby, marginBottom: 8 }}>Tak bude vypadat PDF. Úpravy dělej ve formuláři níže, náhled se po uložení obnoví.</div>
+                <NahledKontroly h={hodnotyNahledu(z)} firma={podklady.firma} /></>
+            : <div style={{ fontSize: 13, color: ui.barvy.textSlaby }}>Připravuji náhled…</div>)}
         </div>
         <div style={{ ...ui.karta, padding: 12 }}>
           <FormulareZakazky key={z.id} z={z} zakaznik={c} slozka={zakazka(z.contract_id)?.name || z.nazev || String(z.id)} currentUser={currentUser}
