@@ -72,14 +72,42 @@ export function blokyKontroly(h) {
       pod: [["Připojeno ke střídači", h.baterieStridac], ["Umístění, větrání, teplota", h.baterieUmisteni]] });
   }
   b.push({ nadpis: "Spojitost ochranného vodiče a pospojování", hlava: ["Měřicí bod", "Odpor (Ω)", "Vyhovuje"], sirky: [56, 22, 22],
-    nad: [["Vztažný bod", h.spojitostBod], ["Zkušební proud · polarita", `≥ 200 mA · obě polarity · šňůry vykompenzovány ${h.spojitostKomp ? "✓" : "☐"}`]],
+    nad: [["Vztažný bod", h.spojitostBod], ["Zkušební proud · polarita", (h.body || []).some((x) => !prazdne(x.ohm)) ? `≥ 200 mA · obě polarity${h.spojitostKomp ? " · šňůry vykompenzovány ✓" : ""}` : ""]],
     tabulka: (h.body || []).map((x) => [x.misto, x.ohm, ano(x.vyhovuje)]) });
   b.push({ nadpis: "Celková kontrola", radky: [
     ["Termokamera", h.termo], ["Komentáře, závady", h.komentar],
-    ["Závěr", ZAVERY.map(([k, t]) => `${h.zaver === k ? "☒" : "☐"} ${t}`).join("   ")],
+    ["Závěr", h.zaver ? ZAVERY.map(([k, t]) => `${h.zaver === k ? "☒" : "☐"} ${t}`).join("   ") : ""],
     ["Příští kontrola", h.pristiKontrola],
   ] });
-  return b;
+  return b.map(bezPrazdnych).filter(Boolean);
+}
+
+// Co není vyplněné, do zprávy (PDF, Word, náhled) nepatří: prázdné položky,
+// řádky, sloupce tabulek i celé bloky se vynechají.
+const prazdne = (v) => v == null || String(v).trim() === "";
+function bezPrazdnych(b) {
+  if (b.tabulka) {
+    // řádek má smysl, jen když je vyplněné něco kromě čísla / názvu bodu
+    let tabulka = b.tabulka.filter((r) => r.slice(1).some((c) => !prazdne(c)));
+    let { hlava, sirky } = b;
+    if (tabulka.length) {
+      const sloupce = hlava.map((_, i) => i === 0 || tabulka.some((r) => !prazdne(r[i])));
+      const vyber = (a) => a.filter((_, i) => sloupce[i]);
+      hlava = vyber(hlava); tabulka = tabulka.map(vyber);
+      const s = vyber(sirky), suma = s.reduce((a, c) => a + c, 0);
+      sirky = s.map((x) => (x * 100) / suma);
+    }
+    const nad = (b.nad || []).filter(([, v]) => !prazdne(v));
+    const pod = (b.pod || []).filter(([, v]) => !prazdne(v));
+    if (!tabulka.length && !nad.length && !pod.length) return null;
+    return { ...b, hlava, sirky, tabulka, nad, pod };
+  }
+  const radky = b.radky.map((r) => {
+    const pary = [];
+    for (let i = 0; i < r.length; i += 2) if (!prazdne(r[i + 1])) pary.push(r[i], r[i + 1]);
+    return pary;
+  }).filter((r) => r.length);
+  return radky.length ? { ...b, radky } : null;
 }
 
 // ── Záhlaví a zápatí podle firmy, pro kterou se kontrola dělá ──
@@ -138,9 +166,9 @@ export function htmlKontroly(h) {
     if (b.tabulka) {
       const cols = b.hlava.length;
       const nad = (b.nad || []).map(([k, v]) => `<tr><td style="${lbl}">${esc(k)}</td><td colspan="${cols - 1}" style="${td}">${esc(v)}</td></tr>`).join("");
-      const hlava = `<tr>${b.hlava.map((x, i) => `<td style="${lbl};font-weight:700;width:${b.sirky[i]}%">${esc(x)}</td>`).join("")}</tr>`;
-      const radky = (b.tabulka.length ? b.tabulka : [b.hlava.map(() => "")]).map((r) => `<tr>${r.map((c) => `<td style="${td}">${esc(c)}</td>`).join("")}</tr>`).join("");
-      const pod = (b.pod || []).map(([k, v]) => `<tr><td colspan="2" style="${lbl}">${esc(k)}</td><td colspan="${cols - 2}" style="${td}">${esc(v)}</td></tr>`).join("");
+      const hlava = !b.tabulka.length ? "" : `<tr>${b.hlava.map((x, i) => `<td style="${lbl};font-weight:700;width:${b.sirky[i]}%">${esc(x)}</td>`).join("")}</tr>`;
+      const radky = b.tabulka.map((r) => `<tr>${r.map((c) => `<td style="${td}">${esc(c)}</td>`).join("")}</tr>`).join("");
+      const pod = (b.pod || []).map(([k, v]) => { const l = cols > 2 ? 2 : 1; return `<tr><td colspan="${l}" style="${lbl}">${esc(k)}</td><td colspan="${cols - l}" style="${td}">${esc(v)}</td></tr>`; }).join("");
       return tab(hl(b.nadpis, cols) + nad + hlava + radky + pod);
     }
     const ctyri = b.radky.some((r) => r.length === 4);
@@ -159,7 +187,7 @@ export function htmlKontroly(h) {
   ${casti}
   ${fotky ? `<div style="font-size:14px;font-weight:700;color:#0E3B5E;margin:12px 0 4px">Fotodokumentace</div>${fotky}` : ""}
   <div class="podpis" style="display:flex;justify-content:space-between;align-items:flex-end;margin-top:26px">
-    <div style="font-size:12px">Kontrolu provedl: <b>${esc(h.technik)}</b><br>Dne: ${esc(h.datum)}</div>
+    <div style="font-size:12px">${[h.technik && `Kontrolu provedl: <b>${esc(h.technik)}</b>`, h.datum && `Dne: ${esc(h.datum)}`].filter(Boolean).join("<br>")}</div>
     <div style="width:240px;border-top:1px solid #333;text-align:center;padding-top:4px;font-size:11px;color:#444">podpis technika</div>
   </div>
 </div>`;
@@ -227,9 +255,10 @@ function docxTelo(h, obrazky) {
       const rest = (od) => grid.slice(od).reduce((a, c) => a + c, 0);
       const r = [bunka(b.nadpis, celk, { pozadi: HL, b: true, span: cols })];
       for (const [k, v] of b.nad || []) r.push(bunka(k, grid[0], { pozadi: LBL }) + bunka(v, rest(1), { span: cols - 1 }));
-      r.push(b.hlava.map((t, i) => bunka(t, grid[i], { pozadi: LBL, b: true })).join(""));
-      for (const row of b.tabulka.length ? b.tabulka : [b.hlava.map(() => "")]) r.push(row.map((t, i) => bunka(t, grid[i])).join(""));
-      for (const [k, v] of b.pod || []) r.push(bunka(k, grid[0] + grid[1], { pozadi: LBL, span: 2 }) + bunka(v, rest(2), { span: cols - 2 }));
+      if (b.tabulka.length) r.push(b.hlava.map((t, i) => bunka(t, grid[i], { pozadi: LBL, b: true })).join(""));
+      for (const row of b.tabulka) r.push(row.map((t, i) => bunka(t, grid[i])).join(""));
+      const l = cols > 2 ? 2 : 1;
+      for (const [k, v] of b.pod || []) r.push(bunka(k, celk - rest(l), { pozadi: LBL, span: l }) + bunka(v, rest(l), { span: cols - l }));
       telo.push(tbl(grid, r));
     } else {
       const ctyri = b.radky.some((r) => r.length === 4);
@@ -259,8 +288,8 @@ function docxTelo(h, obrazky) {
     }
   }
   telo.push(odst(""));
-  telo.push(odst(`Kontrolu provedl: ${h.technik || ""}`));
-  telo.push(odst(`Dne: ${h.datum || ""}`));
+  if (h.technik) telo.push(odst(`Kontrolu provedl: ${h.technik}`));
+  if (h.datum) telo.push(odst(`Dne: ${h.datum}`));
   telo.push(odst(""));
   telo.push(odst("……………………………………", { zarov: "right" }));
   telo.push(odst("podpis technika", { sz: 16, zarov: "right" }));
