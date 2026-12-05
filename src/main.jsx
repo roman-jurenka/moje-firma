@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
 import { spustitMobilniTabulky } from './mobilTabulky.js'
+import { spustitHlasky } from './hlasky.js'
 
 // Pokud appka někde spadne na neošetřené chybě, React bez tohoto boundary
 // smaže celou stránku (zůstane úplně bílá, beze slova). Tohle místo toho
@@ -50,6 +51,7 @@ class ErrorBoundary extends Component {
 }
 
 spustitMobilniTabulky()
+spustitHlasky()
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <ErrorBoundary>

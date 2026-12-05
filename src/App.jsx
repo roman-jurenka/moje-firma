@@ -1,3 +1,4 @@
+import { hlaska } from "./hlasky.js";
 import React, { useState, useRef, useEffect, useCallback } from "react";
 import { supabase } from "./supabase.js";
 import Contracts from "./Contracts.jsx";
@@ -397,13 +398,6 @@ const initialProjects = [
   },
 ];
 
-const initialTemplates = [
-  { id: 1, name: "Vývoj softwaru", icon: "💻", steps: ["Analýza požadavků", "Návrh architektury", "UI/UX design", "Vývoj backendu", "Vývoj frontendu", "Testování (QA)", "Nasazení", "Předání & dokumentace"] },
-  { id: 2, name: "Webový projekt", icon: "🌐", steps: ["Briefing se zákazníkem", "Návrh struktury", "Grafický návrh", "Programování", "Obsah & texty", "Testování", "Spuštění"] },
-  { id: 3, name: "Stavební projekt", icon: "🏗️", steps: ["Projektová dokumentace", "Stavební povolení", "Zemní práce", "Hrubá stavba", "Instalace", "Dokončovací práce", "Předání zákazníkovi"] },
-  { id: 4, name: "Marketingová kampaň", icon: "📣", steps: ["Definice cílů", "Analýza trhu", "Tvorba strategie", "Kreativní zpracování", "Spuštění kampaně", "Monitorování", "Vyhodnocení"] },
-  { id: 5, name: "Implementace systému", icon: "⚙️", steps: ["Analýza stávajícího stavu", "Požadavky & specifikace", "Konfigurace systému", "Migrace dat", "Testování", "Školení uživatelů", "Go-live & podpora"] },
-];
 
 const COST_CATEGORIES = ["Mzdy", "Nájem", "Marketing", "IT & Software", "Logistika", "Ostatní"];
 const CAT_COLORS = { "Mzdy": "#0369a1", "Nájem": "#f59e0b", "Marketing": "#f87171", "IT & Software": "#0369a1", "Logistika": "#34d399", "Ostatní": "#a78bfa" };
@@ -430,19 +424,6 @@ const initialCosts = [
 
 const STAGES = ["Nový", "Jednání", "Nabídka", "Vyhráno", "Prohráno"];
 const STAGE_COLORS = { Nový: "#0369a1", Jednání: "#f59e0b", Nabídka: "#a78bfa", Vyhráno: "#34d399", Prohráno: "#f87171" };
-// Stejné typy jako TYPY_ZAKAZEK v Contracts.jsx (kód zakázky se generuje z
-// tohohle ID) — poptávka může typ nastavit rovnou, ať se při převodu na
-// zakázku nezadává znovu.
-const JOB_TYPES = [
-  { id: "FVE", label: "FVE — Fotovoltaika" },
-  { id: "FVR", label: "FVR — FVE rozšíření" },
-  { id: "FVO", label: "FVO — FVE ohřev vody" },
-  { id: "REA", label: "REA — Realizace na objednávku" },
-  { id: "HRM", label: "HRM — Hromosvody" },
-  { id: "ELK", label: "ELK — Elektroinstalace" },
-  { id: "SRV", label: "SRV — Servis" },
-  { id: "TKF", label: "TKF — Technická kontrola FVE" },
-];
 const TAG_COLORS = { VIP: "#f59e0b", Aktivní: "#34d399", Nový: "#0369a1" };
 const PRIO_COLORS = { Vysoká: "#f87171", Střední: "#f59e0b", Nízká: "#34d399" };
 const INV_COLORS = { Zaplacena: "#34d399", Čeká: "#f59e0b", "Po splatnosti": "#f87171", Storno: "#475569" };
@@ -456,26 +437,25 @@ const avatarColors = ["#0369a1", "#f59e0b", "#34d399", "#f87171", "#a78bfa", "#0
 // Id záložek se nemění — používají je Oprávnění i pravidla v databázi.
 const NAV = [
   { id: "dashboard", label: "Přehled", icon: "ti-layout-dashboard", group: "Přehled" },
-  { id: "customers", label: "Zákazníci", icon: "ti-users", group: "Obchod" },
-  { id: "pricing", label: "Nacenění", icon: "ti-calculator", group: "Obchod" },
-  { id: "navrh3d", label: "3D návrh FVE", icon: "ti-3d-cube-sphere", group: "Obchod" },
-  { id: "statika", label: "Statika FVE", icon: "ti-building-bridge", group: "Obchod" },
-  { id: "elektrocad", label: "Elektro CAD", icon: "ti-schema", group: "Obchod" },
-  { id: "instagram", label: "Instagram", icon: "ti-brand-instagram", group: "Obchod" },
-  { id: "facebook", label: "Facebook leady", icon: "ti-brand-facebook", group: "Obchod" },
-  // Zakázky: práce na zakázce od poptávky po předání je v Průběhu; modul
-  // „contracts“ je ekonomika a archiv (rozpočet, náklady, fakturace).
-  { id: "posta", label: "Pošta", icon: "ti-mail", group: "Obchod" },
-  // Obchod / Back office / Realizace: pohledy oddělení nad Průběhem (ten je celkový pohled).
-  { id: "obchod", label: "Obchod", icon: "ti-briefcase", group: "Zakázky" },
-  { id: "backoffice", label: "Back office", icon: "ti-files", group: "Zakázky" },
-  { id: "realizace", label: "Realizace", icon: "ti-tools", group: "Zakázky" },
-  { id: "prubeh", label: "Průběh zakázek", icon: "ti-route", group: "Zakázky" },
-  { id: "calendar", label: "Kalendář", icon: "ti-calendar", group: "Zakázky" },
-  { id: "tasks", label: "Úkoly", icon: "ti-checkbox", group: "Zakázky" },
+  // Zakázky: jedna položka. Pohledy oddělení (Obchod · Back office · Realizace)
+  // jsou přepínač nahoře v Zakázkách, ne samostatné položky menu.
+  { id: "prubeh", label: "Zakázky", icon: "ti-route", group: "Zakázky" },
+  { id: "obchod", label: "Obchod", icon: "ti-briefcase", group: "Zakázky", skryte: true },
+  { id: "backoffice", label: "Back office", icon: "ti-files", group: "Zakázky", skryte: true },
+  { id: "realizace", label: "Realizace", icon: "ti-tools", group: "Zakázky", skryte: true },
   { id: "servis", label: "Servis", icon: "ti-tool", group: "Zakázky" },
   { id: "tkf", label: "Technické kontroly", icon: "ti-clipboard-check", group: "Zakázky" },
   { id: "warehouse", label: "Sklad", icon: "ti-package", group: "Zakázky" },
+  { id: "calendar", label: "Kalendář", icon: "ti-calendar", group: "Plán" },
+  { id: "tasks", label: "Úkoly", icon: "ti-checkbox", group: "Plán" },
+  { id: "customers", label: "Zákazníci", icon: "ti-users", group: "Obchod" },
+  { id: "pricing", label: "Nacenění", icon: "ti-calculator", group: "Obchod" },
+  { id: "posta", label: "Pošta", icon: "ti-mail", group: "Obchod" },
+  { id: "facebook", label: "Facebook leady", icon: "ti-brand-facebook", group: "Obchod" },
+  // Projekční nástroje — používá je ten, kdo naceňuje, ale nejsou to obchodní seznamy.
+  { id: "navrh3d", label: "3D návrh FVE", icon: "ti-3d-cube-sphere", group: "Návrhy" },
+  { id: "statika", label: "Statika FVE", icon: "ti-building-bridge", group: "Návrhy" },
+  { id: "elektrocad", label: "Elektro CAD", icon: "ti-schema", group: "Návrhy" },
   { id: "attendance", label: "Docházka", icon: "ti-clock", group: "Terén" },
   { id: "fotoupload", label: "Fotky", icon: "ti-camera", group: "Terén" },
   { id: "knjiga", label: "Kniha jízd", icon: "ti-car", group: "Terén" },
@@ -485,11 +465,23 @@ const NAV = [
   { id: "contracts", label: "Ekonomika zakázek", icon: "ti-file-invoice", group: "Finance" },
   { id: "finance", label: "Finanční tok", icon: "ti-cash", group: "Finance" },
   { id: "reports", label: "Reporty", icon: "ti-chart-line", group: "Finance" },
+  { id: "instagram", label: "Instagram", icon: "ti-brand-instagram", group: "Marketing" },
   { id: "hr", label: "Zaměstnanci", icon: "ti-user", group: "Správa" },
   { id: "permissions", label: "Oprávnění", icon: "ti-lock", group: "Správa" },
   { id: "hlaseni", label: "Hlášení", icon: "ti-bell-ringing", group: "Správa" },
   { id: "navod", label: "Návod", icon: "ti-help", group: "Správa" },
 ];
+
+// Pohledy uvnitř Zakázek (id záložek zůstávají kvůli oprávněním a odkazům).
+const POHLEDY_ZAKAZEK = [
+  { id: "prubeh", label: "Vše" },
+  { id: "obchod", label: "Obchod" },
+  { id: "backoffice", label: "Back office" },
+  { id: "realizace", label: "Realizace" },
+];
+const jeZakazkyTab = (t) => POHLEDY_ZAKAZEK.some(p => p.id === t);
+// Položka menu je aktivní i tehdy, když je otevřený některý její pohled.
+const jeAktivniNav = (navId, tab) => tab === navId || (navId === "prubeh" && jeZakazkyTab(tab));
 
 // ─── STYLES ──────────────────────────────────────────────────────────────────
 
@@ -617,10 +609,9 @@ const DB_CHYBA_TEXTY = {
   "22P02": "Některé pole má neplatnou hodnotu.",
 };
 const dbChybaNaposledy = new Map();
+// Chyba zápisu do databáze se ukazuje stejnou hláškou jako zbytek appky (src/hlasky.js).
 function DbChybaHlaska() {
-  const [chyba, setChyba] = useState(null);
   useEffect(() => {
-    let timer;
     const h = (e) => {
       const d = e.detail || {};
       const text = DB_CHYBA_TEXTY[d.code] || d.message || "Neznámá chyba.";
@@ -628,23 +619,12 @@ function DbChybaHlaska() {
       if (Date.now() - (dbChybaNaposledy.get(klic) || 0) < 5 * 60000) return;
       dbChybaNaposledy.set(klic, Date.now());
       console.error("Zápis do databáze se nepovedl:", d);
-      setChyba({ text, tabulka: d.tabulka });
-      clearTimeout(timer);
-      timer = setTimeout(() => setChyba(null), 8000);
+      hlaska(`Neuloženo. ${text}\nTabulka: ${d.tabulka}`, { typ: "chyba" });
     };
     window.addEventListener("dbChyba", h);
-    return () => { window.removeEventListener("dbChyba", h); clearTimeout(timer); };
+    return () => window.removeEventListener("dbChyba", h);
   }, []);
-  if (!chyba) return null;
-  return (
-    <div role="alert" onClick={() => setChyba(null)}
-      style={{ position: "fixed", left: "50%", bottom: 20, transform: "translateX(-50%)", zIndex: 1000, maxWidth: "min(92vw, 520px)",
-        background: "#fee2e2", color: "#991b1b", border: "1px solid #fca5a5", borderRadius: 10, padding: "12px 16px",
-        boxShadow: "0 8px 30px #0000002a", fontSize: 13, cursor: "pointer" }}>
-      <strong>⚠️ Neuloženo.</strong> {chyba.text}
-      <div style={{ fontSize: 11, color: "#b91c1c", marginTop: 4 }}>Tabulka: {chyba.tabulka} · klepnutím zavřete</div>
-    </div>
-  );
+  return null;
 }
 
 function ModalHeader({ title, onClose }) {
@@ -957,14 +937,13 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
   const [costs, setCosts] = useState([]);
   const [attendance, setAttendance] = useState([]);
   const [contracts, setContracts] = useState([]);
-  const [contractInitialDeal, setContractInitialDeal] = useState(null);
+  const [contractInitialDeal] = useState(null); // dřív plnila stará záložka Obchodní případy
   const [contractInitialId, setContractInitialId] = useState(null); // otevřít konkrétní zakázku (z Průběhu zakázek)
   const [costEntries, setCostEntries] = useState([]);
   const [deliveryNotes, setDeliveryNotes] = useState([]); // dodací listy (materiál s vlastní marží) — pro KPI zisku
   const [deliveryNoteItems, setDeliveryNoteItems] = useState([]);
   const [notifications, setNotifications] = useState([]);
   const [calendarEvents, setCalendarEvents] = useState([]);
-  const [templates, setTemplates] = useState(initialTemplates);
   const [search, setSearch] = useState("");
   const [modal, setModal] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -1208,7 +1187,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
   // Kdo vidí Průběh zakázek, vidí i pohledy oddělení (Obchod, Back office, Realizace).
   // Technické kontroly FVE (zakázky TKF) vidí taky každý, kdo vidí Průběh.
   const sPostou = sPostouZaklad.includes("prubeh") ? [...new Set([...sPostouZaklad, "obchod", "backoffice", "realizace", "tkf"])] : sPostouZaklad;
-  const visibleNav = NAV.filter(n => sPostou.includes(n.id));
+  const visibleNav = NAV.filter(n => !n.skryte && sPostou.includes(n.id));
   // počet nepřečtených e-mailů u položky Pošta v menu (obnova každé 2 minuty)
   const maPostu = sPostou.includes("posta");
   useEffect(() => {
@@ -1448,17 +1427,16 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
         .pwa-top-left { top: calc(10px + env(safe-area-inset-top)) !important; }
         .safe-top-strip { position: fixed; top: 0; left: 0; right: 0; height: env(safe-area-inset-top); background: #0E3B5E; z-index: 600; pointer-events: none; }
         /* Spodní lišta na telefonu (Gmail): světlá, aktivní ikona v pilulce */
-        .mobile-tabbar { background: #F0F4F9 !important; border-top: 1px solid #E3E6EA; box-shadow: none !important; }
-        .mobile-tabbar-item { color: #444746 !important; font-weight: 600; }
-        .mobile-tabbar-item i { padding: 2px 16px; border-radius: 999px; font-size: 20px !important; }
-        .mobile-tabbar-item.active { color: #001D35 !important; }
-        .mobile-tabbar-item.active i { background: #C2E7FF; }
-        /* Spodní navigační lišta jako v nativní appce (jen mobil) */
-        .mobile-tabbar { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 140; background: #0E3B5E; padding-bottom: env(safe-area-inset-bottom); box-shadow: 0 -2px 12px #0003; }
-        .mobile-tabbar-item { flex: 1; min-width: 0; background: none; border: none; color: #B9CBDA; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 6px; font-size: 10.5px; font-weight: 600; font-family: inherit; cursor: pointer; }
-        .mobile-tabbar-item i { font-size: 22px; }
+        .mobile-tabbar { display: none; position: fixed; left: 0; right: 0; bottom: 0; z-index: 140; background: #F0F4F9; border-top: 1px solid #E3E6EA; padding-bottom: env(safe-area-inset-bottom); }
+        .mobile-tabbar-item { flex: 1; min-width: 0; background: none; border: none; color: #444746; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 2px 6px; font-size: 10.5px; font-weight: 600; font-family: inherit; cursor: pointer; }
+        .mobile-tabbar-item i { font-size: 20px; padding: 2px 16px; border-radius: 999px; }
         .mobile-tabbar-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        .mobile-tabbar-item.active { color: #F5821F; }
+        .mobile-tabbar-item.active { color: #0E3B5E; }
+        .mobile-tabbar-item.active i { background: #DCE8F3; }
+        /* Přepínač pohledů v Zakázkách (Vše · Obchod · Back office · Realizace) */
+        .prepinac-pohledu { display: flex; width: fit-content; margin-right: auto; align-self: flex-start; gap: 2px; padding: 3px; margin-bottom: 14px; background: #EEF1F4; border-radius: 8px; max-width: 100%; overflow-x: auto; }
+        .prepinac-pohledu-btn { border: none; background: transparent; padding: 6px 14px; border-radius: 6px; font: inherit; font-size: 13px; font-weight: 600; color: #475569; cursor: pointer; white-space: nowrap; }
+        .prepinac-pohledu-btn.active { background: #fff; color: #0E3B5E; box-shadow: 0 1px 2px #0000001a; }
         .sidebar-nav.open { transform: translateX(0); }
         @media (min-width: 769px) {
           .sidebar-backdrop { display: none !important; }
@@ -1533,7 +1511,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
         {["dashboard", "prubeh", "calendar", "attendance", "knjiga", "uctenky", "contracts", "tasks", "servis"]
           .map(id => visibleNav.find(n => n.id === id)).filter(Boolean).slice(0, 4)
           .map(n => (
-            <button key={n.id} className={`mobile-tabbar-item${tab === n.id ? " active" : ""}`}
+            <button key={n.id} className={`mobile-tabbar-item${jeAktivniNav(n.id, tab) ? " active" : ""}`}
               onClick={() => { setTab(n.id); setSearch(""); setSidebarOpen(false); }}>
               <i className={`ti ${n.icon}`} aria-hidden="true"></i><span>{n.label}</span>
             </button>
@@ -1589,7 +1567,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
           <div key={g}>
             <div style={S.groupLabel}>{g}</div>
             {visibleNav.filter(n => n.group === g).map(n => (
-              <div key={n.id} style={S.navItem(tab === n.id)} onClick={() => { setTab(n.id); setSearch(""); setSidebarOpen(false); }}>
+              <div key={n.id} style={S.navItem(jeAktivniNav(n.id, tab))} onClick={() => { setTab(n.id); setSearch(""); setSidebarOpen(false); }}>
                 <i className={`ti ${n.icon}`} style={{ fontSize: 16, width: 18, textAlign: "center" }} aria-hidden="true"></i> {n.label}
                 {n.id === "posta" && postaNeprectene > 0 && <span style={{ marginLeft: "auto", background: "#F5821F", color: "#fff", borderRadius: 10, padding: "0 7px", fontSize: 11, fontWeight: 700, lineHeight: "18px" }} aria-label={`${postaNeprectene} nepřečtených`}>{postaNeprectene}</span>}
               </div>
@@ -1675,25 +1653,8 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
           onZpetDoObchodu={navratZNaceneni ? () => { const t = navratZNaceneni; setNavratZNaceneni(null); setTab(t); } : null}
           onConvertToDeal={(deal, cust, prubehId) => {
             if (deal) setDeals(prev => (prev.some(d => d.id === deal.id) ? prev : [deal, ...prev]));
-            if (allowedTabs.includes("prubeh")) { setPrubehInitialId(prubehId || null); setTab("prubeh"); } else setTab("deals");
+            if (allowedTabs.includes("prubeh")) { setPrubehInitialId(prubehId || null); setTab("prubeh"); } else setTab("pricing");
           }}
-        />}
-
-        {/* ── DEALY ── */}
-        {tab === "deals" && <Deals
-          deals={deals} setDeals={setDeals} customers={customers} setCustomers={setCustomers}
-          employees={employees} tasks={tasks} currentUser={currentUser} contracts={contracts}
-          modal={modal} setModal={setModal} closeModal={closeModal}
-          onConvertToContract={(deal) => { setContractInitialDeal(deal); setTab("contracts"); }}
-        />}
-
-        {/* ── KOMUNIKACE ── */}
-        {tab === "communication" && <Communication
-          communication={communication} setCommunication={setCommunication}
-          customers={customers} deals={deals} contracts={contracts}
-          dealMsgs={dealMsgs} setDealMsgs={setDealMsgs} contractMsgs={contractMsgs} setContractMsgs={setContractMsgs}
-          currentUser={currentUser}
-          modal={modal} setModal={setModal} closeModal={closeModal}
         />}
 
         {/* ── ÚKOLY ── */}
@@ -1726,15 +1687,6 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
           modal={modal} setModal={setModal} closeModal={closeModal}
           costEntries={costEntries} attendance={attendance}
           tasks={tasks} setTasks={setTasks}
-        />}
-
-        {/* ── PROJEKTY ── */}
-        {tab === "projects" && <Projects
-          projects={projects} setProjects={setProjects}
-          customers={customers} employees={employees} contracts={contracts}
-          templates={templates} setTemplates={setTemplates}
-          modal={modal} setModal={setModal} closeModal={closeModal}
-          setTab={setTab}
         />}
 
         {/* ── NÁKLADY ── */}
@@ -1799,12 +1751,6 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
           costs={costs} employees={employees} projects={projects}
           contracts={contracts} costEntries={costEntries}
           dnMaterialCost={dnMaterialCostTotal} dnMaterialClient={dnMaterialClientTotal}
-        />}
-
-        {tab === "ai" && <AIAssistant
-          customers={customers} deals={deals} invoices={invoices}
-          costs={costs} employees={employees} projects={projects}
-          tasks={tasks} communication={communication}
         />}
 
         {tab === "attendance" && <Attendance
@@ -1908,6 +1854,15 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
         )}
 
         {/* ── PRŮBĚH ZAKÁZEK (Obchod → Back office → Realizace) ── */}
+        {jeZakazkyTab(tab) && sPostou.includes(tab) && (
+          <div className="prepinac-pohledu" role="tablist" aria-label="Pohled na zakázky">
+            {POHLEDY_ZAKAZEK.filter(p => sPostou.includes(p.id)).map(p => (
+              <button key={p.id} type="button" role="tab" aria-selected={tab === p.id}
+                className={`prepinac-pohledu-btn${tab === p.id ? " active" : ""}`}
+                onClick={() => setTab(p.id)}>{p.label}</button>
+            ))}
+          </div>
+        )}
         {tab === "prubeh" && <Prubeh
           customers={customers} employees={employees} currentUser={currentUser}
           tasks={tasks} setTasks={setTasks} calendarEvents={calendarEvents} setCalendarEvents={setCalendarEvents}
@@ -2943,806 +2898,6 @@ function Customers({ customers, setCustomers, invoices, deals, communication, se
       )}
 
       {modal?.type === "customerDetail" && !siroke && detailZakaznika(false)}
-    </>
-  );
-}
-
-// ─── DEALS ────────────────────────────────────────────────────────────────────
-
-function Deals({ deals, setDeals, customers, setCustomers, employees, tasks, modal, setModal, closeModal, onConvertToContract, currentUser, contracts }) {
-  const [newD, setNewD] = useState({ name: "", value: "", stage: "Nový", customerId: "", assigned_to: "" });
-  const [dragId, setDragId] = useState(null);
-  const [selectedDeal, setSelectedDeal] = useState(null);
-  const [lostReasonDraft, setLostReasonDraft] = useState("");
-  // Poptávka smí mít nanejvýš jednu zakázku — tenhle set drží ID poptávek,
-  // které už zakázku mají (i v DB je na to unikátní index jako pojistka),
-  // ať jde tlačítko "Převést na zakázku" schovat a jde filtrovat seznam.
-  const convertedDealIds = new Set((contracts || []).map(c => c.deal_id).filter(Boolean));
-  const [convertedFilter, setConvertedFilter] = useState("vse");
-  const [dealSearch, setDealSearch] = useState("");
-
-  // Detail poptávky má dvě záložky: Aktuální stav (fáze, úkoly, převod na
-  // zakázku) a Úprava informací (doplnění/oprava poptávky i zákazníka na
-  // jednom místě, ne přes samostatné okno).
-  const [detailTab, setDetailTab] = useState("stav");
-  const [infoEditVals, setInfoEditVals] = useState({
-    name: "", value: "", assigned_to: "",
-    type: "", site_address: "", site_contact_name: "", site_contact_phone: "",
-  });
-  const [custInfoVals, setCustInfoVals] = useState({ name: "", contactFirst: "", contactLast: "", company: "", email: "", phone: "", address: "", customer_type: "Koncový zákazník", ico: "", dic: "", sidlo: "", ares_at: null });
-  const [savingInfo, setSavingInfo] = useState(false);
-
-  const openDealDetail = (d) => {
-    setSelectedDeal(prev => (prev?.id === d.id ? null : d));
-    setDetailTab("stav");
-    const c = customers.find(x => x.id === (d.customerId || d.customer_id));
-    const split = splitContactName(c?.name);
-    setInfoEditVals({
-      name: d.name || "", value: d.value || "", assigned_to: d.assigned_to || "",
-      type: d.type || "", site_address: d.site_address || "",
-      site_contact_name: d.site_contact_name || "", site_contact_phone: d.site_contact_phone || "",
-    });
-    setCustInfoVals({
-      name: c?.name || "", contactFirst: split.first, contactLast: split.last, company: c?.company || "", email: c?.email || "",
-      phone: c?.phone || "", address: c?.address || "", customer_type: c?.customer_type || "Koncový zákazník",
-      ico: c?.ico || "", dic: c?.dic || "", sidlo: c?.sidlo || "", ares_at: c?.ares_at || null,
-    });
-  };
-
-  const saveDealInfo = async () => {
-    const patch = {
-      name: infoEditVals.name, value: Number(infoEditVals.value) || 0, assigned_to: infoEditVals.assigned_to,
-      type: infoEditVals.type || null, site_address: infoEditVals.site_address || null,
-      site_contact_name: infoEditVals.site_contact_name || null, site_contact_phone: infoEditVals.site_contact_phone || null,
-    };
-    const { error } = await supabase.from("deals").update(patch).eq("id", selectedDeal.id);
-    if (error) { alert("Nepodařilo se uložit: " + error.message); return; }
-    setDeals(prev => prev.map(d => d.id === selectedDeal.id ? { ...d, ...patch } : d));
-    setSelectedDeal(prev => ({ ...prev, ...patch }));
-  };
-
-  const saveCustomerInfo = async (custId) => {
-    const isFirma = custInfoVals.customer_type === "Firma";
-    const name = isFirma ? joinContactName(custInfoVals.contactFirst, custInfoVals.contactLast) : custInfoVals.name;
-    if (!name.trim()) { alert("Jméno zákazníka je potřeba vyplnit."); return; }
-    setSavingInfo(true);
-    const payload = { name, company: custInfoVals.company, email: custInfoVals.email, phone: custInfoVals.phone, address: custInfoVals.address, customer_type: custInfoVals.customer_type, ...udajeFirmy(custInfoVals) };
-    const { data, error } = await supabase.from("customers").update(payload).eq("id", custId).select().single();
-    setSavingInfo(false);
-    if (error) { alert("Nepodařilo se uložit: " + error.message); return; }
-    setCustomers(prev => prev.map(c => c.id === custId ? data : c));
-  };
-
-  // Rychlá poptávka — pro telefonát: napíšu pár slov, appka rovnou založí
-  // poptávku a pokud volajícího nezná, založí i nový kontakt do Zákazníků.
-  const [quickDealText, setQuickDealText] = useState("");
-  const [quickDealToast, setQuickDealToast] = useState("");
-  // Po Rychlé poptávce appka nabídne doplnění údajů zákazníka (nový, nebo
-  // starší s mezerami v profilu) — jen zavolej setCompletingCustomer.
-  const [completingCustomer, setCompletingCustomer] = useState(null);
-  const handleCustomerCompleted = (savedCustomer) => {
-    setCustomers(prev => prev.some(c => c.id === savedCustomer.id)
-      ? prev.map(c => c.id === savedCustomer.id ? savedCustomer : c)
-      : [...prev, savedCustomer]);
-    setCompletingCustomer(null);
-  };
-
-  const quickAddDeal = async () => {
-    const text = quickDealText.trim();
-    if (!text) return;
-    const parsed = parseShorthandDeal(text, { customers });
-    let customerId = parsed.customer?.id;
-    let customerLabel = parsed.customer?.name || parsed.customer?.company || "";
-    let resolvedCustomer = parsed.customer || null;
-    if (!customerId) {
-      const { data: newCust, error } = await supabase.from("customers")
-        .insert({ name: parsed.newCustomerName, phone: parsed.phone || null }).select().single();
-      if (error) { alert("Nepodařilo se založit zákazníka: " + error.message); return; }
-      setCustomers(prev => [...prev, newCust]);
-      customerId = newCust.id;
-      customerLabel = newCust.name + " (nový)";
-      resolvedCustomer = newCust;
-    }
-    // Spárovaná firma, která už u nás nějakou poptávku/zakázku má = další
-    // zakázka od firmy, kterou už známe — appka to rovnou označí.
-    const isRepeat = !!(parsed.customer?.id && parsed.customer?.customer_type === "Firma"
-      && deals.some(d => (d.customerId || d.customer_id) === parsed.customer.id));
-    const { data: deal, error: dealErr } = await supabase.from("deals").insert({
-      name: parsed.description || text, value: parsed.value, stage: "Nový",
-      customer_id: customerId, assigned_to: currentUser?.name || "", is_repeat: isRepeat,
-    }).select().single();
-    if (dealErr) { alert("Nepodařilo se uložit poptávku: " + dealErr.message); return; }
-    setDeals(prev => [...prev, { ...deal, customerId: deal.customer_id }]);
-    setQuickDealText("");
-    setQuickDealToast(`✅ Uloženo: ${customerLabel}${parsed.phone ? " · " + parsed.phone : ""}${isRepeat ? " · 🔁 další zakázka" : ""}`);
-    setTimeout(() => setQuickDealToast(""), 5000);
-
-    if (customerNeedsCompletion(resolvedCustomer)) setCompletingCustomer(resolvedCustomer);
-  };
-
-  const save = async () => {
-    if (!newD.name) return;
-    const selCust = customers.find(c => c.id === Number(newD.customerId));
-    const isRepeat = !!(selCust?.customer_type === "Firma" && deals.some(d => (d.customerId || d.customer_id) === selCust.id));
-    const { data: row } = await supabase.from("deals").insert({
-      name: newD.name, value: Number(newD.value), stage: newD.stage,
-      customer_id: Number(newD.customerId), assigned_to: newD.assigned_to, is_repeat: isRepeat,
-    }).select().single();
-    if (row) setDeals([...deals, { ...row, customerId: row.customer_id }]);
-    setNewD({ name: "", value: "", stage: "Nový", customerId: "", assigned_to: "" });
-    closeModal();
-  };
-
-  const moveStage = async (deal, newStage) => {
-    await supabase.from("deals").update({ stage: newStage }).eq("id", deal.id);
-    setDeals(deals.map(d => d.id === deal.id ? { ...d, stage: newStage } : d));
-    if (selectedDeal?.id === deal.id) setSelectedDeal({ ...selectedDeal, stage: newStage });
-    if (newStage === "Prohráno") {
-      setLostReasonDraft(deal.lost_reason || "");
-      setModal({ type: "dealLostReason", data: { ...deal, stage: newStage } });
-    }
-  };
-
-  const saveLostReason = async () => {
-    const id = modal.data.id;
-    await supabase.from("deals").update({ lost_reason: lostReasonDraft }).eq("id", id);
-    setDeals(deals.map(d => d.id === id ? { ...d, lost_reason: lostReasonDraft } : d));
-    if (selectedDeal?.id === id) setSelectedDeal({ ...selectedDeal, lost_reason: lostReasonDraft });
-    closeModal();
-  };
-
-  const deleteDeal = async (id) => {
-    await supabase.from("deals").delete().eq("id", id);
-    setDeals(deals.filter(d => d.id !== id));
-    setSelectedDeal(null);
-  };
-
-  const onDragStart = (e, id) => { setDragId(id); e.dataTransfer.effectAllowed = "move"; };
-  const onDrop = async (e, stage) => {
-    e.preventDefault();
-    if (!dragId) return;
-    const deal = deals.find(d => d.id === dragId);
-    if (deal && deal.stage !== stage) await moveStage(deal, stage);
-    setDragId(null);
-  };
-
-  return (
-    <>
-      <div style={S.header}>
-        <h1 style={S.h1}>Obchodní příležitosti</h1>
-        <button style={S.btn()} onClick={() => setModal({ type: "addDeal" })}>+ Přidat poptávku</button>
-      </div>
-
-      {/* Rychlá poptávka — pro zápis telefonátu za pár vteřin */}
-      <div style={{ background: "#fff", border: "1px solid #e2e8f0", borderRadius: 12, padding: 12, marginBottom: 16 }}>
-        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          <input
-            value={quickDealText}
-            onChange={e => setQuickDealText(e.target.value)}
-            onKeyDown={e => e.key === "Enter" && quickAddDeal()}
-            placeholder="⚡ Rychlá poptávka: např. „Novák, 604123456, elektroinstalace RD Zábřeh, 150 tis Kč“"
-            style={{ ...S.input, marginBottom: 0, flex: 1, minWidth: 220 }}
-          />
-          <button onClick={quickAddDeal} style={S.btn()}>Uložit</button>
-        </div>
-        <div style={{ fontSize: 12, color: "#475569", marginTop: 6 }}>
-          Zákazníka appka pozná podle jména/firmy z evidence; pokud ho nezná, rovnou založí nový kontakt.
-        </div>
-        {quickDealToast && <div style={{ marginTop: 6, fontSize: 12, color: "#15803d", fontWeight: 600 }}>{quickDealToast}</div>}
-      </div>
-
-      {completingCustomer && (
-        <CustomerCompleteModal customer={completingCustomer} onClose={() => setCompletingCustomer(null)} onSaved={handleCustomerCompleted} />
-      )}
-
-      <div style={{ display: "flex", gap: 10, marginBottom: 14, flexWrap: "wrap", alignItems: "center" }}>
-        {[["vse", "Vše"], ["neprevedeno", "Nepřevedeno na zakázku"], ["prevedeno", "Převedeno na zakázku"]].map(([k, l]) => (
-          <button key={k} onClick={() => setConvertedFilter(k)}
-            style={{
-              background: convertedFilter === k ? "#0369a1" : "#fff", color: convertedFilter === k ? "#fff" : "#475569",
-              border: "1px solid " + (convertedFilter === k ? "#0369a1" : "#e2e8f0"), borderRadius: 8,
-              padding: "6px 14px", fontSize: 12, fontWeight: 600, cursor: "pointer",
-            }}>
-            {l}
-          </button>
-        ))}
-        <input value={dealSearch} onChange={e => setDealSearch(e.target.value)}
-          placeholder="🔍 Hledat podle zákazníka nebo názvu…"
-          style={{ ...S.select, marginBottom: 0, flex: 1, minWidth: 200, maxWidth: 320, padding: "6px 12px" }} />
-        {dealSearch && (
-          <button onClick={() => setDealSearch("")} style={{ background: "none", border: "none", color: "#64748b", cursor: "pointer", fontSize: 12 }}>✕ Zrušit</button>
-        )}
-      </div>
-
-      {(() => {
-        // KPI nad kanbanem — respektuje aktivní filtry (převedeno/hledání),
-        // ať ukazuje součet přesně za to, co je zrovna vidět dole.
-        const matchesSearch = (d) => {
-          if (!dealSearch.trim()) return true;
-          const cust = customers.find(c => c.id === (d.customerId || d.customer_id));
-          const haystack = `${d.name || ""} ${cust?.name || ""} ${cust?.company || ""}`.toLowerCase();
-          return haystack.includes(dealSearch.trim().toLowerCase());
-        };
-        const visibleDeals = deals.filter(d => {
-          if (convertedFilter === "prevedeno" && !convertedDealIds.has(d.id)) return false;
-          if (convertedFilter === "neprevedeno" && convertedDealIds.has(d.id)) return false;
-          return matchesSearch(d);
-        });
-        const openDeals = visibleDeals.filter(d => d.stage !== "Vyhráno" && d.stage !== "Prohráno");
-        const wonDeals = visibleDeals.filter(d => d.stage === "Vyhráno");
-        const pipelineValue = openDeals.reduce((s, d) => s + (Number(d.value) || 0), 0);
-        const wonValue = wonDeals.reduce((s, d) => s + (Number(d.value) || 0), 0);
-        const kpis = [
-          { label: "V pipeline", value: openDeals.length, sub: fmtKc(pipelineValue) },
-          { label: "Vyhráno", value: wonDeals.length, sub: fmtKc(wonValue) },
-          { label: "Celkem zobrazeno", value: visibleDeals.length, sub: `Ø ${fmtKc(visibleDeals.length ? visibleDeals.reduce((s, d) => s + (Number(d.value) || 0), 0) / visibleDeals.length : 0)}` },
-        ];
-        return (
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, marginBottom: 16 }}>
-            {kpis.map(k => (
-              <div key={k.label} style={{ ...S.card, padding: "12px 16px" }}>
-                <div style={{ fontSize: 11, color: "#64748b" }}>{k.label}</div>
-                <div style={{ fontSize: 20, fontWeight: 800, color: "#1A1A1A" }}>{k.value}</div>
-                <div style={{ fontSize: 12, color: "#475569" }}>{k.sub}</div>
-              </div>
-            ))}
-          </div>
-        );
-      })()}
-
-      <div style={{ display: "flex", gap: 12, overflowX: "auto", paddingBottom: 16 }}>
-        {STAGES.map(stage => {
-          const stageDeals = deals.filter(d => d.stage === stage).filter(d => {
-            if (convertedFilter === "prevedeno" && !convertedDealIds.has(d.id)) return false;
-            if (convertedFilter === "neprevedeno" && convertedDealIds.has(d.id)) return false;
-            if (!dealSearch.trim()) return true;
-            const cust = customers.find(c => c.id === (d.customerId || d.customer_id));
-            const haystack = `${d.name || ""} ${cust?.name || ""} ${cust?.company || ""}`.toLowerCase();
-            return haystack.includes(dealSearch.trim().toLowerCase());
-          });
-          return (
-          <div key={stage} style={{ ...S.kanbanCol, minHeight: 300 }}
-            onDragOver={e => e.preventDefault()}
-            onDrop={e => onDrop(e, stage)}>
-            <div style={{ fontWeight: 700, color: STAGE_COLORS[stage], marginBottom: 12, fontSize: 11, letterSpacing: "0.08em" }}>
-              {stage.toUpperCase()} <span style={{ color: "#475569" }}>({stageDeals.length})</span>
-            </div>
-            {stageDeals.map(d => {
-              const cust = customers.find(c => c.id === d.customerId || c.id === d.customer_id);
-              const isConverted = convertedDealIds.has(d.id);
-              return (
-                <div key={d.id}
-                  style={{ ...S.kanbanCard, opacity: dragId === d.id ? 0.4 : 1, cursor: "grab", outline: selectedDeal?.id === d.id ? "2px solid #0369a1" : "none" }}
-                  draggable onDragStart={e => onDragStart(e, d.id)}
-                  onClick={() => openDealDetail(d)}>
-                  <div style={{ fontWeight: 600, color: "#1A1A1A", fontSize: 13, marginBottom: 3 }}>{d.name}</div>
-                  {cust && <div style={{ fontSize: 11, color: "#64748b", marginBottom: 3 }}>{cust.customer_type === "Firma" ? "🏢" : "👤"} {cust.name}</div>}
-                  {d.is_repeat && <div style={{ fontSize: 10, color: "#0d9488", fontWeight: 700, marginBottom: 3 }}>🔁 Další zakázka</div>}
-                  {isConverted && <div style={{ fontSize: 10, color: "#16a34a", fontWeight: 700, marginBottom: 3 }}>✅ Zakázka založena</div>}
-                  {d.assigned_to && <div style={{ fontSize: 11, color: "#0369a1", marginBottom: 4 }}>👤 {d.assigned_to}</div>}
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                    <div style={{ color: STAGE_COLORS[stage], fontWeight: 800, fontSize: 14 }}>{d.value ? fmtKc(d.value) : "—"}</div>
-                    {stage === "Vyhráno" && onConvertToContract && (
-                      isConverted ? (
-                        <span title="Zakázka už byla založena, další jde vytvořit jen ze zakázek modulu"
-                          style={{ background: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: 6, color: "#475569", fontSize: 11, padding: "4px 10px", fontWeight: 700 }}>
-                          ✅ Založeno
-                        </span>
-                      ) : (
-                        <button title="Převést na zakázku" onClick={e => { e.stopPropagation(); onConvertToContract(d); }}
-                          style={{ background: "#0d948822", border: "1px solid #0d9488", borderRadius: 6, color: "#2dd4bf", fontSize: 11, padding: "4px 10px", cursor: "pointer", fontWeight: 700 }}>
-                          🔧 → Zakázka
-                        </button>
-                      )
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-          );
-        })}
-      </div>
-
-      {/* Detail poptávky — vyskakovací formulář (modal) */}
-      {selectedDeal && (() => {
-        const cust = customers.find(c => c.id === selectedDeal.customerId || c.id === selectedDeal.customer_id);
-        const dealTasks = (tasks || []).filter(t => t.deal_id === selectedDeal.id);
-        const dealIsConverted = convertedDealIds.has(selectedDeal.id);
-        return (
-          <div style={{ position: "fixed", inset: 0, background: "#0007", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 300, padding: 16 }}
-            onClick={() => setSelectedDeal(null)}>
-          <div onClick={e => e.stopPropagation()} style={{ ...S.card, borderLeft: "3px solid " + (STAGE_COLORS[selectedDeal.stage] || "#0369a1"), width: 560, maxWidth: "92vw", boxSizing: "border-box", maxHeight: "88vh", overflowY: "auto" }}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 14 }}>
-              <div style={{ flex: 1 }}>
-                <div style={{ fontWeight: 700, color: "#1A1A1A", fontSize: 16 }}>{selectedDeal.name}</div>
-                {cust && (
-                  <div style={{ color: "#475569", fontSize: 13, marginTop: 2 }}>
-                    {cust.customer_type === "Firma" ? "🏢" : "👤"} {cust.name}{cust.phone ? " · " + cust.phone : ""}
-                    {selectedDeal.is_repeat && <span style={{ color: "#0d9488", fontWeight: 700, marginLeft: 8 }}>🔁 Další zakázka</span>}
-                  </div>
-                )}
-              </div>
-              <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                {selectedDeal.stage === "Vyhráno" && onConvertToContract && (
-                  dealIsConverted ? (
-                    <span title="Zakázka z téhle poptávky už byla založena"
-                      style={{ background: "#f1f5f9", border: "1px solid #cbd5e1", borderRadius: 8, color: "#475569", padding: "7px 16px", fontWeight: 700, fontSize: 13 }}>
-                      ✅ Zakázka založena
-                    </span>
-                  ) : (
-                    <button style={{ ...S.btn("#0d9488"), padding: "7px 16px", fontWeight: 700 }}
-                      onClick={() => { onConvertToContract(selectedDeal); setSelectedDeal(null); }}>
-                      🔧 Převést na zakázku
-                    </button>
-                  )
-                )}
-                <button style={{ ...S.btn("#ef4444"), padding: "6px 12px", fontSize: 12 }}
-                  onClick={() => deleteDeal(selectedDeal.id)}>✕ Smazat</button>
-                <button style={{ ...S.btn("#334155"), padding: "6px 12px" }} onClick={() => setSelectedDeal(null)}>✕</button>
-              </div>
-            </div>
-
-            <div style={{ display: "flex", gap: 6, marginBottom: 16, borderBottom: "1px solid #e2e8f0" }}>
-              {[["stav", "Aktuální stav"], ["uprava", "Úprava informací"]].map(([k, l]) => (
-                <button key={k} onClick={() => setDetailTab(k)}
-                  style={{
-                    background: "none", border: "none", cursor: "pointer", padding: "8px 4px", marginRight: 16,
-                    fontSize: 13, fontWeight: 700, color: detailTab === k ? "#0369a1" : "#475569",
-                    borderBottom: detailTab === k ? "2px solid #0369a1" : "2px solid transparent",
-                  }}>
-                  {l}
-                </button>
-              ))}
-            </div>
-
-            {detailTab === "stav" && (
-              <>
-                <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, marginBottom: 14 }}>
-                  <div><div style={{ fontSize: 11, color: "#475569" }}>Hodnota</div><div style={{ fontWeight: 700, color: "#1A1A1A", fontSize: 15 }}>{selectedDeal.value ? fmtKc(selectedDeal.value) : "—"}</div></div>
-                  <div><div style={{ fontSize: 11, color: "#475569" }}>Vede případ</div><div style={{ fontWeight: 600, color: "#e2e8f0", fontSize: 13 }}>{selectedDeal.assigned_to || "—"}</div></div>
-                  <div><div style={{ fontSize: 11, color: "#475569" }}>Fáze</div><span style={S.tag(STAGE_COLORS[selectedDeal.stage])}>{selectedDeal.stage}</span></div>
-                </div>
-
-                {selectedDeal.stage === "Prohráno" && selectedDeal.lost_reason && (
-                  <div style={{ background: "#ef444422", border: "1px solid #ef4444", borderRadius: 8, padding: "10px 14px", marginBottom: 14 }}>
-                    <div style={{ fontSize: 11, color: "#f87171", fontWeight: 700, marginBottom: 3 }}>DŮVOD PROHRY</div>
-                    <div style={{ color: "#e2e8f0", fontSize: 13 }}>{selectedDeal.lost_reason}</div>
-                  </div>
-                )}
-
-                <div style={{ marginBottom: 12 }}>
-                  <div style={{ fontSize: 11, color: "#475569", marginBottom: 6 }}>Přesunout do fáze:</div>
-                  <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    {STAGES.map(s => (
-                      <button key={s} onClick={() => moveStage(selectedDeal, s)}
-                        style={{ ...S.btn(selectedDeal.stage === s ? STAGE_COLORS[s] : "#0E3B5E"), padding: "5px 12px", fontSize: 11, opacity: selectedDeal.stage === s ? 1 : 0.65 }}>
-                        {s}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {dealTasks.length > 0 && (
-                  <div>
-                    <div style={{ fontSize: 11, color: "#475569", marginBottom: 6 }}>Úkoly ({dealTasks.length})</div>
-                    {dealTasks.map(t => (
-                      <div key={t.id} style={{ display: "flex", gap: 8, alignItems: "center", padding: "5px 0", borderBottom: "1px solid #e2e8f0" }}>
-                        <span>{t.done ? "✅" : "⏳"}</span>
-                        <span style={{ color: "#e2e8f0", fontSize: 13, textDecoration: t.done ? "line-through" : "none" }}>{t.title}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </>
-            )}
-
-            {detailTab === "uprava" && (
-              <>
-                <div style={{ fontSize: 12, fontWeight: 700, color: "#475569", marginBottom: 8 }}>POPTÁVKA</div>
-                <label style={S.label}>Název / popis</label>
-                <input style={S.input} value={infoEditVals.name} onChange={e => setInfoEditVals({ ...infoEditVals, name: e.target.value })} />
-                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                  <div>
-                    <label style={S.label}>Odhadovaná hodnota (Kč)</label>
-                    <input style={S.input} type="number" value={infoEditVals.value} onChange={e => setInfoEditVals({ ...infoEditVals, value: e.target.value })} />
-                  </div>
-                  <div>
-                    <label style={S.label}>Zodpovídá</label>
-                    <select style={S.select} value={infoEditVals.assigned_to} onChange={e => setInfoEditVals({ ...infoEditVals, assigned_to: e.target.value })}>
-                      <option value="">— vyberte —</option>{(employees || []).map(e => <option key={e.id} value={e.name}>{e.name}</option>)}
-                    </select>
-                  </div>
-                </div>
-
-                {cust && (
-                  <div style={{ border: "1px solid #e2e8f0", borderRadius: 10, padding: 14, marginTop: 16 }}>
-                    <div style={{ fontSize: 12, fontWeight: 700, color: "#475569", marginBottom: 8 }}>ZÁKAZNÍK</div>
-                    <label style={S.label}>Typ zákazníka</label>
-                    <select style={S.select} value={custInfoVals.customer_type} onChange={e => setCustInfoVals({ ...custInfoVals, customer_type: e.target.value })}>
-                      <option value="Koncový zákazník">👤 Koncový zákazník</option>
-                      <option value="Firma">🏢 Firma</option>
-                    </select>
-
-                    {custInfoVals.customer_type === "Firma" && (
-                      <div>
-                        <label style={S.label}>
-                          Firma
-                          {!custInfoVals.company && <span style={{ background: "#fef3c7", color: "#b45309", borderRadius: 8, padding: "1px 6px", fontSize: 10, marginLeft: 6, fontWeight: 700 }}>doplnit</span>}
-                        </label>
-                        <input style={S.input} value={custInfoVals.company} onChange={e => setCustInfoVals({ ...custInfoVals, company: e.target.value })} />
-                        <FirmaAres hodnoty={custInfoVals} onZmena={p => setCustInfoVals(v => ({ ...v, ...p }))} />
-                      </div>
-                    )}
-
-                    {custInfoVals.customer_type === "Firma" ? (
-                      <>
-                        <div style={{ fontSize: 12, fontWeight: 700, color: "#475569", margin: "10px 0 4px" }}>Kontaktní osoba</div>
-                        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                          <div>
-                            <label style={S.label}>
-                              Jméno
-                              {!custInfoVals.contactFirst && <span style={{ background: "#fef3c7", color: "#b45309", borderRadius: 8, padding: "1px 6px", fontSize: 10, marginLeft: 6, fontWeight: 700 }}>doplnit</span>}
-                            </label>
-                            <input style={S.input} value={custInfoVals.contactFirst} onChange={e => setCustInfoVals({ ...custInfoVals, contactFirst: e.target.value })} />
-                          </div>
-                          <div>
-                            <label style={S.label}>
-                              Příjmení
-                              {!custInfoVals.contactLast && <span style={{ background: "#fef3c7", color: "#b45309", borderRadius: 8, padding: "1px 6px", fontSize: 10, marginLeft: 6, fontWeight: 700 }}>doplnit</span>}
-                            </label>
-                            <input style={S.input} value={custInfoVals.contactLast} onChange={e => setCustInfoVals({ ...custInfoVals, contactLast: e.target.value })} />
-                          </div>
-                        </div>
-                        <label style={S.label}>
-                          Telefon
-                          {!custInfoVals.phone && <span style={{ background: "#fef3c7", color: "#b45309", borderRadius: 8, padding: "1px 6px", fontSize: 10, marginLeft: 6, fontWeight: 700 }}>doplnit</span>}
-                        </label>
-                        <input style={S.input} value={custInfoVals.phone} onChange={e => setCustInfoVals({ ...custInfoVals, phone: e.target.value })} />
-                      </>
-                    ) : (
-                      <>
-                        <label style={S.label}>
-                          Jméno
-                          {!custInfoVals.name && <span style={{ background: "#fef3c7", color: "#b45309", borderRadius: 8, padding: "1px 6px", fontSize: 10, marginLeft: 6, fontWeight: 700 }}>doplnit</span>}
-                        </label>
-                        <input style={S.input} value={custInfoVals.name} onChange={e => setCustInfoVals({ ...custInfoVals, name: e.target.value })} />
-                        <label style={S.label}>
-                          Telefon
-                          {!custInfoVals.phone && <span style={{ background: "#fef3c7", color: "#b45309", borderRadius: 8, padding: "1px 6px", fontSize: 10, marginLeft: 6, fontWeight: 700 }}>doplnit</span>}
-                        </label>
-                        <input style={S.input} value={custInfoVals.phone} onChange={e => setCustInfoVals({ ...custInfoVals, phone: e.target.value })} />
-                      </>
-                    )}
-
-                    <label style={S.label}>
-                      Email
-                      {!custInfoVals.email && <span style={{ background: "#fef3c7", color: "#b45309", borderRadius: 8, padding: "1px 6px", fontSize: 10, marginLeft: 6, fontWeight: 700 }}>doplnit</span>}
-                    </label>
-                    <input style={S.input} value={custInfoVals.email} onChange={e => setCustInfoVals({ ...custInfoVals, email: e.target.value })} />
-                    <label style={S.label}>
-                      Adresa
-                      {!custInfoVals.address && <span style={{ background: "#fef3c7", color: "#b45309", borderRadius: 8, padding: "1px 6px", fontSize: 10, marginLeft: 6, fontWeight: 700 }}>doplnit</span>}
-                    </label>
-                    <input style={S.input} value={custInfoVals.address} onChange={e => setCustInfoVals({ ...custInfoVals, address: e.target.value })} />
-
-                    <button style={{ ...S.btn(), marginTop: 6 }} onClick={() => saveCustomerInfo(cust.id)} disabled={savingInfo}>{savingInfo ? "Ukládám…" : "Uložit zákazníka"}</button>
-                  </div>
-                )}
-
-                <div style={{ border: "1px solid #e2e8f0", borderRadius: 10, padding: 14, marginTop: 14 }}>
-                  <div style={{ fontSize: 12, fontWeight: 700, color: "#475569", marginBottom: 8 }}>INFORMACE O ZAKÁZCE</div>
-                  <label style={S.label}>Typ zakázky</label>
-                  <select style={S.select} value={infoEditVals.type} onChange={e => setInfoEditVals({ ...infoEditVals, type: e.target.value })}>
-                    <option value="">— nezadáno —</option>
-                    {JOB_TYPES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
-                  </select>
-                  <label style={S.label}>Adresa místa výkonu</label>
-                  <input style={S.input} value={infoEditVals.site_address} onChange={e => setInfoEditVals({ ...infoEditVals, site_address: e.target.value })} placeholder="Může se lišit od adresy zákazníka" />
-
-                  <div style={{ fontSize: 12, fontWeight: 700, color: "#475569", margin: "10px 0 4px" }}>Kontakt na místě</div>
-                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                    <div>
-                      <label style={S.label}>Jméno</label>
-                      <input style={S.input} value={infoEditVals.site_contact_name} onChange={e => setInfoEditVals({ ...infoEditVals, site_contact_name: e.target.value })} placeholder="Např. nájemník, správce" />
-                    </div>
-                    <div>
-                      <label style={S.label}>Telefon</label>
-                      <input style={S.input} value={infoEditVals.site_contact_phone} onChange={e => setInfoEditVals({ ...infoEditVals, site_contact_phone: e.target.value })} />
-                    </div>
-                  </div>
-
-                  <button style={{ ...S.btn(), marginTop: 6 }} onClick={saveDealInfo}>Uložit poptávku</button>
-                </div>
-              </>
-            )}
-          </div>
-          </div>
-        );
-      })()}
-
-      {modal?.type === "addDeal" && (
-        <div style={S.modal}><div style={S.modalBox}>
-          <ModalHeader title="Nová poptávka" onClose={closeModal} />
-          <label style={S.label}>Název / popis</label>
-          <input style={S.input} value={newD.name} onChange={e => setNewD({ ...newD, name: e.target.value })} placeholder="např. Elektroinstalace rodinný dům" />
-          <label style={S.label}>Odhadovaná hodnota (Kč)</label>
-          <input style={S.input} type="number" value={newD.value} onChange={e => setNewD({ ...newD, value: e.target.value })} />
-          <label style={S.label}>Fáze</label>
-          <select style={S.select} value={newD.stage} onChange={e => setNewD({ ...newD, stage: e.target.value })}>{STAGES.map(s => <option key={s}>{s}</option>)}</select>
-          <label style={S.label}>Zákazník</label>
-          <SearchSelect
-            options={customers.map(c => ({ id: c.id, label: c.company ? `${c.name} (${c.company})` : c.name }))}
-            value={newD.customerId}
-            placeholder="— vyberte — (piš pro hledání)"
-            onChange={val => setNewD({ ...newD, customerId: val })} />
-          <label style={S.label}>Zodpovídá</label>
-          <select style={S.select} value={newD.assigned_to} onChange={e => setNewD({ ...newD, assigned_to: e.target.value })}>
-            <option value="">— vyberte —</option>{(employees || []).map(e => <option key={e.id} value={e.name}>{e.name}</option>)}
-          </select>
-          <ModalActions onSave={save} onClose={closeModal} />
-        </div></div>
-      )}
-
-      {modal?.type === "dealLostReason" && (
-        <div style={S.modal}><div style={S.modalBox}>
-          <ModalHeader title="Důvod prohry" onClose={closeModal} />
-          <div style={{ color: "#475569", fontSize: 13, marginBottom: 10 }}>{modal.data.name}</div>
-          <label style={S.label}>Proč jsme obchodní případ prohráli?</label>
-          <textarea style={{ ...S.input, minHeight: 80, resize: "vertical" }} value={lostReasonDraft} onChange={e => setLostReasonDraft(e.target.value)} placeholder="např. cena, termín, konkurence..." />
-          <ModalActions onSave={saveLostReason} onClose={closeModal} />
-        </div></div>
-      )}
-    </>
-  );
-}
-
-// ─── KOMUNIKACE ───────────────────────────────────────────────────────────────
-
-function Communication({ communication, setCommunication, customers, deals, contracts, dealMsgs, setDealMsgs, contractMsgs, setContractMsgs, currentUser, modal, setModal, closeModal }) {
-  const [tab, setTab] = useState("all");
-  const [newC, setNewC] = useState({ type: "Email", date: "", note: "", customerId: "" });
-  const [threadDeal, setThreadDeal] = useState(null);
-  const [threadContract, setThreadContract] = useState(null);
-  const [newMsg, setNewMsg] = useState("");
-  const [commSearch, setCommSearch] = useState("");
-
-  const save = async () => {
-    if (!newC.note) return;
-    const { data: row } = await supabase.from("communication").insert({
-      type: newC.type, date: newC.date, note: newC.note,
-      customer_id: Number(newC.customerId),
-    }).select().single();
-    if (row) setCommunication([...communication, { ...row, customerId: row.customer_id }]);
-    setNewC({ type: "Email", date: "", note: "", customerId: "" });
-    closeModal();
-  };
-
-  const sendDealMsg = async () => {
-    if (!newMsg.trim() || !threadDeal) return;
-    const { data: row } = await supabase.from("deal_messages").insert({
-      deal_id: threadDeal.id, user_name: currentUser?.name || "?", message: newMsg.trim(),
-    }).select().single();
-    if (row) setDealMsgs([row, ...dealMsgs]);
-    setNewMsg("");
-  };
-
-  const sendContractMsg = async () => {
-    if (!newMsg.trim() || !threadContract) return;
-    const { data: row } = await supabase.from("contract_messages").insert({
-      contract_id: threadContract.id, user_name: currentUser?.name || "?", message: newMsg.trim(),
-    }).select().single();
-    if (row) setContractMsgs([row, ...contractMsgs]);
-    setNewMsg("");
-  };
-
-  const TABS = [
-    { id: "all", label: "Vše" },
-    { id: "deals", label: `Obchodní případy (${[...new Set(dealMsgs.map(m => m.deal_id))].length})` },
-    { id: "contracts", label: `Zakázky (${[...new Set(contractMsgs.map(m => m.contract_id))].length})` },
-    { id: "log", label: "Komunikační log" },
-  ];
-
-  return (
-    <>
-      <div style={S.header}><h1 style={S.h1}>Komunikace</h1>
-        <button style={S.btn()} onClick={() => setModal({ type: "addComm" })}>+ Přidat záznam</button>
-      </div>
-
-      {/* Tabs */}
-      <div style={{ display: "flex", gap: 6, marginBottom: 18, flexWrap: "wrap", alignItems: "center" }}>
-        {TABS.map(t => (
-          <button key={t.id} onClick={() => { setTab(t.id); setThreadDeal(null); setThreadContract(null); }}
-            style={{ ...S.btn(tab === t.id ? "#0369a1" : "#0E3B5E"), padding: "7px 16px", fontSize: 12 }}>
-            {t.label}
-          </button>
-        ))}
-        {!threadDeal && !threadContract && (
-          <input value={commSearch} onChange={e => setCommSearch(e.target.value)}
-            placeholder="🔍 Hledat podle zákazníka, firmy nebo textu…"
-            style={{ ...S.select, marginBottom: 0, flex: 1, minWidth: 200, maxWidth: 320, marginLeft: "auto", padding: "6px 12px" }} />
-        )}
-      </div>
-
-      {/* TAB: deals — vlákna příležitostí, seřazená podle poslední aktivity */}
-      {tab === "deals" && !threadDeal && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px,1fr))", gap: 12 }}>
-          {(deals || [])
-            .map(deal => ({ deal, msgs: dealMsgs.filter(m => m.deal_id === deal.id) }))
-            .filter(({ msgs }) => msgs.length > 0)
-            .filter(({ deal, msgs }) => {
-              if (!commSearch.trim()) return true;
-              const q = commSearch.trim().toLowerCase();
-              return (deal.name || "").toLowerCase().includes(q) || msgs.some(m => (m.message || "").toLowerCase().includes(q));
-            })
-            .sort((a, b) => new Date(b.msgs[0].created_at) - new Date(a.msgs[0].created_at))
-            .map(({ deal, msgs }) => {
-            const last = msgs[0];
-            return (
-              <div key={deal.id} style={{ ...S.card, cursor: "pointer" }} onClick={() => { setThreadDeal(deal); setNewMsg(""); }}>
-                <div style={{ fontWeight: 700, color: "#1A1A1A", fontSize: 13, marginBottom: 4 }}>💼 {deal.name}</div>
-                <div style={{ fontSize: 11, color: "#0369a1", marginBottom: 4 }}>{msgs.length} zpráv</div>
-                <div style={{ fontSize: 12, color: "#475569", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{last.user_name}: {last.message}</div>
-                <div style={{ fontSize: 10, color: "#475569", marginTop: 4 }}>{new Date(last.created_at).toLocaleString("cs")}</div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {tab === "deals" && threadDeal && (
-        <div>
-          <button onClick={() => setThreadDeal(null)} style={{ ...S.btn("#334155"), padding: "6px 14px", marginBottom: 14 }}>← Zpět</button>
-          <div style={S.card}>
-            <div style={{ fontWeight: 700, color: "#1A1A1A", marginBottom: 14 }}>💼 {threadDeal.name}</div>
-            <div style={{ maxHeight: 380, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
-              {dealMsgs.filter(m => m.deal_id === threadDeal.id).slice().reverse().map(m => (
-                <div key={m.id} style={{ background: "#0E3B5E", borderRadius: 10, padding: "9px 13px" }}>
-                  <div style={{ fontSize: 11, color: "#2E9BE0", fontWeight: 600, marginBottom: 3 }}>{m.user_name} · {new Date(m.created_at).toLocaleString("cs")}</div>
-                  <div style={{ color: "#1A1A1A", fontSize: 13 }}>{m.message}</div>
-                </div>
-              ))}
-            </div>
-            <div style={{ display: "flex", gap: 8 }}>
-              <input style={{ ...S.input, marginBottom: 0, flex: 1 }} placeholder="Zpráva..." value={newMsg}
-                onChange={e => setNewMsg(e.target.value)} onKeyDown={e => e.key === "Enter" && sendDealMsg()} />
-              <button style={{ ...S.btn(), padding: "0 14px" }} onClick={sendDealMsg}>Odeslat</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* TAB: contracts — vlákna zakázek, seřazená podle poslední aktivity */}
-      {tab === "contracts" && !threadContract && (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(260px,1fr))", gap: 12 }}>
-          {(contracts || [])
-            .map(contract => ({ contract, msgs: contractMsgs.filter(m => m.contract_id === contract.id) }))
-            .filter(({ msgs }) => msgs.length > 0)
-            .filter(({ contract, msgs }) => {
-              if (!commSearch.trim()) return true;
-              const q = commSearch.trim().toLowerCase();
-              return (contract.name || "").toLowerCase().includes(q) || msgs.some(m => (m.message || "").toLowerCase().includes(q));
-            })
-            .sort((a, b) => new Date(b.msgs[0].created_at) - new Date(a.msgs[0].created_at))
-            .map(({ contract, msgs }) => {
-            const last = msgs[0];
-            return (
-              <div key={contract.id} style={{ ...S.card, cursor: "pointer" }} onClick={() => { setThreadContract(contract); setNewMsg(""); }}>
-                <div style={{ fontWeight: 700, color: "#1A1A1A", fontSize: 13, marginBottom: 4 }}>🔧 {contract.name}</div>
-                <div style={{ fontSize: 11, color: "#34d399", marginBottom: 4 }}>{msgs.length} zpráv</div>
-                <div style={{ fontSize: 12, color: "#475569", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{last.user_name}: {last.message}</div>
-                <div style={{ fontSize: 10, color: "#475569", marginTop: 4 }}>{new Date(last.created_at).toLocaleString("cs")}</div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {tab === "contracts" && threadContract && (
-        <div>
-          <button onClick={() => setThreadContract(null)} style={{ ...S.btn("#334155"), padding: "6px 14px", marginBottom: 14 }}>← Zpět</button>
-          <div style={S.card}>
-            <div style={{ fontWeight: 700, color: "#1A1A1A", marginBottom: 14 }}>🔧 {threadContract.name}</div>
-            <div style={{ maxHeight: 380, overflowY: "auto", display: "flex", flexDirection: "column", gap: 8, marginBottom: 12 }}>
-              {contractMsgs.filter(m => m.contract_id === threadContract.id).slice().reverse().map(m => (
-                <div key={m.id} style={{ background: "#0E3B5E", borderRadius: 10, padding: "9px 13px" }}>
-                  <div style={{ fontSize: 11, color: "#34d399", fontWeight: 600, marginBottom: 3 }}>{m.user_name} · {new Date(m.created_at).toLocaleString("cs")}</div>
-                  <div style={{ color: "#1A1A1A", fontSize: 13 }}>{m.message}</div>
-                </div>
-              ))}
-            </div>
-            <div style={{ display: "flex", gap: 8 }}>
-              <input style={{ ...S.input, marginBottom: 0, flex: 1 }} placeholder="Zpráva..." value={newMsg}
-                onChange={e => setNewMsg(e.target.value)} onKeyDown={e => e.key === "Enter" && sendContractMsg()} />
-              <button style={{ ...S.btn(), padding: "0 14px" }} onClick={sendContractMsg}>Odeslat</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* TAB: Vše — sjednocená časová osa (log + zprávy k dealům + zprávy k zakázkám) */}
-      {tab === "all" && (() => {
-        const unifiedAll = getCustomerCommunication({ communication, dealMsgs, contractMsgs, deals, contracts });
-        // Hledání se dřív nedalo použít vůbec — zobrazovalo se natvrdo jen
-        // posledních 100 záznamů bez možnosti najít starší. Teď se filtr
-        // aplikuje nejdřív a limit 100 platí až na výsledek hledání.
-        const unified = commSearch.trim()
-          ? unifiedAll.filter(m => {
-              const cust = customers.find(cu => cu.id === m.customerId);
-              const q = commSearch.trim().toLowerCase();
-              return (cust?.name || "").toLowerCase().includes(q) || (cust?.company || "").toLowerCase().includes(q) || (m.text || "").toLowerCase().includes(q);
-            })
-          : unifiedAll;
-        return (
-          <div style={S.card}>
-            {commSearch.trim() && <div style={{ fontSize: 12, color: "#64748b", marginBottom: 8 }}>{unified.length} nalezeno</div>}
-            {unified.slice(0, 100).map(m => {
-              const cust = customers.find(cu => cu.id === m.customerId);
-              const dotColor = m.kind === "deal" ? "#0369a1" : m.kind === "contract" ? "#34d399" : (m.label === "Email" ? "#0369a1" : m.label === "Hovor" ? "#34d399" : "#f59e0b");
-              return (
-                <div key={m.id} style={S.commItem}>
-                  <div style={{ width: 9, height: 9, borderRadius: "50%", background: dotColor, marginTop: 4, flexShrink: 0 }} />
-                  <div style={{ flex: 1 }}>
-                    <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 3 }}>
-                      <span style={{ fontWeight: 600, color: "#1A1A1A", fontSize: 13 }}>{cust?.name || "—"}</span>
-                      <span style={S.tag(dotColor)}>{m.label}{m.author ? " · " + m.author : ""}</span>
-                      <span style={{ color: "#475569", fontSize: 11, marginLeft: "auto" }}>{m.kind === "log" ? fmtDateCz(m.date) : new Date(m.date).toLocaleString("cs")}</span>
-                    </div>
-                    <div style={{ color: "#475569", fontSize: 13 }}>{m.text}</div>
-                  </div>
-                </div>
-              );
-            })}
-            {unified.length === 0 && <Empty />}
-          </div>
-        );
-      })()}
-
-      {/* TAB: komunikační log — jen starý ruční log (bez zpráv k dealům/zakázkám) */}
-      {tab === "log" && (() => {
-        const filteredLog = communication.filter(c => {
-          if (!commSearch.trim()) return true;
-          const cust = customers.find(cu => cu.id === c.customerId);
-          const q = commSearch.trim().toLowerCase();
-          return (cust?.name || "").toLowerCase().includes(q) || (cust?.company || "").toLowerCase().includes(q) || (c.note || "").toLowerCase().includes(q);
-        });
-        return (
-        <div style={S.card}>
-          {filteredLog.map(c => {
-            const cust = customers.find(cu => cu.id === c.customerId);
-            return (
-              <div key={c.id} style={S.commItem}>
-                <div style={S.commDot(c.type)} />
-                <div style={{ flex: 1 }}>
-                  <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 3 }}>
-                    <span style={{ fontWeight: 600, color: "#1A1A1A", fontSize: 13 }}>{cust?.name || "—"}</span>
-                    <span style={S.tag(c.type === "Email" ? "#0369a1" : c.type === "Hovor" ? "#34d399" : "#f59e0b")}>{c.type}</span>
-                    <span style={{ color: "#475569", fontSize: 11, marginLeft: "auto" }}>{fmtDateCz(c.date)}</span>
-                  </div>
-                  <div style={{ color: "#475569", fontSize: 13 }}>{c.note}</div>
-                </div>
-              </div>
-            );
-          })}
-          {filteredLog.length === 0 && <Empty />}
-        </div>
-        );
-      })()}
-
-      {modal?.type === "addComm" && (
-        <div style={S.modal}><div style={S.modalBox}>
-          <ModalHeader title="Nový záznam" onClose={closeModal} />
-          <label style={S.label}>Typ</label>
-          <select style={S.select} value={newC.type} onChange={e => setNewC({ ...newC, type: e.target.value })}>{["Email", "Hovor", "Schůzka"].map(t => <option key={t}>{t}</option>)}</select>
-          <label style={S.label}>Datum</label><input style={S.input} type="date" value={newC.date} onChange={e => setNewC({ ...newC, date: e.target.value })} />
-          <label style={S.label}>Poznámka</label><input style={S.input} value={newC.note} onChange={e => setNewC({ ...newC, note: e.target.value })} />
-          <label style={S.label}>Zákazník</label>
-          <select style={S.select} value={newC.customerId} onChange={e => setNewC({ ...newC, customerId: e.target.value })}>
-            <option value="">— vyberte —</option>{customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <ModalActions onSave={save} onClose={closeModal} />
-        </div></div>
-      )}
     </>
   );
 }
@@ -5929,657 +5084,6 @@ function HR({ currentUser, employees, setEmployees, modal, setModal, closeModal,
   );
 }
 
-// ─── PROJEKTY ─────────────────────────────────────────────────────────────────
-
-function Projects({ projects, setProjects, customers, employees, contracts, templates, setTemplates, modal, setModal, closeModal, setTab }) {
-  const [newP, setNewP] = useState({ name: "", customerId: "", status: "Plánováno", progress: 0, budget: "", spent: 0, deadline: "", assignees: [], steps: [] });
-  const [expandedId, setExpandedId] = useState(null);
-  const [newStep, setNewStep] = useState({});
-  const [editingNote, setEditingNote] = useState({});
-  const [showTemplates, setShowTemplates] = useState(false);
-  const [newTemplate, setNewTemplate] = useState({ name: "", icon: "📋", steps: [""] });
-  const [selectedTemplate, setSelectedTemplate] = useState(null);
-  const [projectTab, setProjectTab] = useState({}); // { [projectId]: "kroky" | "material" }
-  const [deliveryItems, setDeliveryItems] = useState({}); // { [projectId]: [...items] } — jen pro projekty BEZ napojené zakázky (starší/samostatné)
-  const [newDeliveryItem, setNewDeliveryItem] = useState({}); // { [projectId]: {name, quantity, unit} }
-  const [editingItem, setEditingItem] = useState({}); // { [itemId]: quantity }
-  const [contractDN, setContractDN] = useState({}); // { [contractId]: [...delivery_notes] } — soupis práce ze Zakázek, jen náhled
-  const [contractDNItems, setContractDNItems] = useState({}); // { [contractId]: [...delivery_note_items napříč všemi listy dané zakázky] }
-
-  const loadDeliveryItems = async (projectId) => {
-    const { data } = await supabase.from("delivery_items").select("*").eq("project_id", projectId).order("created_at");
-    setDeliveryItems(prev => ({ ...prev, [projectId]: data || [] }));
-  };
-
-  // Projekty vzniklé ze zakázky mají bohatší Soupis práce přímo v Zakázkách
-  // (dodavatel, marže, položky) — tady se jen zobrazí, úprava zůstává tam,
-  // aby v appce neexistovaly dvě nezávislé evidence materiálu pro totéž.
-  const loadContractDeliveryNotes = async (contractId) => {
-    const { data: notes } = await supabase.from("delivery_notes").select("*").eq("contract_id", contractId).order("created_at");
-    setContractDN(prev => ({ ...prev, [contractId]: notes || [] }));
-    const noteIds = (notes || []).map(n => n.id);
-    if (noteIds.length === 0) { setContractDNItems(prev => ({ ...prev, [contractId]: [] })); return; }
-    const { data: items } = await supabase.from("delivery_note_items").select("*").in("delivery_note_id", noteIds);
-    setContractDNItems(prev => ({ ...prev, [contractId]: items || [] }));
-  };
-
-  const addDeliveryItem = async (projectId) => {
-    const item = newDeliveryItem[projectId];
-    if (!item?.name?.trim()) return;
-    const { data: row } = await supabase.from("delivery_items").insert({
-      project_id: projectId,
-      name: item.name.trim(),
-      quantity: Number(item.quantity) || 1,
-      unit: item.unit || "ks",
-      note: item.note || "",
-    }).select().single();
-    if (row) {
-      setDeliveryItems(prev => ({ ...prev, [projectId]: [...(prev[projectId] || []), row] }));
-      setNewDeliveryItem(prev => ({ ...prev, [projectId]: { name: "", quantity: 1, unit: "ks", note: "" } }));
-    }
-  };
-
-  const updateDeliveryQty = async (projectId, itemId, quantity) => {
-    await supabase.from("delivery_items").update({ quantity: Number(quantity) }).eq("id", itemId);
-    setDeliveryItems(prev => ({
-      ...prev,
-      [projectId]: (prev[projectId] || []).map(i => i.id === itemId ? { ...i, quantity: Number(quantity) } : i)
-    }));
-    setEditingItem({});
-  };
-
-  const deleteDeliveryItem = async (projectId, itemId) => {
-    await supabase.from("delivery_items").delete().eq("id", itemId);
-    setDeliveryItems(prev => ({
-      ...prev,
-      [projectId]: (prev[projectId] || []).filter(i => i.id !== itemId)
-    }));
-  };
-
-  // Recalculate progress from steps
-  const calcProgress = (steps) => {
-    if (!steps || steps.length === 0) return 0;
-    return Math.round((steps.filter(s => s.done).length / steps.length) * 100);
-  };
-
-  const toggleStep = async (projectId, stepId) => {
-    const proj = projects.find(p => p.id === projectId);
-    const step = proj?.steps.find(s => s.id === stepId);
-    if (!step) return;
-    const newDone = !step.done;
-    await supabase.from("project_steps").update({ done: newDone }).eq("id", stepId);
-    setProjects(projects.map(p => {
-      if (p.id !== projectId) return p;
-      const steps = p.steps.map(s => s.id === stepId ? { ...s, done: newDone } : s);
-      const progress = calcProgress(steps);
-      const status = progress === 100 ? "Dokončeno" : progress > 0 ? "Probíhá" : p.status;
-      supabase.from("projects").update({ progress, status }).eq("id", projectId);
-      return { ...p, steps, progress, status };
-    }));
-  };
-
-  const addStep = async (projectId) => {
-    const title = newStep[projectId]?.trim();
-    if (!title) return;
-    const proj = projects.find(p => p.id === projectId);
-    const stepOrder = (proj?.steps?.length || 0) + 1;
-    const { data: row } = await supabase.from("project_steps").insert({
-      project_id: projectId, title, done: false, note: "", step_order: stepOrder,
-    }).select().single();
-    if (row) {
-      setProjects(projects.map(p => {
-        if (p.id !== projectId) return p;
-        const steps = [...(p.steps || []), { ...row, order: row.step_order }];
-        return { ...p, steps, progress: calcProgress(steps) };
-      }));
-    }
-    setNewStep({ ...newStep, [projectId]: "" });
-  };
-
-  const deleteStep = async (projectId, stepId) => {
-    await supabase.from("project_steps").delete().eq("id", stepId);
-    setProjects(projects.map(p => {
-      if (p.id !== projectId) return p;
-      const steps = p.steps.filter(s => s.id !== stepId);
-      return { ...p, steps, progress: calcProgress(steps) };
-    }));
-  };
-
-  const saveNote = async (projectId, stepId, note) => {
-    await supabase.from("project_steps").update({ note }).eq("id", stepId);
-    setProjects(projects.map(p => {
-      if (p.id !== projectId) return p;
-      return { ...p, steps: p.steps.map(s => s.id === stepId ? { ...s, note } : s) };
-    }));
-    setEditingNote({});
-  };
-
-  const applyTemplate = async (projectId, template) => {
-    // Remove existing steps and insert new ones from template
-    await supabase.from("project_steps").delete().eq("project_id", projectId);
-    const stepData = template.steps.map((title, i) => ({
-      project_id: projectId, title, done: false, note: "", step_order: i + 1,
-    }));
-    const { data: stepsRows } = await supabase.from("project_steps").insert(stepData).select();
-    const steps = (stepsRows || []).map(s => ({ ...s, order: s.step_order }));
-    await supabase.from("projects").update({ progress: 0 }).eq("id", projectId);
-    setProjects(projects.map(p => {
-      if (p.id !== projectId) return p;
-      return { ...p, steps, progress: 0 };
-    }));
-    setSelectedTemplate(null);
-  };
-
-  const saveNewTemplate = () => {
-    if (!newTemplate.name) return;
-    const steps = newTemplate.steps.filter(s => s.trim());
-    setTemplates([...templates, { ...newTemplate, id: Date.now(), steps }]);
-    setNewTemplate({ name: "", icon: "📋", steps: [""] });
-    setModal(null);
-  };
-
-  const save = async () => {
-    if (!newP.name) return;
-    const { data: proj } = await supabase.from("projects").insert({
-      name: newP.name, customer_id: Number(newP.customerId), status: newP.status,
-      progress: 0, budget: Number(newP.budget), spent: 0,
-      deadline: newP.deadline, assignees: [],
-    }).select().single();
-    if (!proj) return;
-    let steps = [];
-    if (selectedTemplate) {
-      const stepData = selectedTemplate.steps.map((title, i) => ({
-        project_id: proj.id, title, done: false, note: "", step_order: i + 1,
-      }));
-      const { data: stepsRows } = await supabase.from("project_steps").insert(stepData).select();
-      steps = (stepsRows || []).map(s => ({ ...s, order: s.step_order }));
-    }
-    const progress = calcProgress(steps);
-    if (steps.length > 0) await supabase.from("projects").update({ progress }).eq("id", proj.id);
-    setProjects([...projects, { ...proj, customerId: proj.customer_id, steps, progress }]);
-    setNewP({ name: "", customerId: "", status: "Plánováno", progress: 0, budget: "", spent: 0, deadline: "", assignees: [], steps: [] });
-    setSelectedTemplate(null);
-    closeModal();
-  };
-
-  const updateProgress = async (id, progress) => {
-    await supabase.from("projects").update({ progress: Number(progress) }).eq("id", id);
-    setProjects(projects.map(p => p.id === id ? { ...p, progress: Number(progress) } : p));
-  };
-  const projectBudget = projects.reduce((s, p) => s + p.budget, 0);
-  const projectSpent = projects.reduce((s, p) => s + p.spent, 0);
-
-  return (
-    <>
-      <div style={S.header}>
-        <h1 style={S.h1}>Výroba & projekty</h1>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button style={S.btnGhost} onClick={() => setShowTemplates(!showTemplates)}>📋 Šablony ({templates.length})</button>
-          <button style={S.btn()} onClick={() => setModal({ type: "addProject" })}>+ Nový projekt</button>
-        </div>
-      </div>
-
-      {/* Šablony panel */}
-      {showTemplates && (
-        <div style={{ ...S.card, marginBottom: 20 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
-            <div style={{ fontWeight: 700, color: "#1A1A1A", fontSize: 14 }}>📋 Šablony projektů</div>
-            <button style={{ ...S.btn("#34d399"), padding: "6px 14px", fontSize: 12 }} onClick={() => setModal({ type: "addTemplate" })}>+ Nová šablona</button>
-          </div>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(220px,1fr))", gap: 12 }}>
-            {templates.map(t => (
-              <div key={t.id} style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: 14 }}>
-                <div style={{ fontSize: 22, marginBottom: 6 }}>{t.icon}</div>
-                <div style={{ fontWeight: 700, color: "#1A1A1A", fontSize: 13, marginBottom: 8 }}>{t.name}</div>
-                <div style={{ marginBottom: 10 }}>
-                  {t.steps.map((s, i) => (
-                    <div key={i} style={{ display: "flex", alignItems: "center", gap: 6, padding: "3px 0", borderBottom: "1px solid #e2e8f0" }}>
-                      <div style={{ width: 16, height: 16, borderRadius: "50%", border: "1px solid #e2e8f0", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 9, color: "#475569", flexShrink: 0 }}>{i + 1}</div>
-                      <span style={{ fontSize: 11, color: "#475569" }}>{s}</span>
-                    </div>
-                  ))}
-                </div>
-                <div style={{ fontSize: 11, color: "#334155" }}>{t.steps.length} kroků</div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Stats */}
-      <div className="stat-grid" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, marginBottom: 22 }}>
-        {[
-          { label: "Celkem projektů", value: projects.length, color: "#0369a1" },
-          { label: "Probíhá", value: projects.filter(p => p.status === "Probíhá").length, color: "#0369a1" },
-          { label: "Celkový rozpočet", value: fmtKc(projectBudget), color: "#34d399" },
-        ].map(s => (
-          <div key={s.label} style={S.statCard(s.color)}><div style={S.statLabel}>{s.label}</div><div style={S.statValue(s.color)}>{s.value}</div></div>
-        ))}
-      </div>
-
-      {/* Projekty */}
-      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-        {projects.map(p => {
-          const cust = customers.find(c => c.id === p.customerId);
-          const assignedEmps = employees.filter(e => p.assignees?.includes(e.id));
-          const budgetPct = p.budget > 0 ? Math.round((p.spent / p.budget) * 100) : 0;
-          const steps = p.steps || [];
-          const doneSteps = steps.filter(s => s.done).length;
-          const realProgress = calcProgress(steps);
-          const isExpanded = expandedId === p.id;
-
-          return (
-            <div key={p.id} style={{ ...S.card, border: isExpanded ? "1px solid #6366f155" : "1px solid #e2e8f0" }}>
-              {/* Hlavička projektu */}
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 700, color: "#1A1A1A", fontSize: 15 }}>{p.name}</div>
-                  <div style={{ color: "#475569", fontSize: 12, marginTop: 2 }}>{cust?.name || "—"} · Deadline: {fmtDateCz(p.deadline)}</div>
-                </div>
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                  <span style={S.badge(PROJ_COLORS[p.status])}>{p.status}</span>
-                  <button onClick={() => {
-                    const newExpanded = isExpanded ? null : p.id;
-                    setExpandedId(newExpanded);
-                    if (newExpanded) {
-                      if (p.contract_id && !contractDN[p.contract_id]) loadContractDeliveryNotes(p.contract_id);
-                      else if (!p.contract_id && !deliveryItems[newExpanded]) loadDeliveryItems(newExpanded);
-                    }
-                  }}
-                    style={{ background: "#e2e8f0", border: "1px solid #e2e8f0", borderRadius: 8, padding: "5px 12px", color: "#475569", cursor: "pointer", fontSize: 12 }}>
-                    {isExpanded ? "▲ Sbalit" : "▼ Detail"}
-                  </button>
-                </div>
-              </div>
-
-              {/* Progress bary */}
-              <div style={{ marginBottom: 10 }}>
-                {steps.length > 0 && (
-                  <div style={{ marginBottom: 8 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#475569", marginBottom: 3 }}>
-                      <span>Reálný postup dle kroků: {doneSteps}/{steps.length} kroků</span>
-                      <span style={{ color: "#0369a1", fontWeight: 700 }}>{realProgress}%</span>
-                    </div>
-                    {/* Kroky vizuální progress */}
-                    <div style={{ display: "flex", gap: 2 }}>
-                      {steps.map(s => (
-                        <div key={s.id} style={{ flex: 1, height: 6, borderRadius: 3, background: s.done ? "#0369a1" : "#e2e8f0", transition: "background 0.3s" }} title={s.title} />
-                      ))}
-                    </div>
-                  </div>
-                )}
-                <div style={{ display: "flex", justifyContent: "space-between", fontSize: 11, color: "#475569", marginBottom: 3 }}>
-                  <span>Rozpočet: {fmtKc(p.spent)} / {fmtKc(p.budget)}</span>
-                  <span style={{ color: budgetPct > 90 ? "#f87171" : "#64748b" }}>{budgetPct}%</span>
-                </div>
-                <div style={S.progress(budgetPct)}>
-                  <div style={S.progressBar(Math.min(budgetPct, 100), budgetPct > 90 ? "#f87171" : PROJ_COLORS[p.status])} />
-                </div>
-              </div>
-
-              {/* Assignees + manuální slider (jen pokud nejsou kroky) */}
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-                <div style={{ display: "flex", gap: 5 }}>
-                  {assignedEmps.map((e, i) => (
-                    <div key={e.id} title={e.name} style={{ ...S.avatar(avatarColors[i % 6]), width: 28, height: 28, fontSize: 11 }}>{getInitial(e.name)}</div>
-                  ))}
-                </div>
-                {steps.length === 0 && (
-                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                    <span style={{ fontSize: 11, color: "#475569" }}>Postup:</span>
-                    <input type="range" min={0} max={100} value={p.progress}
-                      onChange={e => updateProgress(p.id, e.target.value)}
-                      style={{ accentColor: PROJ_COLORS[p.status], width: 100 }} />
-                    <span style={{ fontSize: 11, color: "#0369a1", fontWeight: 700 }}>{p.progress}%</span>
-                  </div>
-                )}
-              </div>
-
-              {/* Expandovaný panel kroků */}
-              {isExpanded && (
-                <div style={{ marginTop: 18, borderTop: "1px solid #e2e8f0", paddingTop: 18 }}>
-                  {/* Záložky */}
-                  <div style={{ display: "flex", gap: 0, marginBottom: 16, borderBottom: "1px solid #e2e8f0" }}>
-                    {["kroky", "material"].map(tab => (
-                      <button key={tab} onClick={() => setProjectTab(prev => ({ ...prev, [p.id]: tab }))}
-                        style={{ padding: "7px 18px", background: "none", border: "none", borderBottom: (projectTab[p.id] || "kroky") === tab ? "2px solid #0369a1" : "2px solid transparent", color: (projectTab[p.id] || "kroky") === tab ? "#0369a1" : "#475569", fontWeight: 600, fontSize: 13, cursor: "pointer" }}>
-                        {tab === "kroky" ? "📋 Kroky" : "📦 Materiál / Dodací list"}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* ZÁLOŽKA KROKY */}
-                  {(projectTab[p.id] || "kroky") === "kroky" && (
-                    <div>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
-                    <div style={{ fontWeight: 700, color: "#1A1A1A", fontSize: 13 }}>Kroky projektu</div>
-                    {/* Přiřadit šablonu */}
-                    <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-                      {selectedTemplate?.forProject === p.id ? (
-                        <div style={{ display: "flex", gap: 6 }}>
-                          <select style={{ ...S.select, marginBottom: 0, width: 180, padding: "5px 10px", fontSize: 12 }}
-                            onChange={e => {
-                              const t = templates.find(t => t.id === Number(e.target.value));
-                              if (t) applyTemplate(p.id, t);
-                            }} defaultValue="">
-                            <option value="" disabled>Vyber šablonu...</option>
-                            {templates.map(t => <option key={t.id} value={t.id}>{t.icon} {t.name}</option>)}
-                          </select>
-                          <button style={{ ...S.btnGhost, padding: "4px 10px", fontSize: 11 }} onClick={() => setSelectedTemplate(null)}>Zrušit</button>
-                        </div>
-                      ) : (
-                        <button style={{ ...S.btnGhost, padding: "5px 12px", fontSize: 11 }}
-                          onClick={() => setSelectedTemplate({ forProject: p.id })}>
-                          📋 Použít šablonu
-                        </button>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Seznam kroků */}
-                  {steps.length === 0 ? (
-                    <div style={{ color: "#334155", fontSize: 13, padding: "12px 0", textAlign: "center" }}>
-                      Žádné kroky. Přidejte kroky nebo použijte šablonu.
-                    </div>
-                  ) : (
-                    <div style={{ display: "flex", flexDirection: "column", gap: 0 }}>
-                      {steps.sort((a, b) => a.order - b.order).map((step, idx) => {
-                        const isEditingNote = editingNote[step.id] !== undefined;
-                        return (
-                          <div key={step.id} style={{ display: "flex", gap: 12, padding: "10px 0", borderBottom: "1px solid #e2e8f0", alignItems: "flex-start" }}>
-                            {/* Číslo a checkbox — dotyková plocha 44×44px kvůli pohodlnému ovládání na mobilu */}
-                            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", width: 44, height: 44, marginTop: -9, marginBottom: -9, marginLeft: -11, flexShrink: 0, cursor: "pointer", touchAction: "manipulation" }}
-                              onClick={() => toggleStep(p.id, step.id)}>
-                              <div style={{ width: 24, height: 24, borderRadius: "50%", background: step.done ? "#0369a1" : "#e2e8f0", border: step.done ? "none" : "1px solid #e2e8f0", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: step.done ? "#fff" : "#334155", flexShrink: 0, fontWeight: 700 }}>
-                                {step.done ? "✓" : idx + 1}
-                              </div>
-                            </div>
-
-                            <div style={{ flex: 1 }}>
-                              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                                <span style={{ fontSize: 13, color: step.done ? "#475569" : "#e2e8f0", textDecoration: step.done ? "line-through" : "none", fontWeight: step.done ? 400 : 500 }}>
-                                  {step.title}
-                                </span>
-                                {step.done && <span style={S.tag("#34d399")}>Hotovo</span>}
-                              </div>
-
-                              {/* Poznámka */}
-                              {isEditingNote ? (
-                                <div style={{ display: "flex", gap: 6, marginTop: 6 }}>
-                                  <input style={{ ...S.input, marginBottom: 0, flex: 1, fontSize: 12, padding: "6px 10px" }}
-                                    value={editingNote[step.id]}
-                                    onChange={e => setEditingNote({ ...editingNote, [step.id]: e.target.value })}
-                                    placeholder="Poznámka ke kroku..."
-                                    onKeyDown={e => e.key === "Enter" && saveNote(p.id, step.id, editingNote[step.id])}
-                                  />
-                                  <button style={{ ...S.btn(), padding: "5px 12px", fontSize: 12 }} onClick={() => saveNote(p.id, step.id, editingNote[step.id])}>Uložit</button>
-                                  <button style={{ ...S.btnGhost, padding: "5px 10px", fontSize: 12 }} onClick={() => setEditingNote({})}>✕</button>
-                                </div>
-                              ) : step.note ? (
-                                <div style={{ fontSize: 11, color: "#475569", marginTop: 4, cursor: "pointer" }}
-                                  onClick={() => setEditingNote({ [step.id]: step.note })}>
-                                  📝 {step.note}
-                                </div>
-                              ) : (
-                                <div style={{ fontSize: 11, color: "#1A1A1A", marginTop: 3, cursor: "pointer" }}
-                                  onClick={() => setEditingNote({ [step.id]: "" })}>
-                                  + Přidat poznámku
-                                </div>
-                              )}
-                            </div>
-
-                            <button onClick={() => deleteStep(p.id, step.id)}
-                              style={{ background: "none", border: "none", color: "#334155", cursor: "pointer", fontSize: 15, paddingTop: 2 }}
-                              title="Smazat krok">×</button>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* Přidat nový krok */}
-                  <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
-                    <input style={{ ...S.input, marginBottom: 0, flex: 1, fontSize: 13, padding: "9px 12px" }}
-                      value={newStep[p.id] || ""}
-                      onChange={e => setNewStep({ ...newStep, [p.id]: e.target.value })}
-                      placeholder="Přidat nový krok..."
-                      onKeyDown={e => e.key === "Enter" && addStep(p.id)}
-                    />
-                    <button style={{ ...S.btn("#0369a1"), padding: "9px 16px", fontSize: 13 }} onClick={() => addStep(p.id)}>+ Přidat</button>
-                  </div>
-                    </div>
-                  )}
-
-                  {/* ZÁLOŽKA MATERIÁL — projekt napojený na zakázku: jen náhled Soupisu práce ze Zakázek (tam je i editace) */}
-                  {(projectTab[p.id] || "kroky") === "material" && p.contract_id && (() => {
-                    const notes = contractDN[p.contract_id] || [];
-                    const items = contractDNItems[p.contract_id] || [];
-                    return (
-                      <div>
-                        <div style={{ background: "#0369a118", border: "1px solid #0369a144", borderRadius: 8, padding: "8px 12px", marginBottom: 14, fontSize: 12, color: "#93c5fd", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-                          <span>📦 Soupis práce z navázané zakázky — náhled, úprava se dělá v Zakázkách.</span>
-                          {setTab && <button onClick={() => setTab("contracts")} style={{ ...S.btnGhost, padding: "4px 10px", fontSize: 11, flexShrink: 0 }}>→ Otevřít v Zakázkách</button>}
-                        </div>
-                        {notes.length === 0 && <Empty />}
-                        {notes.map(dn => {
-                          const dnItems = items.filter(i => i.delivery_note_id === dn.id);
-                          return (
-                            <div key={dn.id} style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: 14, marginBottom: 10 }}>
-                              <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 8 }}>
-                                <span style={{ fontWeight: 700, color: "#1A1A1A", fontSize: 13 }}>{dn.supplier || "Dodavatel neuveden"}</span>
-                                {dn.code && <span style={{ fontSize: 11, color: "#475569" }}>{dn.code}</span>}
-                              </div>
-                              {dnItems.length === 0 ? (
-                                <div style={{ fontSize: 12, color: "#64748b" }}>Žádné položky.</div>
-                              ) : (
-                                <table style={{ width: "100%", borderCollapse: "collapse" }}>
-                                  <tbody>
-                                    {dnItems.map(item => (
-                                      <tr key={item.id} style={{ borderBottom: "1px solid #e2e8f0" }}>
-                                        <td style={{ padding: "6px 4px", color: "#1A1A1A", fontSize: 12 }}>{item.description}</td>
-                                        <td style={{ padding: "6px 4px", color: "#64748b", fontSize: 12, textAlign: "right" }}>{item.quantity} {item.unit}</td>
-                                      </tr>
-                                    ))}
-                                  </tbody>
-                                </table>
-                              )}
-                              {dn.notes && <div style={{ fontSize: 11, color: "#475569", marginTop: 8 }}>📝 {dn.notes}</div>}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    );
-                  })()}
-
-                  {/* ZÁLOŽKA MATERIÁL — projekt bez napojené zakázky: starší vlastní dodací list */}
-                  {(projectTab[p.id] || "kroky") === "material" && !p.contract_id && (
-                    <div>
-                      <div style={{ fontWeight: 700, color: "#1A1A1A", fontSize: 13, marginBottom: 14 }}>📦 Dodací list — položky materiálu</div>
-
-                      {/* Tabulka položek */}
-                      <table style={{ width: "100%", borderCollapse: "collapse", marginBottom: 16 }}>
-                        <thead>
-                          <tr>
-                            {["Název položky", "Množství", "Jednotka", "Poznámka", ""].map(h => (
-                              <th key={h} style={{ textAlign: "left", padding: "7px 10px", fontSize: 11, fontWeight: 700, color: "#475569", textTransform: "uppercase", borderBottom: "1px solid #e2e8f0" }}>{h}</th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {(deliveryItems[p.id] || []).map(item => (
-                            <tr key={item.id} style={{ borderBottom: "1px solid #e2e8f0" }}>
-                              <td style={{ padding: "9px 10px", color: "#e2e8f0", fontSize: 13 }}>{item.name}</td>
-                              <td style={{ padding: "9px 10px" }}>
-                                {editingItem[item.id] !== undefined ? (
-                                  <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
-                                    <input type="number" min={0} step={0.1}
-                                      style={{ ...S.input, marginBottom: 0, width: 70, padding: "5px 8px", fontSize: 13 }}
-                                      value={editingItem[item.id]}
-                                      onChange={e => setEditingItem({ ...editingItem, [item.id]: e.target.value })}
-                                      onKeyDown={e => e.key === "Enter" && updateDeliveryQty(p.id, item.id, editingItem[item.id])}
-                                      autoFocus
-                                    />
-                                    <button onClick={() => updateDeliveryQty(p.id, item.id, editingItem[item.id])}
-                                      style={{ ...S.btn("#0369a1"), padding: "4px 10px", fontSize: 12 }}>✓</button>
-                                    <button onClick={() => setEditingItem({})}
-                                      style={{ ...S.btnGhost, padding: "4px 8px", fontSize: 12 }}>✕</button>
-                                  </div>
-                                ) : (
-                                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                                    <span style={{ fontWeight: 700, color: "#0369a1", fontSize: 14 }}>{item.quantity}</span>
-                                    <button onClick={() => setEditingItem({ [item.id]: item.quantity })}
-                                      style={{ background: "none", border: "none", color: "#475569", cursor: "pointer", fontSize: 13, padding: "2px 6px" }}
-                                      title="Upravit množství">✏️</button>
-                                  </div>
-                                )}
-                              </td>
-                              <td style={{ padding: "9px 10px", color: "#64748b", fontSize: 13 }}>{item.unit}</td>
-                              <td style={{ padding: "9px 10px", color: "#475569", fontSize: 12 }}>{item.note || "—"}</td>
-                              <td style={{ padding: "9px 10px" }}>
-                                <button onClick={() => deleteDeliveryItem(p.id, item.id)}
-                                  style={{ background: "none", border: "none", color: "#f87171", cursor: "pointer", fontSize: 15 }}
-                                  title="Smazat jen tuto položku">×</button>
-                              </td>
-                            </tr>
-                          ))}
-                          {(deliveryItems[p.id] || []).length === 0 && (
-                            <tr><td colSpan={5} style={{ padding: "16px 10px", color: "#64748b", fontSize: 13, textAlign: "center" }}>Žádné položky. Přidejte první položku níže.</td></tr>
-                          )}
-                        </tbody>
-                      </table>
-
-                      {/* Přidat novou položku */}
-                      <div style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: 14 }}>
-                        <div style={{ fontWeight: 600, color: "#64748b", fontSize: 12, marginBottom: 10 }}>+ Přidat položku do dodacího listu</div>
-                        <div style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap" }}>
-                          <div style={{ flex: 3, minWidth: 200 }}>
-                            <div style={{ fontSize: 11, color: "#475569", marginBottom: 4 }}>Název</div>
-                            <input style={{ ...S.input, marginBottom: 0 }}
-                              placeholder="např. Solární panely AIKO 500 Wp"
-                              value={newDeliveryItem[p.id]?.name || ""}
-                              onChange={e => setNewDeliveryItem(prev => ({ ...prev, [p.id]: { ...prev[p.id], name: e.target.value } }))}
-                              onKeyDown={e => e.key === "Enter" && addDeliveryItem(p.id)}
-                            />
-                          </div>
-                          <div style={{ flex: 1, minWidth: 80 }}>
-                            <div style={{ fontSize: 11, color: "#475569", marginBottom: 4 }}>Množství</div>
-                            <input type="number" min={0} step={0.1}
-                              style={{ ...S.input, marginBottom: 0 }}
-                              value={newDeliveryItem[p.id]?.quantity ?? 1}
-                              onChange={e => setNewDeliveryItem(prev => ({ ...prev, [p.id]: { ...prev[p.id], quantity: e.target.value } }))}
-                            />
-                          </div>
-                          <div style={{ flex: 1, minWidth: 80 }}>
-                            <div style={{ fontSize: 11, color: "#475569", marginBottom: 4 }}>Jednotka</div>
-                            <select style={{ ...S.select, marginBottom: 0 }}
-                              value={newDeliveryItem[p.id]?.unit || "ks"}
-                              onChange={e => setNewDeliveryItem(prev => ({ ...prev, [p.id]: { ...prev[p.id], unit: e.target.value } }))}>
-                              {["ks", "m", "m²", "m³", "kg", "t", "l", "hod", "soubor"].map(u => <option key={u}>{u}</option>)}
-                            </select>
-                          </div>
-                          <div style={{ flex: 2, minWidth: 140 }}>
-                            <div style={{ fontSize: 11, color: "#475569", marginBottom: 4 }}>Poznámka</div>
-                            <input style={{ ...S.input, marginBottom: 0 }}
-                              placeholder="volitelná poznámka"
-                              value={newDeliveryItem[p.id]?.note || ""}
-                              onChange={e => setNewDeliveryItem(prev => ({ ...prev, [p.id]: { ...prev[p.id], note: e.target.value } }))}
-                            />
-                          </div>
-                          <button style={{ ...S.btn("#0369a1"), padding: "9px 16px", fontSize: 13, flexShrink: 0 }}
-                            onClick={() => addDeliveryItem(p.id)}>+ Přidat</button>
-                        </div>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Modal: nový projekt */}
-      {modal?.type === "addProject" && (
-        <div style={S.modal}><div style={S.modalBox}>
-          <ModalHeader title="Nový projekt" onClose={closeModal} />
-          <label style={S.label}>Název</label><input style={S.input} value={newP.name} onChange={e => setNewP({ ...newP, name: e.target.value })} />
-          <label style={S.label}>Zákazník</label>
-          <select style={S.select} value={newP.customerId} onChange={e => setNewP({ ...newP, customerId: e.target.value })}>
-            <option value="">— vyberte —</option>{customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <label style={S.label}>Stav</label>
-          <select style={S.select} value={newP.status} onChange={e => setNewP({ ...newP, status: e.target.value })}>
-            {["Plánováno", "Probíhá", "Pozastaveno", "Dokončeno"].map(s => <option key={s}>{s}</option>)}
-          </select>
-          <label style={S.label}>Rozpočet (Kč)</label><input style={S.input} type="number" value={newP.budget} onChange={e => setNewP({ ...newP, budget: e.target.value })} />
-          <label style={S.label}>Deadline</label><input style={S.input} type="date" value={newP.deadline} onChange={e => setNewP({ ...newP, deadline: e.target.value })} />
-          <label style={S.label}>Šablona kroků (volitelné)</label>
-          <select style={S.select} value={selectedTemplate?.id || ""} onChange={e => {
-            const t = templates.find(t => t.id === Number(e.target.value));
-            setSelectedTemplate(t || null);
-          }}>
-            <option value="">— bez šablony —</option>
-            {templates.map(t => <option key={t.id} value={t.id}>{t.icon} {t.name} ({t.steps.length} kroků)</option>)}
-          </select>
-          {selectedTemplate && (
-            <div style={{ background: "#f8fafc", borderRadius: 8, padding: 10, marginBottom: 10, border: "1px solid #e2e8f0" }}>
-              <div style={{ fontSize: 11, color: "#475569", marginBottom: 6 }}>Kroky které budou přidány:</div>
-              {selectedTemplate.steps.map((s, i) => (
-                <div key={i} style={{ fontSize: 12, color: "#475569", padding: "2px 0" }}>
-                  <span style={{ color: "#334155" }}>{i + 1}. </span>{s}
-                </div>
-              ))}
-            </div>
-          )}
-          <ModalActions onSave={save} onClose={closeModal} />
-        </div></div>
-      )}
-
-      {/* Modal: nová šablona */}
-      {modal?.type === "addTemplate" && (
-        <div style={S.modal}><div style={{ ...S.modalBox, maxHeight: "85vh", overflowY: "auto" }}>
-          <ModalHeader title="Nová šablona" onClose={closeModal} />
-          <label style={S.label}>Název šablony</label>
-          <input style={S.input} value={newTemplate.name} onChange={e => setNewTemplate({ ...newTemplate, name: e.target.value })} placeholder="např. E-commerce projekt" />
-          <label style={S.label}>Ikona</label>
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
-            {["💻", "🌐", "🏗️", "📣", "⚙️", "🎨", "📦", "🔬", "🎯", "📋", "🚀", "💡"].map(ico => (
-              <button key={ico} onClick={() => setNewTemplate({ ...newTemplate, icon: ico })}
-                style={{ fontSize: 20, padding: "6px 10px", borderRadius: 8, background: newTemplate.icon === ico ? "#0369a133" : "#f8fafc", border: newTemplate.icon === ico ? "1px solid #6366f1" : "1px solid #e2e8f0", cursor: "pointer" }}>
-                {ico}
-              </button>
-            ))}
-          </div>
-          <label style={S.label}>Kroky šablony</label>
-          {newTemplate.steps.map((step, i) => (
-            <div key={i} style={{ display: "flex", gap: 6, marginBottom: 6 }}>
-              <div style={{ width: 22, height: 36, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 11, color: "#334155", flexShrink: 0 }}>{i + 1}.</div>
-              <input style={{ ...S.input, marginBottom: 0, flex: 1 }}
-                value={step}
-                onChange={e => {
-                  const steps = [...newTemplate.steps];
-                  steps[i] = e.target.value;
-                  setNewTemplate({ ...newTemplate, steps });
-                }}
-                placeholder={`Krok ${i + 1}...`}
-              />
-              {newTemplate.steps.length > 1 && (
-                <button onClick={() => setNewTemplate({ ...newTemplate, steps: newTemplate.steps.filter((_, j) => j !== i) })}
-                  style={{ background: "none", border: "none", color: "#f87171", cursor: "pointer", fontSize: 18, padding: "0 4px" }}>×</button>
-              )}
-            </div>
-          ))}
-          <button style={{ ...S.btnGhost, width: "100%", marginBottom: 12, fontSize: 12 }}
-            onClick={() => setNewTemplate({ ...newTemplate, steps: [...newTemplate.steps, ""] })}>
-            + Přidat krok
-          </button>
-          <ModalActions onSave={saveNewTemplate} onClose={closeModal} />
-        </div></div>
-      )}
-    </>
-  );
-}
-
 // ─── NÁKLADY ─────────────────────────────────────────────────────────────────
 
 function Costs({ costs, setCosts, contracts, modal, setModal, closeModal }) {
@@ -7168,35 +5672,6 @@ function Reports({ customers, deals, invoices, costs, employees, projects, contr
   );
 }
 
-// ─── AI ASISTENT ──────────────────────────────────────────────────────────────
-
-// AI asistent dřív vypadal jako hotová funkce (chat, návrhy otázek), ale
-// volal Anthropic API napřímo z prohlížeče bez API klíče a bez serverové
-// vrstvy, která by ho doplnila — každý dotaz tak vždy skončil chybou, aniž
-// by to bylo z UI poznat. Než bude mít appka backend, který klíč bezpečně
-// doplní, modul se místo nefunkčního chatu jasně označuje jako mimo provoz
-// (audit appky, bod 1).
-function AIAssistant() {
-  return (
-    <>
-      <div style={S.header}>
-        <div>
-          <h1 style={S.h1}>🤖 AI Asistent</h1>
-          <div style={{ fontSize: 12, color: "#475569", marginTop: 2 }}>Dočasně mimo provoz</div>
-        </div>
-      </div>
-
-      <div style={{ ...S.card, textAlign: "center", padding: "48px 32px" }}>
-        <div style={{ fontSize: 40, marginBottom: 14 }}>🚧</div>
-        <div style={{ fontSize: 16, fontWeight: 700, color: "#1A1A1A", marginBottom: 8 }}>AI asistent je momentálně mimo provoz</div>
-        <div style={{ fontSize: 13, color: "#475569", maxWidth: 460, margin: "0 auto", lineHeight: 1.6 }}>
-          Tenhle modul zatím chybí bezpečné napojení na AI (potřebuje serverovou část, která doplní přístupový klíč — appka ho z bezpečnostních důvodů nemůže mít přímo v prohlížeči). Dokud to nebude hotové, sem se raději nezadávejte — nic by se neodeslalo.
-        </div>
-      </div>
-    </>
-  );
-}
-
 // ─── KALENDÁŘ ────────────────────────────────────────────────────────────────
 
 const WORK_TYPES = {
@@ -7312,51 +5787,6 @@ function parseShorthandEvent(rawText, { customers, todayDate }) {
     unmatchedNameGuess: !customer ? rawText.split(/[,\n]/)[0].trim() : "",
     unmatchedPhoneGuess: phone,
   };
-}
-
-// ─── Rychlá poptávka — pro rychlý zápis telefonátu. Na rozdíl od kalendářní
-// zkratky tady může jít o úplně NOVÉHO zákazníka (kdo volá poprvé), takže
-// když appka nikoho nenajde v evidenci, založí nový kontakt rovnou z toho,
-// co poznala (jméno, telefon) — ať se neztratí kontakt, i když ho ještě
-// nemáme v databázi.
-function parseShorthandDeal(rawText, { customers }) {
-  const phoneMatch = rawText.match(/(?:\+420\s?)?\b\d{3}\s?\d{3}\s?\d{3}\b/);
-  const phone = phoneMatch ? phoneMatch[0] : "";
-
-  // Odhadovaná hodnota — počítá se, jen když je u čísla jasné klíčové slovo
-  // (Kč/tis), ať si to appka nesplete s telefonem nebo jiným číslem v textu.
-  // Zkusí nejdřív "150 tis Kč" / "150000 Kč" (aby se z popisu odstranilo
-  // celé i s "Kč"), a jen když to nesedí, samotné "150 tis" bez Kč.
-  let valueMatch = rawText.match(/\d[\d\s]{1,9}\s*(?:tis(?:íc)?\.?\s*)?kč\.?/i);
-  let isThousands = valueMatch ? /tis/i.test(valueMatch[0]) : false;
-  if (!valueMatch) {
-    valueMatch = rawText.match(/\d[\d\s]{1,9}\s*tis(?:íc)?\.?/i);
-    isThousands = !!valueMatch;
-  }
-  let value = 0;
-  if (valueMatch) {
-    const numPart = valueMatch[0].match(/\d[\d\s]*/)[0];
-    let num = Number(numPart.replace(/\s/g, ""));
-    if (isThousands) num *= 1000;
-    value = num;
-  }
-
-  const customer = findShorthandCustomer(rawText, customers);
-
-  let description = rawText;
-  if (phoneMatch) description = description.replace(phoneMatch[0], "");
-  if (valueMatch) description = description.replace(valueMatch[0], "");
-  description = description.replace(/,\s*,/g, ",").replace(/\s{2,}/g, " ").replace(/^[,\s]+|[,\s]+$/g, "").trim();
-
-  let newCustomerName = "";
-  if (!customer) {
-    const firstChunk = rawText.split(",")[0].replace(phone, "").trim();
-    newCustomerName = firstChunk || "Nový kontakt";
-    // jméno nového zákazníka se v popisu neopakuje
-    if (description.startsWith(firstChunk)) description = description.slice(firstChunk.length).replace(/^[,\s]+/, "").trim();
-  }
-
-  return { phone, value, customer, newCustomerName, description: description || rawText };
 }
 
 function findShorthandEmployee(rawText, employees) {

@@ -11,7 +11,7 @@ import { cisloFaktury } from "./invoicingUtils.js";
 
 const NEDAVNE_KEY = "proudos_hledani_nedavne";
 const SKUPINY = [
-  { id: "prubeh", nazev: "Průběh zakázek", ikona: "ti-route", barva: "#F5821F", tab: "prubeh" },
+  { id: "prubeh", nazev: "Zakázky", ikona: "ti-route", barva: "#F5821F", tab: "prubeh" },
   { id: "zakazka", nazev: "Zakázky", ikona: "ti-briefcase", barva: "#7c3aed", tab: "contracts" },
   { id: "zakaznik", nazev: "Zákazníci", ikona: "ti-user", barva: "#0369a1", tab: "customers" },
   { id: "faktura", nazev: "Faktury", ikona: "ti-file-invoice", barva: "#15803d", tab: "invoices" },

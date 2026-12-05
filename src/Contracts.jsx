@@ -1435,7 +1435,7 @@ export default function Contracts({ customers, employees, currentUser, initialDe
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {onOtevritPrubeh && <button style={S.btnGhost} onClick={onOtevritPrubeh}>→ Průběh zakázek</button>}
+          {onOtevritPrubeh && <button style={S.btnGhost} onClick={onOtevritPrubeh}>→ Průběh zakázky</button>}
           <button style={S.btn()} onClick={() => setModal({ type: "newContract" })}>+ Nová zakázka</button>
         </div>
       </div>
