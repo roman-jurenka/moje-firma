@@ -16,41 +16,41 @@ export const sekceById = Object.fromEntries(SEKCE.map((s) => [s.id, s]));
 // dny = běžná doba fáze; po ní zakázka svítí „déle než obvykle“ a podle ní
 // se předvyplní termín dalšího kroku. Admin je může upravit (Nastavení fází).
 const ZAKLAD_FAZI = [
-  { id: "poptavka", sekce: "ob", nazev: "Poptávka", nazevTyp: { REA: "Objednávka", TKF: "Objednávka" }, ukoly: [
+  { id: "poptavka", sekce: "ob", nazev: "Poptávka", nazevTyp: { REA: "Objednávka", TKF: "Objednávka", PRJ: "Objednávka" }, ukoly: [
     { id: "kontakt", text: "Kontakt a adresa zapsané" },
     { id: "pozadavek", text: "Vyjasněno, co zákazník chce" },
   ] },
   // fotky: u úkolu je tlačítko Nahrát fotky (hodnota = kategorie fotky).
   // udaje: u úkolu je formulář technických údajů odběrného místa.
   // smlouva: u úkolu je tlačítko Vygenerovat smlouvu.
-  { id: "obhlidka", sekce: "ob", nazev: "Obhlídka", nazevTyp: { SRV: "Diagnostika" }, typy: { REA: "-", TKF: "-" }, ukoly: [
+  { id: "obhlidka", sekce: "ob", nazev: "Obhlídka", nazevTyp: { SRV: "Diagnostika" }, typy: { REA: "-", TKF: "-", PRJ: "o" }, ukoly: [
     { id: "provedena", text: "Obhlídka / diagnostika provedená" },
     { id: "podklady", text: "Fotky a zaměření uložené", fotky: "Obhlídka" },
     { id: "udaje", text: "Technické údaje (EAN, jistič, fáze)", udaje: true, auto: "udajeVyplnene" },
   ] },
-  { id: "nabidka", sekce: "ob", nazev: "Nabídka", typy: { REA: "-", TKF: "o" }, ukoly: [
+  { id: "nabidka", sekce: "ob", nazev: "Nabídka", typy: { REA: "-", TKF: "o", PRJ: "o" }, ukoly: [
     { id: "nacenena", text: "Nabídka naceněná", auto: "nabidkaPropojena" },
     { id: "odeslana", text: "Nabídka odeslaná zákazníkovi", auto: "nabidkaOdeslana" },
   ] },
-  { id: "jednani", sekce: "ob", nazev: "Jednání", typy: { REA: "-", TKF: "-" }, ukoly: [
+  { id: "jednani", sekce: "ob", nazev: "Jednání", typy: { REA: "-", TKF: "-", PRJ: "-" }, ukoly: [
     { id: "odpoved", text: "Zákazník se k nabídce vyjádřil", auto: "nabidkaRozhodnuta" },
   ] },
-  { id: "smlouva", sekce: "ob", nazev: "Smlouva", nazevTyp: { SRV: "Objednávka" }, typy: { REA: "-", TKF: "-" }, ukoly: [
+  { id: "smlouva", sekce: "ob", nazev: "Smlouva", nazevTyp: { SRV: "Objednávka" }, typy: { REA: "-", TKF: "-", PRJ: "-" }, ukoly: [
     { id: "podpis", text: "Smlouva / objednávka podepsaná", brana: true, smlouva: true },
   ] },
 
-  { id: "zaloha", sekce: "bo", nazev: "Záloha", typy: { SRV: "o", REA: "-", TKF: "-" }, ukoly: [
+  { id: "zaloha", sekce: "bo", nazev: "Záloha", typy: { SRV: "o", REA: "-", TKF: "-", PRJ: "o" }, ukoly: [
     { id: "faktura", text: "Zálohová faktura vystavená", zalohovaFaktura: true },
     { id: "zaplacena", text: "Záloha zaplacená", brana: true },
   ] },
   // Projekt: FVE mají typové projekty (vybere se jeden), hromosvod a elektroinstalace vždy individuální projekt.
-  { id: "dokumentace", sekce: "bo", nazev: "Projekt", typy: { FVR: "o", SRV: "-", REA: "-", TKF: "-" }, ukoly: [
+  { id: "dokumentace", sekce: "bo", nazev: "Projekt", typy: { FVR: "o", SRV: "-", REA: "-", TKF: "-", PRJ: "-" }, ukoly: [
     { id: "typovy", text: "Typový projekt vybraný", jenTypy: ["FVE", "FVR", "FVO"], typovyProjekt: true },
     { id: "ind_zadan", text: "Individuální projekt zadaný projektantovi", jenTypy: ["HRM", "ELK"] },
     { id: "ind_hotovy", text: "Individuální projekt hotový", jenTypy: ["HRM", "ELK"] },
     { id: "projekt", text: "Projekt / schéma zapojení hotové", krome: ["FVE", "FVR", "FVO", "HRM", "ELK"] },
   ] },
-  { id: "distributor", sekce: "bo", nazev: "Distributor", typy: { FVR: "o", FVO: "o", SRV: "-", HRM: "-", ELK: "o", REA: "-", TKF: "-" }, ukoly: [
+  { id: "distributor", sekce: "bo", nazev: "Distributor", typy: { FVR: "o", FVO: "o", SRV: "-", HRM: "-", ELK: "o", REA: "-", TKF: "-", PRJ: "-" }, ukoly: [
     // auto "m_…" = úkol se odškrtne sám, když je vyplněný úřední milník (milnikyZakazky.js)
     { id: "zadost", text: "Žádost u distributora podaná", auto: "m_zadost_pripojeni", pripojeniKrome: ["egd_s", "egd_bez"] },
     { id: "souhlas", text: "Souhlas distributora", brana: true, auto: "m_sop_prijata", pripojeniKrome: ["egd_s", "egd_bez"] },
@@ -61,17 +61,25 @@ const ZAKLAD_FAZI = [
     { id: "egd_impedance", text: "EG.D bez přetoků: impedance smyčky změřená revizním technikem před instalací (do 0,47 Ω; zdroj do 10 A do 0,75 Ω)", brana: true, pripojeni: ["egd_bez"] },
     { id: "egd_podminky", text: "EG.D bez přetoků: ověřeno – výkon do 10,8 kW, do 16 A na fázi, střídač max. 11 kW, technicky zamezen přetok do sítě", brana: true, pripojeni: ["egd_bez"] },
   ] },
-  { id: "dotace", sekce: "bo", nazev: "Dotace", typy: { FVE: "o", FVR: "o", FVO: "o", SRV: "-", HRM: "-", ELK: "-", REA: "-", TKF: "-" }, ukoly: [
+  { id: "dotace", sekce: "bo", nazev: "Dotace", typy: { FVE: "o", FVR: "o", FVO: "o", SRV: "-", HRM: "-", ELK: "-", REA: "-", TKF: "-", PRJ: "-" }, ukoly: [
     { id: "zadost", text: "Žádost o dotaci podaná", auto: "m_dotace_podana" },
   ] },
-  { id: "material", sekce: "bo", nazev: "Materiál a termín", nazevTyp: { SRV: "Termín", REA: "Termín a materiál", TKF: "Termín" }, ukoly: [
+  { id: "material", sekce: "bo", nazev: "Materiál a termín", nazevTyp: { SRV: "Termín", REA: "Termín a materiál", TKF: "Termín" }, typy: { PRJ: "-" }, ukoly: [
     { id: "objednan", text: "Materiál objednaný (nebo skladem)", brana: true, material: true, krome: ["TKF"] },
     { id: "podklady", text: "Podklady k elektrárně (projekt, schéma, výrobní čísla, přístup do monitoringu)", jenTypy: ["TKF"] },
     { id: "termin", text: "Termín potvrzený zákazníkem / objednatelem", brana: true },
     { id: "tym", text: "Tým naplánovaný" },
   ] },
 
-  { id: "priprava", sekce: "re", nazev: "Příprava", typy: { TKF: "-" }, ukoly: [
+  // Projekce (PRJ): 3D návrh FVE / hromosvodu, statika, elektro projekt — služba
+  // k zakázce nebo samostatná zakázka. Dělá se v kanceláři (back office).
+  { id: "zpracovani", sekce: "bo", nazev: "Zpracování projekce", vychozi: "-", typy: { PRJ: "v" }, ukoly: [
+    { id: "podklady", text: "Podklady od objednatele převzaté (fotky, rozměry, výkresy, technické údaje)" },
+    { id: "navrh", text: "Návrh / výpočet / výkres zpracovaný (3D návrh, Statika, Elektro CAD)" },
+    { id: "kontrola", text: "Zkontrolované a podepsané projektantem", brana: true },
+  ] },
+
+  { id: "priprava", sekce: "re", nazev: "Příprava", typy: { TKF: "-", PRJ: "-" }, ukoly: [
     { id: "vydan", text: "Materiál vydaný / naložený" },
     { id: "lide", text: "Lidé a doprava zajištění" },
   ] },
@@ -79,7 +87,7 @@ const ZAKLAD_FAZI = [
   // dělají různé party v libovolném pořadí: FVE střecha + elektro, hromosvod
   // střecha (jímací soustava) + uzemnění. jenTypy / krome = pro které typy
   // zakázky úkol platí (ostatní typy mají jednoduchou Montáž).
-  { id: "montaz", sekce: "re", nazev: "Montáž", nazevTyp: { SRV: "Servis" }, typy: { TKF: "-" }, ukoly: [
+  { id: "montaz", sekce: "re", nazev: "Montáž", nazevTyp: { SRV: "Servis" }, typy: { TKF: "-", PRJ: "-" }, ukoly: [
     { id: "hotovo", text: "Práce na místě dokončené", krome: ["FVE", "FVO", "FVR", "HRM"] },
     { id: "fotky", text: "Fotky z realizace uložené", fotky: "Po montáži", krome: ["FVE", "FVO", "FVR", "HRM"] },
     // FVE (i ohřev vody a rozšíření)
@@ -108,18 +116,18 @@ const ZAKLAD_FAZI = [
     { id: "zaver", text: "Závěr a doporučení / zjištěné závady zapsané" },
     { id: "ulozena", text: "Zpráva uložená do Dokumentů (PDF / Word)", brana: true },
   ] },
-  { id: "zprovozneni", sekce: "re", nazev: "Zprovoznění", typy: { SRV: "-", HRM: "-", REA: "o", TKF: "-" }, ukoly: [
+  { id: "zprovozneni", sekce: "re", nazev: "Zprovoznění", typy: { SRV: "-", HRM: "-", REA: "o", TKF: "-", PRJ: "-" }, ukoly: [
     { id: "test", text: "Zprovozněno a otestováno" },
   ] },
-  { id: "revize", sekce: "re", nazev: "Revize", typy: { SRV: "o", REA: "o", TKF: "o" }, ukoly: [
+  { id: "revize", sekce: "re", nazev: "Revize", typy: { SRV: "o", REA: "o", TKF: "o", PRJ: "-" }, ukoly: [
     { id: "zprava", text: "Revizní zpráva hotová", brana: true, auto: "m_revize" },
   ] },
-  { id: "predani", sekce: "re", nazev: "Předání", typy: { TKF: "-" }, ukoly: [
+  { id: "predani", sekce: "re", nazev: "Předání", typy: { TKF: "-", PRJ: "-" }, ukoly: [
     { id: "protokol", text: "Předávací protokol podepsaný", brana: true },
     { id: "zaskoleni", text: "Zákazník seznámený s obsluhou" },
   ] },
 
-  { id: "pripojeni", sekce: "uz", nazev: "Připojení", typy: { FVR: "o", SRV: "-", HRM: "-", ELK: "o", REA: "-", TKF: "-" }, ukoly: [
+  { id: "pripojeni", sekce: "uz", nazev: "Připojení", typy: { FVR: "o", SRV: "-", HRM: "-", ELK: "o", REA: "-", TKF: "-", PRJ: "-" }, ukoly: [
     { id: "ppp", text: "Uvedeno do provozu u distributora", auto: "m_pretoky", pripojeniKrome: ["egd_s", "egd_bez"] },
     // EG.D bez přetoků: žádost po instalaci → smlouva → subjekt zúčtování → elektroměr (bez UTP a KPO)
     { id: "egd_bez_zadost", text: "EG.D: žádost o zjednodušené připojení podaná po instalaci (Distribuce24) – technická zpráva s nastavením ochran a jednopólové schéma, výchozí revize s impedancí, Instalační dokument A1, protokol PPDS P4 střídače", auto: "m_zadost_pripojeni", pripojeni: ["egd_bez"] },
@@ -143,6 +151,10 @@ const ZAKLAD_FAZI = [
     { id: "zprava", text: "Zkušební zpráva a fotky odeslané objednateli / zákazníkovi", brana: true },
     { id: "zavady", text: "Nabídka na odstranění závad připravená (pokud byly zjištěné)" },
   ] },
+  { id: "predani_projekce", sekce: "uz", nazev: "Předání projekce", vychozi: "-", typy: { PRJ: "v" }, ukoly: [
+    { id: "odeslano", text: "Dokumentace odeslaná objednateli (PDF / výkresy / soupis)", brana: true },
+    { id: "ulozeno", text: "Uloženo do Dokumentů zakázky" },
+  ] },
   { id: "vyuctovani", sekce: "uz", nazev: "Vyúčtování", ukoly: [
     // u REA tlačítko Nacenění realizace (Excel / ceník podle skutečnosti) → faktura
     { id: "faktura", text: "Konečná faktura vystavená", naceneniRea: true, dofakturace: true },
@@ -150,11 +162,11 @@ const ZAKLAD_FAZI = [
   ] },
   { id: "archiv", sekce: "uz", nazev: "Archiv", ukoly: [
     { id: "dokumenty", text: "Dokumenty uložené" },
-    { id: "servis", text: "Servisní / revizní termín naplánovaný", krome: ["TKF"] },
+    { id: "servis", text: "Servisní / revizní termín naplánovaný", krome: ["TKF", "PRJ"] },
     { id: "pristi", text: "Příští technická kontrola naplánovaná", jenTypy: ["TKF"] },
   ] },
 ];
-const BEZNE_DNY = { poptavka: 2, obhlidka: 7, nabidka: 5, jednani: 14, smlouva: 7, zaloha: 7, dokumentace: 7, distributor: 30, dotace: 14, material: 14, priprava: 2, montaz: 5, zprovozneni: 2, revize: 7, predani: 3, odeslani: 2, pripojeni: 30, kontrola: 2, zprava: 3, odeslani_zpravy: 2, vyuctovani: 14, archiv: 7 };
+const BEZNE_DNY = { poptavka: 2, obhlidka: 7, nabidka: 5, jednani: 14, smlouva: 7, zaloha: 7, dokumentace: 7, distributor: 30, dotace: 14, material: 14, priprava: 2, montaz: 5, zprovozneni: 2, revize: 7, predani: 3, odeslani: 2, pripojeni: 30, kontrola: 2, zprava: 3, zpracovani: 7, predani_projekce: 2, odeslani_zpravy: 2, vyuctovani: 14, archiv: 7 };
 ZAKLAD_FAZI.forEach((f) => { f.dny = BEZNE_DNY[f.id] || 7; });
 
 // Platná konfigurace = základ + úpravy admina (app_settings, klíč NASTAVENI_KEY):
@@ -200,6 +212,7 @@ export const TYPY = [
   { id: "ELK", label: "ELK — Elektroinstalace" },
   { id: "SRV", label: "SRV — Servis" },
   { id: "TKF", label: "TKF — Technická kontrola FVE" },
+  { id: "PRJ", label: "PRJ — Projekce (3D návrh, statika, elektro projekt)" },
 ];
 // Starší zakázky mají typ volným textem ("FVE instalace") — převést na kód.
 export const normalizujTyp = (t) => {
