@@ -437,32 +437,34 @@ const avatarColors = ["#0369a1", "#f59e0b", "#34d399", "#f87171", "#a78bfa", "#0
 // Id záložek se nemění — používají je Oprávnění i pravidla v databázi.
 const NAV = [
   { id: "dashboard", label: "Přehled", icon: "ti-layout-dashboard", group: "Přehled" },
-  // Zakázky: jedna položka. Pohledy oddělení (Obchod · Back office · Realizace)
-  // jsou přepínač nahoře v Zakázkách, ne samostatné položky menu.
-  { id: "prubeh", label: "Zakázky", icon: "ti-route", group: "Zakázky" },
-  { id: "obchod", label: "Obchod", icon: "ti-briefcase", group: "Zakázky", skryte: true },
-  { id: "backoffice", label: "Back office", icon: "ti-files", group: "Zakázky", skryte: true },
-  { id: "realizace", label: "Realizace", icon: "ti-tools", group: "Zakázky", skryte: true },
-  { id: "servis", label: "Servis", icon: "ti-tool", group: "Zakázky" },
-  { id: "tkf", label: "Technické kontroly", icon: "ti-clipboard-check", group: "Zakázky" },
-  { id: "warehouse", label: "Sklad", icon: "ti-package", group: "Zakázky" },
-  { id: "calendar", label: "Kalendář", icon: "ti-calendar", group: "Plán" },
-  { id: "tasks", label: "Úkoly", icon: "ti-checkbox", group: "Plán" },
-  { id: "customers", label: "Zákazníci", icon: "ti-users", group: "Obchod" },
-  { id: "pricing", label: "Nacenění", icon: "ti-calculator", group: "Obchod" },
+  { id: "prubeh", label: "Průběh zakázek", icon: "ti-route", group: "Přehled" },
+  { id: "calendar", label: "Kalendář", icon: "ti-calendar", group: "Přehled" },
+  { id: "tasks", label: "Úkoly", icon: "ti-checkbox", group: "Přehled" },
+  // ── Každé oddělení má svou skupinu: vlastní pohled na zakázky (své fronty
+  //    a informace) + nástroje, které k práci potřebuje.
+  // Obchod: od poptávky po podepsanou smlouvu.
+  { id: "obchod", label: "Leady a zakázky", icon: "ti-briefcase", group: "Obchod" },
   { id: "posta", label: "Pošta", icon: "ti-mail", group: "Obchod" },
   { id: "facebook", label: "Facebook leady", icon: "ti-brand-facebook", group: "Obchod" },
-  // Projekční nástroje — používá je ten, kdo naceňuje, ale nejsou to obchodní seznamy.
-  { id: "navrh3d", label: "3D návrh FVE", icon: "ti-3d-cube-sphere", group: "Návrhy" },
-  { id: "statika", label: "Statika FVE", icon: "ti-building-bridge", group: "Návrhy" },
-  { id: "elektrocad", label: "Elektro CAD", icon: "ti-schema", group: "Návrhy" },
-  { id: "attendance", label: "Docházka", icon: "ti-clock", group: "Terén" },
-  { id: "fotoupload", label: "Fotky", icon: "ti-camera", group: "Terén" },
-  { id: "knjiga", label: "Kniha jízd", icon: "ti-car", group: "Terén" },
-  { id: "uctenky", label: "Účtenky", icon: "ti-receipt-2", group: "Terén" },
-  { id: "podpisy", label: "Podpisy", icon: "ti-signature", group: "Terén" },
-  { id: "invoices", label: "Fakturace", icon: "ti-receipt", group: "Finance" },
-  { id: "contracts", label: "Ekonomika zakázek", icon: "ti-file-invoice", group: "Finance" },
+  { id: "customers", label: "Zákazníci", icon: "ti-users", group: "Obchod" },
+  { id: "pricing", label: "Nacenění", icon: "ti-calculator", group: "Obchod" },
+  { id: "navrh3d", label: "3D návrh FVE", icon: "ti-3d-cube-sphere", group: "Obchod" },
+  { id: "statika", label: "Statika FVE", icon: "ti-building-bridge", group: "Obchod" },
+  // Back office: zálohy, projekt, distributor, dotace, materiál a termín, fakturace.
+  { id: "backoffice", label: "Zakázky back office", icon: "ti-files", group: "Back office" },
+  { id: "elektrocad", label: "Elektro CAD", icon: "ti-schema", group: "Back office" },
+  { id: "invoices", label: "Fakturace", icon: "ti-receipt", group: "Back office" },
+  { id: "contracts", label: "Ekonomika zakázek", icon: "ti-file-invoice", group: "Back office" },
+  { id: "podpisy", label: "Podpisy", icon: "ti-signature", group: "Back office" },
+  // Realizace: montáž, zprovoznění, revize, předání, servis — a terén.
+  { id: "realizace", label: "Zakázky realizace", icon: "ti-tools", group: "Realizace" },
+  { id: "servis", label: "Servis", icon: "ti-tool", group: "Realizace" },
+  { id: "tkf", label: "Technické kontroly", icon: "ti-clipboard-check", group: "Realizace" },
+  { id: "warehouse", label: "Sklad", icon: "ti-package", group: "Realizace" },
+  { id: "attendance", label: "Docházka", icon: "ti-clock", group: "Realizace" },
+  { id: "fotoupload", label: "Fotky", icon: "ti-camera", group: "Realizace" },
+  { id: "knjiga", label: "Kniha jízd", icon: "ti-car", group: "Realizace" },
+  { id: "uctenky", label: "Účtenky", icon: "ti-receipt-2", group: "Realizace" },
   { id: "finance", label: "Finanční tok", icon: "ti-cash", group: "Finance" },
   { id: "reports", label: "Reporty", icon: "ti-chart-line", group: "Finance" },
   { id: "instagram", label: "Instagram", icon: "ti-brand-instagram", group: "Marketing" },
@@ -472,16 +474,7 @@ const NAV = [
   { id: "navod", label: "Návod", icon: "ti-help", group: "Správa" },
 ];
 
-// Pohledy uvnitř Zakázek (id záložek zůstávají kvůli oprávněním a odkazům).
-const POHLEDY_ZAKAZEK = [
-  { id: "prubeh", label: "Vše" },
-  { id: "obchod", label: "Obchod" },
-  { id: "backoffice", label: "Back office" },
-  { id: "realizace", label: "Realizace" },
-];
-const jeZakazkyTab = (t) => POHLEDY_ZAKAZEK.some(p => p.id === t);
-// Položka menu je aktivní i tehdy, když je otevřený některý její pohled.
-const jeAktivniNav = (navId, tab) => tab === navId || (navId === "prubeh" && jeZakazkyTab(tab));
+const jeAktivniNav = (navId, tab) => tab === navId;
 
 // ─── STYLES ──────────────────────────────────────────────────────────────────
 
@@ -1855,15 +1848,6 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
         )}
 
         {/* ── PRŮBĚH ZAKÁZEK (Obchod → Back office → Realizace) ── */}
-        {jeZakazkyTab(tab) && sPostou.includes(tab) && (
-          <div className="prepinac-pohledu" role="tablist" aria-label="Pohled na zakázky">
-            {POHLEDY_ZAKAZEK.filter(p => sPostou.includes(p.id)).map(p => (
-              <button key={p.id} type="button" role="tab" aria-selected={tab === p.id}
-                className={`prepinac-pohledu-btn${tab === p.id ? " active" : ""}`}
-                onClick={() => setTab(p.id)}>{p.label}</button>
-            ))}
-          </div>
-        )}
         {tab === "prubeh" && <Prubeh
           customers={customers} employees={employees} currentUser={currentUser}
           tasks={tasks} setTasks={setTasks} calendarEvents={calendarEvents} setCalendarEvents={setCalendarEvents}
