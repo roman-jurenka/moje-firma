@@ -196,7 +196,7 @@ export default function Prubeh({
   customers = [], employees = [], currentUser, onOtevritZakazku, onOtevritNaceneni,
   tasks = [], setTasks, dealMsgs = [], setDealMsgs, contractMsgs = [], setContractMsgs,
   calendarEvents = [], setCalendarEvents,
-  initialId, onClearInitial, onDealZalozen, onZakaznikZalozen,
+  initialId, onClearInitial, onDealZalozen, onZakaznikZalozen, novaPoptavka, onNovaZobrazena,
   pohled = null, onNacenit,
 }) {
   const ja = currentUser?.name || "";
@@ -392,6 +392,11 @@ export default function Prubeh({
       // Přišli jsme odjinud (např. z Nacenění) s konkrétní zakázkou → rovnou ji otevřít.
       if (initialId && prubeh.some((r) => r.id === initialId)) { setVybrano(initialId); setJednaId(initialId); setAutoPodkladyId(initialId); }
       if (initialId && onClearInitial) onClearInitial();
+      // Z Ekonomiky zakázek „+ Nová zakázka“ → zakázky se zakládají jen tady (jedna zakázka = jeden záznam).
+      if (novaPoptavka) {
+        setNova({ nazev: "", customer_id: "", typ: "", hodnota: "", obchodnik: ja, termin: "", adresa: "", zakRezim: null, zakHledat: "", novyZak: { name: "", phone: "", email: "", adresa: "" }, telefonZak: null, kontakt: { jmeno: "", telefon: "", vztah: "" } });
+        onNovaZobrazena?.();
+      }
     };
     nacti();
     return () => { zruseno = true; };
@@ -3094,7 +3099,7 @@ export default function Prubeh({
               : z.stav === "prohrana" ? <b>Prohráno: {z.prohra_duvod}</b> : <b style={{ color: "#15803d" }}>Uzavřená zakázka</b>}
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
-            {k && onOtevritZakazku && <button type="button" style={{ ...btnGhost, padding: "5px 10px", fontSize: 13 }} onClick={() => onOtevritZakazku(k.id)}>Otevřít zakázku {k.code || ""}</button>}
+            {k && onOtevritZakazku && <button type="button" style={{ ...btnGhost, padding: "5px 10px", fontSize: 13 }} title="Rozpočet, náklady, hodiny, faktury a zisk této zakázky" onClick={() => onOtevritZakazku(k.id)}>💰 Ekonomika zakázky{k.code ? ` ${k.code}` : ""}</button>}
             {onOtevritNaceneni && <button type="button" style={{ ...btnGhost, padding: "5px 10px", fontSize: 13 }} onClick={() => onOtevritNaceneni(z.quote_id)}>{qq ? `Nabídka ${qq.cislo || qq.name}` : "Nacenění"}</button>}
             <button type="button" style={{ ...btnGhost, padding: "5px 10px", fontSize: 13 }} title="Složka Dokumenty zakázky na OneDrivu (nabídky, smlouvy, dodatky, protokoly)"
               onClick={async () => {

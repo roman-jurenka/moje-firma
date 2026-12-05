@@ -355,7 +355,7 @@ function ContractKalendarWidget({ attendance, employees }) {
   );
 }
 
-export default function Contracts({ customers, employees, currentUser, initialDeal, initialContractId, onClearInitialContract, onOtevritPrubeh }) {
+export default function Contracts({ customers, employees, currentUser, initialDeal, initialContractId, onClearInitialContract, onOtevritPrubeh, onNovaZakazka }) {
   const [contracts, setContracts] = useState([]);
   const [entries, setEntries] = useState([]);       // contract_cost_entries
   const [billingSummaries, setBillingSummaries] = useState([]);
@@ -443,7 +443,7 @@ export default function Contracts({ customers, employees, currentUser, initialDe
       // Přicházíme z Průběhu zakázek — rovnou najít a rozbalit tu zakázku.
       if (initialContractId) {
         const hledana = (c.data || []).find(row => row.id === initialContractId);
-        if (hledana) { setFilterStatus("vše"); setSearchQ(hledana.code || hledana.name || ""); setExpandedId(hledana.id); setZobrazeni("detail"); }
+        if (hledana) { setFilterStatus("vše"); setSearchQ(hledana.code || hledana.name || ""); setExpandedId(hledana.id); setZobrazeni("detail"); setCelaId(hledana.id); }
         if (onClearInitialContract) onClearInitialContract();
       }
       // Pokud přicházíme z Dealu — rovnou otevřeme modal pro novou zakázku,
@@ -1435,8 +1435,10 @@ export default function Contracts({ customers, employees, currentUser, initialDe
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-          {onOtevritPrubeh && <button style={S.btnGhost} onClick={onOtevritPrubeh}>→ Průběh zakázky</button>}
-          <button style={S.btn()} onClick={() => setModal({ type: "newContract" })}>+ Nová zakázka</button>
+          {onOtevritPrubeh && <button style={S.btnGhost} onClick={() => onOtevritPrubeh()}>→ Průběh zakázek</button>}
+          {onNovaZakazka
+            ? <button style={S.btn()} title="Zakázka se zakládá v Průběhu (poptávka, nebo typ REA bez obchodu) — Ekonomika k ní vznikne sama" onClick={onNovaZakazka}>+ Nová zakázka</button>
+            : <button style={S.btn()} onClick={() => setModal({ type: "newContract" })}>+ Nová zakázka</button>}
         </div>
       </div>
 
@@ -1628,7 +1630,10 @@ export default function Contracts({ customers, employees, currentUser, initialDe
           style={{ position: "fixed", inset: 0, zIndex: 900, background: "#F5F6F8", overflowY: "auto", padding: "16px clamp(12px, 3vw, 40px) 40px" }}>
           <div style={{ maxWidth: 1500, margin: "0 auto" }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-              <button onClick={() => setCelaId(null)} style={{ ...S.btnGhost, padding: "6px 14px" }}>← Zpět na seznam</button>
+              <span style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button onClick={() => setCelaId(null)} style={{ ...S.btnGhost, padding: "6px 14px" }}>← Zpět na seznam</button>
+                {onOtevritPrubeh && <button onClick={() => { const id = celaId; setCelaId(null); onOtevritPrubeh(id); }} style={{ ...S.btnGhost, padding: "6px 14px" }} title="Fáze, úkoly, poznámky, podklady a dokumenty této zakázky">📋 Průběh zakázky</button>}
+              </span>
               <span style={{ fontSize: 12, color: "#64748b" }}>Esc = zavřít</span>
             </div>
             <div style={{ background: "#fff", border: "1px solid #E3E6EA", borderRadius: 10 }}>

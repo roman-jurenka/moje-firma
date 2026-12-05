@@ -837,6 +837,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
   };
   const [postaOtevrit, setPostaOtevrit] = useState(null); // {id} — otevřít zprávu v Poště (z oznámení)
   const [postaNeprectene, setPostaNeprectene] = useState(0);
+  const [novaVPrubehu, setNovaVPrubehu] = useState(false); // z Ekonomiky „+ Nová zakázka“ → formulář nové poptávky v Průběhu
   const [prubehInitialId, setPrubehInitialId] = useState(null); // otevřít konkrétní zakázku v Průběhu (z Nacenění)
   // Rychlá obrazovka (Odchod / Fotky) – otevírá ji klepnutí na notifikaci o odpracovaném čase (?rychle=…)
   const [rychle, setRychle] = useState(false);
@@ -1868,6 +1869,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
           tasks={tasks} setTasks={setTasks} calendarEvents={calendarEvents} setCalendarEvents={setCalendarEvents}
           dealMsgs={dealMsgs} setDealMsgs={setDealMsgs} contractMsgs={contractMsgs} setContractMsgs={setContractMsgs}
           initialId={prubehInitialId} onClearInitial={() => setPrubehInitialId(null)}
+          novaPoptavka={novaVPrubehu} onNovaZobrazena={() => setNovaVPrubehu(false)}
           onDealZalozen={(d) => setDeals(prev => (prev.some(x => x.id === d.id) ? prev : [d, ...prev]))}
           onZakaznikZalozen={(c) => setCustomers(prev => (prev.some(x => x.id === c.id) ? prev.map(x => (x.id === c.id ? { ...x, ...c, customerId: c.customer_id } : x)) : [...prev, { ...c, customerId: c.customer_id }]))}
           onOtevritZakazku={(id) => { setContractInitialId(id); setTab("contracts"); }}
@@ -1894,7 +1896,15 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
           initialDeal={contractInitialDeal}
           initialContractId={contractInitialId}
           onClearInitialContract={() => setContractInitialId(null)}
-          onOtevritPrubeh={allowedTabs.includes("prubeh") ? () => setTab("prubeh") : null}
+          onOtevritPrubeh={allowedTabs.includes("prubeh") ? async (contractId) => {
+            // Jedna zakázka = jeden záznam: z Ekonomiky rovnou na kartu té zakázky v Průběhu.
+            if (contractId) {
+              const { data } = await supabase.from("zakazky_prubeh").select("id").eq("contract_id", contractId).maybeSingle();
+              if (data?.id) setPrubehInitialId(data.id);
+            }
+            setTab("prubeh");
+          } : null}
+          onNovaZakazka={allowedTabs.includes("prubeh") ? () => { setNovaVPrubehu(true); setTab("prubeh"); } : null}
         />}
         {tab === "sheets" && <ZakazkaSheet
           customers={customers}
