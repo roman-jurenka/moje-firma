@@ -50,6 +50,16 @@ const xml = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&
 const vc = (t: unknown) => String(t ?? "").replace(/\\/g, "\\\\").replace(/\r?\n/g, "\\n").replace(/,/g, "\\,").replace(/;/g, "\\;");
 const datumCz = (iso: string) => { const [, m, d] = iso.slice(0, 10).split("-").map(Number); return `${d}. ${m}.`; };
 const zkrat = (t: string, n: number) => (t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t);
+// Obec z adresy: „Ulice 12, 779 00 Olomouc“ → Olomouc (bez PSČ vezme poslední část za čárkou)
+function obec(adresa: string | null | undefined) {
+  const a = String(adresa || "").replace(/\s+/g, " ").trim();
+  if (!a) return "";
+  const psc = a.match(/\d{3}\s?\d{2}\s+([^,]+)/);
+  const o = (psc ? psc[1] : a.split(",").pop() || "").replace(/\d+/g, "").replace(/\s*-\s*$/, "").trim();
+  return o.length >= 2 && o.length <= 30 ? o : "";
+}
+const stejnaAdresa = (a: string | null | undefined, b: string | null | undefined) =>
+  String(a || "").toLowerCase().replace(/[^a-z0-9á-ž]/g, "") === String(b || "").toLowerCase().replace(/[^a-z0-9á-ž]/g, "");
 
 function telefony(t: string | null | undefined): string[] {
   return String(t || "").split(/[,;/]|\s{2,}/).map((x) => {
@@ -113,8 +123,10 @@ async function karty(): Promise<Karta[]> {
 
     // Krátký text vedle jména — to uvidíš při zvonění
     const typFaze = hlavni ? [hlavni.typ, hlavni.stav === "otevrena" ? FAZE[hlavni.faze || ""] : STAV[hlavni.stav || ""] || hlavni.stav].filter(Boolean).join(" ") : "";
-    const kratce = posledni ? zkrat(String(posledni.text).replace(/\s+/g, " ").trim(), 42) : hlavni?.dalsi_krok ? zkrat(hlavni.dalsi_krok, 42) : typFaze;
-    const zobrazene = [jmeno.trim(), kratce].filter(Boolean).join(" · ");
+    const kratce = posledni ? zkrat(String(posledni.text).replace(/\s+/g, " ").trim(), 38) : hlavni?.dalsi_krok ? zkrat(hlavni.dalsi_krok, 38) : typFaze;
+    const mistoInstalace = moje.map((z) => z.misto_adresa).find((a) => a && a.trim() && !stejnaAdresa(a, adresa)) || null;
+    const odkud = obec(adresa) || obec(mistoInstalace);
+    const zobrazene = [`${jmeno.trim()}${odkud ? ` (${odkud})` : ""}`, kratce].filter(Boolean).join(" · ");
 
     const radky: string[] = [];
     for (const z of moje.slice(0, 4)) {
@@ -139,6 +151,8 @@ async function karty(): Promise<Karta[]> {
       ...tel.map((t, i) => `TEL;TYPE=${i === 0 ? "CELL,VOICE,pref" : "VOICE"}:${t}`),
       email ? `EMAIL;TYPE=INTERNET:${vc(email)}` : "",
       adresa ? `ADR;TYPE=HOME:;;${vc(adresa)};;;;` : "",
+      mistoInstalace ? `item1.ADR:;;${vc(mistoInstalace)};;;;` : "",
+      mistoInstalace ? "item1.X-ABLabel:Místo instalace" : "",
       `NOTE:${vc(radky.join("\n"))}`,
       hlavni ? `URL:https://moje-firma.vercel.app/?otevrit=prubeh:${hlavni.id}` : "",
       "CATEGORIES:ProudOS",
