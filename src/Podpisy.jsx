@@ -20,7 +20,7 @@ const STATUS_COLOR = {
   "podepsáno":                     { bg: "#34d39922", fg: "#34d399" },
 };
 
-const fmtKc = (n) => (Number(n) || 0).toLocaleString("cs-CZ") + " Kč";
+const fmtKc = (n) => (Number(n) || 0).toLocaleString("cs-CZ", { maximumFractionDigits: 2 }) + " Kč";
 
 // PIN se nikam neukládá v čitelné podobě — jen jako SHA-256 otisk (dost na to,
 // aby to nebylo prosté heslo v databázi, není to ale bankovní zabezpečení).

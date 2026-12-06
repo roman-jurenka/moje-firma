@@ -8,7 +8,7 @@ import { COMPANY, COMPANY_ACCOUNT_DISPLAY } from "./invoicingUtils.js";
 import { znackyProhlaseni } from "./protokolProhlaseni.js";
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const kc = (n) => `${Math.round(Number(n) || 0).toLocaleString("cs-CZ")} Kč`;
+const kc = (n) => `${Math.round(Number(n) || 0).toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč`;
 const MEZERA = "………………………";
 const hod = (v) => (v ? esc(v) : MEZERA);
 

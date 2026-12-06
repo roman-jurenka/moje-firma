@@ -67,7 +67,7 @@ const POLE_NASTAVENI = [
   ["zarukaPrace", "Záruka na provedenou práci", "např. 24 měsíců"],
 ];
 
-const fmtKc = (n) => Math.round(Number(n) || 0).toLocaleString("cs-CZ") + " Kč";
+const fmtKc = (n) => Math.round(Number(n) || 0).toLocaleString("cs-CZ", { maximumFractionDigits: 2 }) + " Kč";
 const fmtDatum = (d) => d.toLocaleDateString("cs-CZ");
 // "2026-09-22" → Date v místním čase (bez posunu přes UTC)
 const zIso = (iso) => {
@@ -271,7 +271,7 @@ function BlokEkonomiky({ eko, p, dotaceKc }) {
         </table>
       )}
       <p className="nb-drobne">
-        Vstupy výpočtu: výnos {p.vynos.toLocaleString("cs-CZ")} kWh/kWp ročně · vlastní spotřeba {p.vlastni} % při ceně elektřiny {p.cena.toLocaleString("cs-CZ")} Kč/kWh · přetoky {100 - p.vlastni} % za {p.vykup.toLocaleString("cs-CZ")} Kč/kWh · růst cen energií {p.rust.toLocaleString("cs-CZ")} % ročně · degradace panelů {p.degradace.toLocaleString("cs-CZ")} % ročně · investice {fmtKc(eko.investice)} vč. DPH{dotaceKc > 0 ? " po odečtení dotace" : ""}.
+        Vstupy výpočtu: výnos {p.vynos.toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} kWh/kWp ročně · vlastní spotřeba {p.vlastni} % při ceně elektřiny {p.cena.toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč/kWh · přetoky {100 - p.vlastni} % za {p.vykup.toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč/kWh · růst cen energií {p.rust.toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} % ročně · degradace panelů {p.degradace.toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} % ročně · investice {fmtKc(eko.investice)} vč. DPH{dotaceKc > 0 ? " po odečtení dotace" : ""}.
         Výpočet je orientační, nejde o garanci úspor — skutečnost závisí na počasí, spotřebě domácnosti a vývoji cen energií.
       </p>
     </div>

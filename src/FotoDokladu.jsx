@@ -190,7 +190,7 @@ export default function FotoDokladu({ currentUser, contracts = [], customers = [
             const [t, fg, bg] = stavDokladu(d, false);
             return (
               <div key={d.id} style={{ display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center", flexWrap: "wrap", fontSize: 13, borderTop: "1px solid #f1f5f9", paddingTop: 8 }}>
-                <span>{new Date(d.created_at).toLocaleDateString("cs-CZ")} · {d.doc_type === "uctenka" ? "účtenka" : "faktura"}{d.supplier_name ? ` · ${d.supplier_name}` : ""}{d.total_amount != null ? ` · ${Math.round(Number(d.total_amount)).toLocaleString("cs-CZ")} Kč` : ""}</span>
+                <span>{new Date(d.created_at).toLocaleDateString("cs-CZ")} · {d.doc_type === "uctenka" ? "účtenka" : "faktura"}{d.supplier_name ? ` · ${d.supplier_name}` : ""}{d.total_amount != null ? ` · ${Math.round(Number(d.total_amount)).toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč` : ""}</span>
                 <span style={{ background: bg, color: fg, borderRadius: 999, padding: "2px 9px", fontSize: 11, fontWeight: 800 }}>{t}</span>
               </div>
             );

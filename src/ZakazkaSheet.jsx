@@ -8,7 +8,7 @@ import * as ui from "./ui.js";
 
 const STAV_DOC = { ceka: { label: "Čeká", color: "#475569" }, vyplnen: { label: "Vyplněn", color: "#f59e0b" }, odeslan: { label: "Odeslán", color: "#0369a1" }, podepsan: { label: "Podepsán", color: "#16a34a" } };
 // Formátování peněžních částek jednotně s tisícovými oddělovači, jako všude jinde v appce.
-const fmtKc = (v) => { const n = Number(v); return (!v || isNaN(n)) ? "—" : n.toLocaleString("cs-CZ") + " Kč"; };
+const fmtKc = (v) => { const n = Number(v); return (!v || isNaN(n)) ? "—" : n.toLocaleString("cs-CZ", { maximumFractionDigits: 2 }) + " Kč"; };
 const fmtDateSheet = (v) => { if (!v) return "—"; try { return new Date(v + "T00:00:00").toLocaleDateString("cs-CZ"); } catch { return v; } };
 export const FOTO_KATEGORIE = ["Obhlídka","Smlouva","Před montáží","Průběh montáže","Střecha","Uzemnění","Po montáži","Detail střídač/baterie","Předávací protokol","Servis"];
 const SEKCE = [

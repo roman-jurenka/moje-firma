@@ -74,7 +74,7 @@ export function kontrolyZakazky(z, ctx) {
 
   pridat("nabidka", !!q, "Nabídka není vytvořená ani připojená k zakázce.", `Nabídka ${q?.cislo || q?.name || ""} připojená`, "nabidka");
   if (q) {
-    pridat("nabidka", cenaNabidky > 0, "Nabídka nemá cenu — dopočítej ji v Nacenění a ulož.", `Cena nabídky ${cenaNabidky.toLocaleString("cs-CZ")} Kč bez DPH`, "nabidka");
+    pridat("nabidka", cenaNabidky > 0, "Nabídka nemá cenu — dopočítej ji v Nacenění a ulož.", `Cena nabídky ${cenaNabidky.toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč bez DPH`, "nabidka");
     pridat("nabidka", q.status !== "Návrh", "Nabídka ještě není odeslaná zákazníkovi.", `Nabídka ve stavu ${q.status}`, "nabidka");
     if (iTed >= poradi("jednani") && q.status === "Zamítnuto") {
       vysledky.push({ uroven: iTed === poradi("jednani") ? "chyba" : "pozor", text: "Zákazník nabídku zamítl — uprav nabídku, nebo zakázku označ jako prohranou.", akce: "nabidka", blokuje: iTed === poradi("jednani") });
@@ -120,7 +120,7 @@ export function kontrolyZakazky(z, ctx) {
     const vydane = ctx.faktury.filter((i) => i.status !== "Storno" && (i.invoice_type || "vydaná") === "vydaná");
     const cena = cenaNabidky || Number(ctx.cena) || 0;
     const fakturovano = vydane.reduce((s, i) => s + (Number(i.amount) || 0), 0);
-    const kc = (n) => `${Math.round(n).toLocaleString("cs-CZ")} Kč`;
+    const kc = (n) => `${Math.round(n).toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč`;
     if (cena > 0) {
       pridat("vyuctovani", cena - fakturovano <= 1, `Zbývá dofakturovat ${kc(cena - fakturovano)} bez DPH (cena ${kc(cena)}, vyfakturováno ${kc(fakturovano)}).`,
         `Vyfakturováno vše (${kc(fakturovano)} bez DPH)`, "dofakturace", true);

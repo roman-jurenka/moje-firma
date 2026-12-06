@@ -27,7 +27,7 @@ const UZAVRENE = ["Vyřešený", "Vyfakturovaný", "Zrušený"];
 const PRIORITY = [["Nízká", ui.barvy.neutralni], ["Střední", ui.barvy.primarni], ["Vysoká", ui.barvy.chyba]];
 const DOPRAVA_KC_KM = 6.5; // stejná sazba jako v Knize jízd
 
-const fmtKc = (n) => `${Math.round(Number(n) || 0).toLocaleString("cs-CZ")} Kč`;
+const fmtKc = (n) => `${Math.round(Number(n) || 0).toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč`;
 const fmtDatum = (iso) => (iso ? new Date(iso + "T00:00:00").toLocaleDateString("cs-CZ") : "");
 const dnes = () => new Date().toLocaleDateString("sv-SE");
 const zaDni = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return d.toLocaleDateString("sv-SE"); };
@@ -272,7 +272,7 @@ export default function Servis({ contracts: zakazkyProps = [], customers: zakazn
     return { pocet: ts.length, naklad: ts.reduce((s0, t) => s0 + (nakladyTicketu[t.id]?.naklad || 0), 0), rok: ts.reduce((s0, t) => s0 + (nakladyTicketu[t.id]?.rok || 0), 0), klient: ts.reduce((s0, t) => s0 + (nakladyTicketu[t.id]?.klient || 0), 0) };
   };
   const sZaruka = souhrnDruhu(false), sPlaceny = souhrnDruhu(true);
-  const kc0 = (v) => `${Math.round(v).toLocaleString("cs-CZ")} Kč`;
+  const kc0 = (v) => `${Math.round(v).toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč`;
 
   return (
     <div style={{ textAlign: "left" }}>

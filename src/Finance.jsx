@@ -20,7 +20,7 @@ const TYPY = {
   jine:            { label: "Jiné",            direction: null,     color: "#64748b" },
 };
 
-const fmtKc = (v) => `${Number(v || 0).toLocaleString("cs-CZ")} Kč`;
+const fmtKc = (v) => `${Number(v || 0).toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč`;
 const todayStr = () => new Date().toISOString().slice(0, 10);
 const monthKey = (d) => (d || "").slice(0, 7);
 

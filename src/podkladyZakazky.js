@@ -318,7 +318,7 @@ export function predvyplnitZNabidky(podklady, quote, zak) {
   if (quote) {
     const z = d.zakaznik || {};
     const c = konecnaCenaNabidky(d);
-    const kc = (v) => `${Math.round(v).toLocaleString("cs-CZ")} Kč`;
+    const kc = (v) => `${Math.round(v).toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč`;
     const sDph = (bez, s) => s || bez * (1 + (c.dph ?? 21) / 100);
     // prodejní = před slevou, konečná = po slevě (stejné, když sleva není)
     const bez0 = Math.round(Number(z.cilovaCena) || 0) || c.bez;

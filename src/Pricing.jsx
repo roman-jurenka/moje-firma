@@ -23,7 +23,7 @@ const S = {
   td:       { padding: "5px 8px", fontSize: 13, color: "#1A1A1A" },
 };
 
-const fmtKc = (n) => (Number(n) || 0).toLocaleString("cs-CZ") + " Kč";
+const fmtKc = (n) => (Number(n) || 0).toLocaleString("cs-CZ", { maximumFractionDigits: 2 }) + " Kč";
 const uid = () => Date.now() + Math.random();
 const RATE_PER_KM = 6.5; // Kč/km — stejný paušál jako v Knize jízd
 

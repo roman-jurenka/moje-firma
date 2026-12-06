@@ -4,7 +4,7 @@ import { konecnaCenaNabidky } from "./slevaNabidky.js";
 import { stahnoutWord } from "./dokumentyZakazky.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
-const kc = (n) => (n == null || !isFinite(n) ? "—" : `${Math.round(n).toLocaleString("cs-CZ")} Kč`);
+const kc = (n) => (n == null || !isFinite(n) ? "—" : `${Math.round(n).toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč`);
 const ks = (x) => Number(x?.qty) || 0;
 
 // Výkon FVE v kWp z počtu panelů a Wp v názvu („Aiko 500wp“).

@@ -162,7 +162,7 @@ function DatePicker({ value, onChange, placeholder = "Vyberte datum", style = {}
 // Max. 2 desetinná místa — dřív toLocaleString bral až 3 (zisk „941 115,232 Kč“).
 const fmtKc = (v) => `${Number(v || 0).toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč`;
 // Souhrny (dlaždice, přehled, zisk) — zaokrouhleno na celé koruny.
-const fmtKc0 = (v) => `${Math.round(Number(v || 0)).toLocaleString("cs-CZ")} Kč`;
+const fmtKc0 = (v) => `${Math.round(Number(v || 0)).toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč`;
 const pad = (n) => String(n).padStart(2, "0");
 const fmtDate = (d) => d ? new Date(d).toLocaleDateString("cs-CZ") : "—";
 const today = () => new Date().toISOString().slice(0, 10);
@@ -1451,7 +1451,7 @@ export default function Contracts({ customers, employees, currentUser, initialDe
         const dlazdice = [
           { label: "Celkem zakázek", value: contracts.length, sub: `${contracts.filter(c => c.status === "Probíhá").length} probíhá · ${contracts.filter(c => c.status === "Nová").length} nových`, color: "#0369a1" },
           { label: "Celkový obrat", value: fmtKc0(contracts.reduce((s, c) => s + Number(c.price || 0), 0)), sub: "cena zakázek bez DPH", color: "#15803d" },
-          { label: "Zisk (ověřený)", value: fmtKc0(overene.reduce((s, x) => s + x.st.profit, 0)), sub: `jen ${overene.length} zakázek se zapsanými náklady`, color: "#b45309" },
+          { label: "Zisk zakázek (ověřený)", value: fmtKc0(overene.reduce((s, x) => s + x.st.profit, 0)), sub: `cena − náklady u ${overene.length} zakázek se zapsanými náklady (celofiremní zisk je v Reportech)`, color: "#b45309" },
           { label: "Bez nákladů", value: bezNakladu, sub: "zakázek – zisk u nich nelze ověřit", color: bezNakladu ? "#9a3412" : "#475569",
             onClick: () => { setRychlyFiltr("bezNakladu"); setFilterStatus("vše"); setZobrazeni("prehled"); setPage(1); } },
         ];
@@ -2669,7 +2669,7 @@ function NewContractModal({ customers, deal, currentUser, onSave, onClose }) {
             <label style={S.label}>Cena zakázky (Kč)</label>
             {cenaZRozpoctu(f.type) ? (
               <div style={{ ...S.input, background: "#f1f5f9", fontWeight: 700 }} title="U zakázek REA je cena součet všech rozpočtů níže">
-                {[f.budgetPrace, f.budgetMaterial, f.budgetDoprava, f.budgetVicePrace, f.budgetViceMaterial, f.budgetViceDoprava].reduce((s, v) => s + (Number(v) || 0), 0).toLocaleString("cs-CZ")} Kč
+                {[f.budgetPrace, f.budgetMaterial, f.budgetDoprava, f.budgetVicePrace, f.budgetViceMaterial, f.budgetViceDoprava].reduce((s, v) => s + (Number(v) || 0), 0).toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč
                 <span style={{ fontWeight: 400, fontSize: 11, color: "#64748b" }}> = součet rozpočtů</span>
               </div>
             ) : (
@@ -3378,7 +3378,7 @@ function EditContractModal({ contract, customers, onSave, onClose }) {
         <label style={S.label}>Cena zakázky (Kč)</label>
         {cenaZRozpoctu(f.type) ? (
           <div style={{ ...S.input, background: "#f1f5f9", fontWeight: 700 }}>
-            {soucetRozpoctu(contract).toLocaleString("cs-CZ")} Kč
+            {soucetRozpoctu(contract).toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč
             <span style={{ fontWeight: 400, fontSize: 11, color: "#64748b" }}> = součet všech rozpočtů (mění se v záložce rozpočtu zakázky)</span>
           </div>
         ) : (

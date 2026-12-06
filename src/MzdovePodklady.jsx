@@ -12,7 +12,7 @@ const NORMA_DNE = 8; // přesčas = nad 8 h za den
 const p2 = (n) => String(n).padStart(2, "0");
 const iso = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
 const h1 = (h) => (Math.round((Number(h) || 0) * 100) / 100).toLocaleString("cs-CZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const kc = (v) => `${Math.round(Number(v) || 0).toLocaleString("cs-CZ")} Kč`;
+const kc = (v) => `${Math.round(Number(v) || 0).toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč`;
 
 export default function MzdovePodklady({ employees = [] }) {
   const dnes = new Date();

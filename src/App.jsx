@@ -1,5 +1,6 @@
 import { hlaska } from "./hlasky.js";
-import React, { useState, useRef, useEffect, useCallback } from "react";
+import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { financniSouhrn } from "./financeSouhrn.js";
 import { supabase } from "./supabase.js";
 import Contracts from "./Contracts.jsx";
 import ZakazkaSheet from "./ZakazkaSheet.jsx";
@@ -547,7 +548,10 @@ const loadEmployeesWithRates = async () => {
 };
 
 const getInitial = (name) => name?.charAt(0).toUpperCase() || "?";
-const fmtKc = (v) => `${Number(v).toLocaleString("cs-CZ")} Kč`;
+// Částky: od tisíce na celé koruny, menší (jednotkové ceny) nejvýš na haléře.
+// Hlídá se jen materiál s nastaveným minimem (min > 0) — zboží, co se skladem nedrží, není „nízký stav“.
+const jeNizkyStav = (p) => { const min = Number(p.minStock ?? p.min_stock) || 0; return min > 0 && (Number(p.stock) || 0) <= min; };
+const fmtKc = (v) => { const n = Number(v) || 0; return `${n.toLocaleString("cs-CZ", { maximumFractionDigits: Math.abs(n) >= 1000 ? 0 : 2 })} Kč`; };
 
 // ─── CONTRACT PHOTO PICKER ────────────────────────────────────────────────────
 function ContractPhotoPicker({ onSelect, onClose }) {
@@ -930,6 +934,8 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
   const [invoices, setInvoices] = useState([]);
   const [products, setProducts] = useState([]);
   const [employees, setEmployees] = useState([]);
+  // Archivovaní zaměstnanci (testovací, duplicitní, odešlí) se nenabízejí v docházce, kalendáři, výběrech… — jen v HR.
+  const zamestnanci = useMemo(() => employees.filter((e) => !e.archived), [employees]);
   const [projects, setProjects] = useState([]);
   const [costs, setCosts] = useState([]);
   const [attendance, setAttendance] = useState([]);
@@ -1236,7 +1242,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
     const cost = deliveryNoteItems.filter(i => i.delivery_note_id === n.id).reduce((sum, i) => sum + Number(i.quantity || 1) * Number(i.unit_price || 0), 0);
     return s + cost * (1 + Number(n.margin || 30) / 100);
   }, 0);
-  const lowStock = products.filter(p => p.stock <= p.minStock);
+  const lowStock = products.filter(jeNizkyStav);
   const overdueBellInvoices = invoices
     .filter(i => (i.invoice_type || "vydaná") === "vydaná")
     .map(i => ({ inv: i, info: getInvoicePaymentInfo(i) }))
@@ -1622,7 +1628,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
           </div>
         )}
         {tab === "dashboard" && myEmpId && !prehledFirmy && !(currentUser?.role === "employee" || currentUser?.role === "hr") && (
-          <MujDen currentUser={currentUser} employees={employees} attendance={attendance} setAttendance={setAttendance} todayRecord={todayRecord} onPrichod={checkin} setTab={setTab}
+          <MujDen currentUser={currentUser} employees={zamestnanci} attendance={attendance} setAttendance={setAttendance} todayRecord={todayRecord} onPrichod={checkin} setTab={setTab}
             tasks={tasks} onToggleTask={toggleTaskGlobal} onOtevritPrubeh={allowedTabs.includes("prubeh") ? (id) => { setPrubehInitialId(id); setTab("prubeh"); } : null} />
         )}
         {tab === "dashboard" && myEmpId && prehledFirmy && todayRecord && !todayRecord.checkout && !(currentUser?.role === "employee" || currentUser?.role === "hr") && (
@@ -1630,18 +1636,18 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
         )}
         {tab === "dashboard" && (currentUser?.role === "employee" || currentUser?.role === "hr"
           ? <>
-            {myEmpId && <MujDen currentUser={currentUser} employees={employees} attendance={attendance} setAttendance={setAttendance} todayRecord={todayRecord} onPrichod={checkin} setTab={setTab}
+            {myEmpId && <MujDen currentUser={currentUser} employees={zamestnanci} attendance={attendance} setAttendance={setAttendance} todayRecord={todayRecord} onPrichod={checkin} setTab={setTab}
               onOtevritPrubeh={allowedTabs.includes("prubeh") ? (id) => { setPrubehInitialId(id); setTab("prubeh"); } : null}
           otevritPrubehId={servisPrubehId} onOtevrenoZPrubehu={() => setServisPrubehId(null)} />}
             <EmployeeDashboard
               currentUser={currentUser} attendance={attendance} tasks={tasks} setTasks={setTasks}
-              employees={employees} toggleTask={toggleTaskGlobal} setTab={setTab}
+              employees={zamestnanci} toggleTask={toggleTaskGlobal} setTab={setTab}
               setNotifications={setNotifications}
             />
             </>
           : (!myEmpId || prehledFirmy) && <Dashboard
               customers={customers} deals={deals} tasks={tasks} invoices={invoices}
-              products={products} employees={employees} projects={projects}
+              products={products} employees={zamestnanci} projects={projects}
               totalRevenue={totalRevenue} pendingRevenue={pendingRevenue}
               overdueRevenue={overdueRevenue} lowStock={lowStock}
               totalPayroll={totalPayroll}
@@ -1664,7 +1670,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
 
         {/* ── NACENĚNÍ ── */}
         {tab === "pricing" && <Pricing
-          customers={customers} employees={employees} currentUser={currentUser}
+          customers={customers} employees={zamestnanci} currentUser={currentUser}
           initialQuoteId={pricingInitialId} onClearInitial={() => setPricingInitialId(null)}
           navrhZObchodu={pricingNavrh} onClearNavrh={() => setPricingNavrh(null)}
           onZpetDoObchodu={navratZNaceneni ? () => { const t = navratZNaceneni; setNavratZNaceneni(null); setTab(t); } : null}
@@ -1678,7 +1684,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
         {tab === "tasks" && <Tasks
           onOtevritPrubeh={allowedTabs.includes("prubeh") ? (id) => { setPrubehInitialId(id); setTab("prubeh"); } : null}
           tasks={tasks} setTasks={setTasks} customers={customers}
-          employees={employees} deals={deals} contracts={contracts}
+          employees={zamestnanci} deals={deals} contracts={contracts}
           currentUser={currentUser}
           notifications={notifications} setNotifications={setNotifications}
           modal={modal} setModal={setModal} closeModal={closeModal}
@@ -1727,7 +1733,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
                 </div>
               )}
               {pod === "tok"
-                ? <FinanceModule currentUser={currentUser} employees={employees} contracts={contracts} />
+                ? <FinanceModule currentUser={currentUser} employees={zamestnanci} contracts={contracts} />
                 : <Costs costs={costs} setCosts={setCosts} contracts={contracts} modal={modal} setModal={setModal} closeModal={closeModal} />}
             </>
           );
@@ -1744,7 +1750,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
         {tab === "instagram" && allowedTabs.includes("instagram") && <Instagram currentUser={currentUser} />}
         {tab === "facebook" && allowedTabs.includes("facebook") && <FacebookLeady currentUser={currentUser} onOtevritPrubeh={(id) => { setPrubehInitialId(id); setTab("prubeh"); }} />}
 
-        {tab === "servis" && <Servis contracts={contracts} customers={customers} employees={employees} currentUser={currentUser} setCalendarEvents={setCalendarEvents}
+        {tab === "servis" && <Servis contracts={contracts} customers={customers} employees={zamestnanci} currentUser={currentUser} setCalendarEvents={setCalendarEvents}
           onZakaznikZalozen={(c) => setCustomers(prev => (prev.some(x => x.id === c.id) ? prev.map(x => (x.id === c.id ? { ...x, ...c, customerId: c.customer_id } : x)) : [...prev, { ...c, customerId: c.customer_id }]))}
           onZakazkaZalozena={(k) => setContracts(prev => [...prev, k])}
           onFakturaVystavena={(inv) => setInvoices(prev => [...prev, { ...inv, customerId: inv.customer_id }])}
@@ -1766,27 +1772,27 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
 
         {tab === "reports" && <Reports
           customers={customers} deals={deals} invoices={invoices}
-          costs={costs} employees={employees} projects={projects}
+          costs={costs} employees={zamestnanci} projects={projects}
           contracts={contracts} costEntries={costEntries}
           dnMaterialCost={dnMaterialCostTotal} dnMaterialClient={dnMaterialClientTotal}
         />}
 
         {tab === "attendance" && <Attendance
           currentUser={currentUser} attendance={attendance} setAttendance={setAttendance}
-          employees={employees} contracts={contracts} products={products} setTab={setTab} customers={customers}
+          employees={zamestnanci} contracts={contracts} products={products} setTab={setTab} customers={customers}
         />}
 
-        {tab === "podpisy" && <PodpisyModule employees={employees} currentUser={currentUser} />}
+        {tab === "podpisy" && <PodpisyModule employees={zamestnanci} currentUser={currentUser} />}
 
         {tab === "calendar" && <CalendarModule
-          currentUser={currentUser} employees={employees} contracts={contracts}
+          currentUser={currentUser} employees={zamestnanci} contracts={contracts}
           customers={customers} setCustomers={setCustomers} tasks={tasks} invoices={invoices}
           calendarEvents={calendarEvents} setCalendarEvents={setCalendarEvents}
           setTab={setTab}
         />}
 
         {tab === "knjiga" && <KnihaJizd
-          currentUser={currentUser} employees={employees} contracts={contracts}
+          currentUser={currentUser} employees={zamestnanci} contracts={contracts}
         />}
 
         {tab === "onedrive" && (
@@ -1796,7 +1802,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
           <FotoUpload currentUser={currentUser} setTab={setTab} />
         )}
         {tab === "profile" && <Profile
-          currentUser={currentUser} attendance={attendance} employees={employees} tasks={tasks}
+          currentUser={currentUser} attendance={attendance} employees={zamestnanci} tasks={tasks}
         />}
         {tab === "permissions" && <PermissionsPanel currentUser={currentUser} />}
 
@@ -1873,7 +1879,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
 
         {/* ── PRŮBĚH ZAKÁZEK (Obchod → Back office → Realizace) ── */}
         {tab === "prubeh" && <Prubeh
-          customers={customers} employees={employees} currentUser={currentUser}
+          customers={customers} employees={zamestnanci} currentUser={currentUser}
           tasks={tasks} setTasks={setTasks} calendarEvents={calendarEvents} setCalendarEvents={setCalendarEvents}
           dealMsgs={dealMsgs} setDealMsgs={setDealMsgs} contractMsgs={contractMsgs} setContractMsgs={setContractMsgs}
           initialId={prubehInitialId} onClearInitial={() => setPrubehInitialId(null)}
@@ -1888,7 +1894,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
         {/* ── OBCHOD / BACK OFFICE / REALIZACE (pohledy oddělení nad Průběhem) ── */}
         {["obchod", "backoffice", "realizace"].includes(tab) && sPostou.includes(tab) && <Prubeh
           key={tab} pohled={{ obchod: "ob", backoffice: "bo", realizace: "re" }[tab]}
-          customers={customers} employees={employees} currentUser={currentUser}
+          customers={customers} employees={zamestnanci} currentUser={currentUser}
           tasks={tasks} setTasks={setTasks} calendarEvents={calendarEvents} setCalendarEvents={setCalendarEvents}
           dealMsgs={dealMsgs} setDealMsgs={setDealMsgs} contractMsgs={contractMsgs} setContractMsgs={setContractMsgs}
           onDealZalozen={(d) => setDeals(prev => (prev.some(x => x.id === d.id) ? prev : [d, ...prev]))}
@@ -1900,7 +1906,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
 
         {/* ── ZAKÁZKY ── */}
         {tab === "contracts" && <Contracts
-          customers={customers} employees={employees}
+          customers={customers} employees={zamestnanci}
           currentUser={currentUser}
           initialDeal={contractInitialDeal}
           initialContractId={contractInitialId}
@@ -2150,7 +2156,7 @@ function widgetCardHeader(icon, label, color, action) {
 }
 
 function Dashboard({ customers, deals, tasks, invoices, products, employees, projects,
-  totalRevenue, pendingRevenue, overdueRevenue, lowStock, totalPayroll, costs, toggleTask, setTab, contracts, attendance, onOpenSheet, costEntries, dnMaterialCost, dnMaterialClient, onOtevritPrubeh }) {
+  pendingRevenue, overdueRevenue, lowStock, totalPayroll, costs, toggleTask, setTab, contracts, attendance, onOpenSheet, costEntries, dnMaterialCost, dnMaterialClient, onOtevritPrubeh }) {
   const [sheetSearch, setSheetSearch] = useState("");
   const [editMode, setEditMode] = useState(false);
   const [hiddenWidgets, setHiddenWidgets] = useState(() => {
@@ -2180,11 +2186,10 @@ function Dashboard({ customers, deals, tasks, invoices, products, employees, pro
   // "co prošlo účtem" než "co nás to stálo" a hrozilo by dvojí počítání
   // stejného výdaje (jednou jako náklad, podruhé jako pohyb na účtu při
   // placení).
-  const receivedInvoicesCost = (invoices || []).filter(i => i.invoice_type === "přijatá" && i.status !== "Storno")
-    .reduce((s, i) => s + (Number(i.amount) || 0) + (Number(i.tax) || 0), 0);
-  const jobCosts = (costEntries || []).reduce((s, e) => s + (Number(e.amount_cost) || 0), 0) + (dnMaterialCost || 0);
-  const totalCosts = costs.reduce((s, c) => s + c.amount, 0) + jobCosts + receivedInvoicesCost;
   const todayStr = fmt(new Date());
+  // Stejný výpočet jako v Reportech (financeSouhrn.js), za letošní rok.
+  const letos = todayStr.slice(0, 4);
+  const fin = financniSouhrn({ invoices, costs, costEntries: costEntries || [], dnMaterialCost, dnMaterialClient, vObdobi: (d) => String(d || "").startsWith(letos) });
   const thisMonth = todayStr.slice(0, 7);
   const thisMonthJobCosts = (costEntries || []).filter(e => (e.date || "").startsWith(thisMonth)).reduce((s, e) => s + (Number(e.amount_cost) || 0), 0);
   const thisMonthReceivedInvoices = (invoices || []).filter(i => i.invoice_type === "přijatá" && i.status !== "Storno" && (i.issued || "").startsWith(thisMonth))
@@ -2193,7 +2198,6 @@ function Dashboard({ customers, deals, tasks, invoices, products, employees, pro
   // Zisk počítá i marži z dodacích listů (prodejní cena materiálu nad rámec
   // nákladu) — dřív se do nákladů promítl jen náklad z dodacích listů (přes
   // jobCosts výše), ale odpovídající výnos ne, takže byl zisk podhodnocený.
-  const profit = totalRevenue + (dnMaterialClient || 0) - totalCosts;
   const activeEmployees = employees.filter(e => e.status === "Aktivní");
   const presentToday = (attendance || []).filter(a => a.date === todayStr && a.checkin);
   const openInvoices = invoices.filter(i => i.status === "Čeká" || i.status === "Po splatnosti");
@@ -2227,9 +2231,9 @@ function Dashboard({ customers, deals, tasks, invoices, products, employees, pro
 
   const stats = [
     { label: "Zákazníci", value: customers.length, color: "#0369a1" },
-    { label: "Zaplaceno (příjmy)", value: fmtKc(totalRevenue), color: "#34d399" },
-    { label: "Náklady celkem", value: fmtKc(totalCosts), color: "#f87171", sub: `firemní ${fmtKc(costs.reduce((s, c) => s + c.amount, 0))} + zakázky ${fmtKc(jobCosts)} (vč. dodacích listů) + přijaté faktury ${fmtKc(receivedInvoicesCost)}` },
-    { label: "Zisk", value: fmtKc(profit), color: profit >= 0 ? "#34d399" : "#f87171", sub: dnMaterialClient ? `vč. marže z dodacích listů ${fmtKc(dnMaterialClient)}` : undefined },
+    { label: `Příjmy ${letos}`, value: fmtKc(fin.prijmy), color: "#34d399", sub: "zaplacené faktury" },
+    { label: `Náklady ${letos}`, value: fmtKc(fin.naklady), color: "#f87171", sub: `firemní ${fmtKc(fin.nakladyFirma)} · zakázky ${fmtKc(fin.nakladyZakazky)} · přijaté faktury ${fmtKc(fin.nakladyPrijate)}` },
+    { label: `Zisk ${letos}`, value: fmtKc(fin.zisk), color: fin.zisk >= 0 ? "#34d399" : "#f87171", sub: `marže ${fin.marze} %${fin.prodejDL ? ` · vč. prodeje materiálu z dodacích listů ${fmtKc(fin.prodejDL)}` : ""} · stejně jako v Reportech` },
     { label: "Náklady tento měsíc", value: fmtKc(thisMonthCosts), color: "#f59e0b" },
     { label: "Produkty skladu", value: products.length, color: "#0369a1" },
     { label: "Zaměstnanci", value: employees.length, color: "#a78bfa" },
@@ -4076,8 +4080,8 @@ function Warehouse({ products, setProducts, contracts, currentUser }) {
       if (stockSort === "stock_asc") return (a.stock || 0) - (b.stock || 0);
       if (stockSort === "stock_desc") return (b.stock || 0) - (a.stock || 0);
       if (stockSort === "low_first") {
-        const aLow = a.stock <= (a.minStock || a.min_stock || 0) ? 0 : 1;
-        const bLow = b.stock <= (b.minStock || b.min_stock || 0) ? 0 : 1;
+        const aLow = jeNizkyStav(a) ? 0 : 1;
+        const bLow = jeNizkyStav(b) ? 0 : 1;
         return aLow - bLow || (a.name || "").localeCompare(b.name || "");
       }
       return (a.name || "").localeCompare(b.name || "");
@@ -4291,7 +4295,7 @@ function Warehouse({ products, setProducts, contracts, currentUser }) {
           <div className="stat-grid" style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, marginBottom: 22 }}>
             {[
               { label: "Produktů celkem", value: products.length, color: "#0369a1" },
-              { label: "Nízký stav", value: products.filter(p => p.stock <= p.minStock).length, color: "#f87171" },
+              { label: "Pod minimem", value: products.filter(jeNizkyStav).length, color: "#f87171" },
               { label: "Hodnota skladu", value: fmtKc(products.reduce((s, p) => s + p.price * p.stock, 0)), color: "#34d399" },
             ].map(s => (
               <div key={s.label} style={S.statCard(s.color)}><div style={S.statLabel}>{s.label}</div><div style={S.statValue(s.color)}>{s.value}</div></div>
@@ -4315,7 +4319,7 @@ function Warehouse({ products, setProducts, contracts, currentUser }) {
                   <tr><td colSpan={10} style={{ ...S.td, textAlign: "center", color: "#64748b" }}>Žádný produkt neodpovídá hledání.</td></tr>
                 )}
                 {visibleProducts.map(p => {
-                  const low = p.stock <= (p.minStock || p.min_stock || 0);
+                  const low = jeNizkyStav(p);
                   const img = p.image_url || (p.emas_code ? `https://www.emas.cz/media/cache/product_image/img/product/${p.emas_code}.jpg` : null);
                   return (
                     <tr key={p.id}>
@@ -5386,7 +5390,7 @@ function Reports({ customers, deals, invoices, costs, employees, projects, contr
     ...(costEntries || []).map(e => e.date?.slice(0, 4)).filter(Boolean),
   ])].sort((a, b) => b.localeCompare(a));
 
-  const totalRevenue = invoices.filter(i => i.status === "Zaplacena" && inSelectedPeriod(i.issued)).reduce((s, i) => s + i.amount, 0);
+  const totalRevenue = invoices.filter(i => i.status === "Zaplacena" && (i.invoice_type || "vydaná") === "vydaná" && inSelectedPeriod(i.issued)).reduce((s, i) => s + i.amount, 0);
   // Stejná logika jako na Dashboardu — firemní náklady + náklady zakázek +
   // přijaté faktury od dodavatelů, Finanční tok záměrně vynechán kvůli
   // riziku dvojího počítání (viz komentář u totalCosts v Dashboard()).
@@ -5394,16 +5398,13 @@ function Reports({ customers, deals, invoices, costs, employees, projects, contr
   // dnMaterialCost/dnMaterialClient (marže dodacích listů) jsou zatím jen
   // celofiremní součet za celou dobu — dodací listy nemají zapsané datum,
   // takže je nejde rozpočítat po období.
-  const genCosts = costs.filter(c => inSelectedPeriod(c.date)).reduce((s, c) => s + c.amount, 0);
-  const jobCosts = (costEntries || []).filter(e => inSelectedPeriod(e.date)).reduce((s, e) => s + (Number(e.amount_cost) || 0), 0) + (dnMaterialCost || 0);
-  const receivedInvoicesCost = invoices.filter(i => i.invoice_type === "přijatá" && i.status !== "Storno" && inSelectedPeriod(i.issued))
-    .reduce((s, i) => s + (Number(i.amount) || 0) + (Number(i.tax) || 0), 0);
-  const totalCosts = genCosts + jobCosts + receivedInvoicesCost;
+  const fin = financniSouhrn({ invoices, costs, costEntries: costEntries || [], dnMaterialCost, dnMaterialClient, vObdobi: inSelectedPeriod });
+  const genCosts = fin.nakladyFirma, jobCosts = fin.nakladyZakazky, receivedInvoicesCost = fin.nakladyPrijate, totalCosts = fin.naklady;
   // Zisk zahrnuje i marži z dodacích listů (viz stejná oprava v Dashboard()
   // a v contractProfit() v Contracts.jsx) — jinak se náklad materiálu z
   // dodacích listů počítal, ale odpovídající výnos ne.
-  const profit = totalRevenue + (dnMaterialClient || 0) - totalCosts;
-  const margin = totalRevenue > 0 ? Math.round((profit / totalRevenue) * 100) : 0;
+  const profit = fin.zisk;
+  const margin = fin.marze;
 
   const wonDeals = deals.filter(d => d.stage === "Vyhráno");
   const conversionRate = deals.length > 0 ? Math.round((wonDeals.length / deals.length) * 100) : 0;
@@ -7346,7 +7347,7 @@ function Attendance({ currentUser, attendance, setAttendance, employees, contrac
     const sazba = Number(empObj?.hourly_rate_cost) || 0;
     const castka = totalH * sazba;
     const castkaHtml = sazba
-      ? "<div class='vyplata'>Celková částka k výplatě: <strong>" + castka.toLocaleString("cs-CZ") + " Kč</strong><span class='vyplata-detail'> (" + fmtHours(totalH) + " × " + sazba.toLocaleString("cs-CZ") + " Kč/h)</span></div>"
+      ? "<div class='vyplata'>Celková částka k výplatě: <strong>" + castka.toLocaleString("cs-CZ", { maximumFractionDigits: 2 }) + " Kč</strong><span class='vyplata-detail'> (" + fmtHours(totalH) + " × " + sazba.toLocaleString("cs-CZ", { maximumFractionDigits: 2 }) + " Kč/h)</span></div>"
       : "<div class='vyplata vyplata-warn'>⚠️ Zaměstnanci není nastavena hodinová sazba — částku k výplatě nelze spočítat.</div>";
     const podpisyHtml = "<div class='podpisy'><div class='podpis'><div class='cara'></div><div class='popisek'>Podpis zaměstnance</div></div><div class='podpis'><div class='cara'></div><div class='popisek'>Podpis zaměstnavatele</div></div></div>";
     const html = "<!DOCTYPE html><html><head><meta charset='utf-8'><title>Výkaz práce</title><style>body{font-family:Arial,sans-serif;padding:32px;color:#111}h1{font-size:20px;margin-bottom:4px}h2{font-size:14px;color:#555;font-weight:normal;margin-bottom:24px}table{width:100%;border-collapse:collapse;margin-top:16px}th{background:#0E3B5E;color:#fff;padding:8px 12px;text-align:left;font-size:13px}td{padding:7px 12px;border-bottom:1px solid #e2e8f0;font-size:13px}tr:nth-child(even) td{background:#f8fafc}.total{font-weight:bold}.vyplata{margin-top:18px;padding:14px 16px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;font-size:15px}.vyplata strong{font-size:18px}.vyplata-detail{color:#475569;font-size:12px;margin-left:6px}.vyplata-warn{background:#fffbeb;border-color:#fde68a;font-size:13px}tr.chybi td{background:#fef2f2!important;color:#b91c1c;font-weight:600}tr.dup td{background:#fffbeb!important;color:#92400e}.podpisy{display:flex;justify-content:space-between;margin-top:64px}.podpis{width:42%}.cara{border-top:1px solid #111;margin-bottom:6px}.popisek{font-size:12px;color:#555;text-align:center}@media print{body{padding:16px}}</style></head><body><h1>Výkaz práce</h1><h2>" + (empObj ? empObj.name : "") + " · " + monthNames[reportMonth] + " " + reportYear + "</h2><table><thead><tr><th>Datum</th><th>Příchod</th><th>Odchod</th><th>Odpracováno</th><th>Zakázka</th><th>Popis</th></tr></thead><tbody>" + rows + totalRow + "</tbody></table>" + kontrolaHtml + castkaHtml + podpisyHtml + "<script>window.onload=function(){window.print();}<\/script></body></html>";
@@ -7560,13 +7561,26 @@ function Attendance({ currentUser, attendance, setAttendance, employees, contrac
                   onChange={val => setCiTripContractId(val)} />
               </>)}
             </>)}
-            {otevreneDny(attendance, effectiveEmpId, todayStr).map(rec => (
-              <div key={rec.id} role="alert" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 10, padding: "10px 12px", marginTop: 8 }}>
-                <span style={{ flex: 1, minWidth: 180, fontSize: 14, color: "#991b1b" }}>⚠ Neuzavřený den <b>{denCz(rec.date)}</b> — příchod {String(rec.checkin).slice(0, 5)}, chybí odchod.</span>
-                <button type="button" style={{ ...S.btn("#b91c1c"), padding: "8px 14px", minHeight: 40 }}
-                  onClick={async () => { const t = await doplnitOdchod(rec); if (t) setAttendance(prev => prev.map(a => (a.id === rec.id ? { ...a, checkout: t } : a))); }}>Doplnit odchod</button>
-              </div>
-            ))}
+            {(() => {
+              // Neuzavřené dny: dva nejnovější hned, starší sbalené — ať upozornění nezaplaví obrazovku.
+              const dny = otevreneDny(attendance, effectiveEmpId, todayStr);
+              const radek = (rec) => (
+                  <div key={rec.id} role="alert" style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", background: "#fef2f2", border: "1px solid #fecaca", borderRadius: 10, padding: "10px 12px", marginTop: 8 }}>
+                    <span style={{ flex: 1, minWidth: 180, fontSize: 14, color: "#991b1b" }}>⚠ Neuzavřený den <b>{denCz(rec.date)}</b> — příchod {String(rec.checkin).slice(0, 5)}, chybí odchod.</span>
+                    <button type="button" style={{ ...S.btn("#b91c1c"), padding: "8px 14px", minHeight: 40 }}
+                      onClick={async () => { const t = await doplnitOdchod(rec); if (t) setAttendance(prev => prev.map(a => (a.id === rec.id ? { ...a, checkout: t } : a))); }}>Doplnit odchod</button>
+                  </div>
+              );
+              return (<>
+                {dny.slice(0, 2).map(radek)}
+                {dny.length > 2 && (
+                  <details style={{ marginTop: 6 }}>
+                    <summary style={{ cursor: "pointer", fontSize: 13, color: "#991b1b", fontWeight: 600 }}>… a dalších {dny.length - 2} neuzavřených dnů</summary>
+                    {dny.slice(2).map(radek)}
+                  </details>
+                )}
+              </>);
+            })()}
             <button style={{ ...S.btn(todayRecord?.checkin && !todayRecord?.checkout ? "#f59e0b" : "#0369a1"), width: "100%", padding: "14px", fontWeight: 800, marginTop: 8, fontSize: 16, minHeight: 52 }}
               onClick={checkinNow} disabled={zapisuji} aria-busy={zapisuji}>
               {todayRecord?.checkin && !todayRecord?.checkout ? "⏱ Zapsat odchod (příchod " + (dnesniDen?.checkin || "").slice(0, 5) + ")"

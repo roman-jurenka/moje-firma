@@ -19,7 +19,7 @@ const SKUPINY = [
   { id: "produkt", nazev: "Sklad", ikona: "ti-package", barva: "#b45309", tab: "warehouse" },
   { id: "sn", nazev: "Výrobní čísla", ikona: "ti-barcode", barva: "#334155", tab: "prubeh" },
 ];
-const fmtKc = (n) => `${Math.round(Number(n) || 0).toLocaleString("cs-CZ")} Kč`;
+const fmtKc = (n) => `${Math.round(Number(n) || 0).toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč`;
 
 const nactiNedavne = () => { try { return JSON.parse(localStorage.getItem(NEDAVNE_KEY) || "[]"); } catch { return []; } };
 

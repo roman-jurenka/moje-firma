@@ -31,7 +31,7 @@ const btn = (bg, fg = "#fff") => ({ background: bg, color: fg, border: "none", b
 const btnGhost = { background: "#fff", color: "#334155", border: "1px solid #cbd5e1", borderRadius: 10, padding: "7px 12px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" };
 const inp = { width: "100%", boxSizing: "border-box", border: "1px solid #cbd5e1", borderRadius: 8, padding: "7px 9px", fontSize: 14, fontFamily: "inherit", color: "#0f172a", background: "#fff" };
 const lbl = { fontSize: 12, fontWeight: 700, color: "#475569", display: "block", marginBottom: 4 };
-const fmtKc = (n) => `${Math.round(Number(n) || 0).toLocaleString("cs-CZ")} Kč`;
+const fmtKc = (n) => `${Math.round(Number(n) || 0).toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč`;
 // „1 250,50 Kč“ → 1250.5; prázdné → 0; nesmysl → NaN
 const cislo = (v) => {
   const t = String(v ?? "").replace(/kč/gi, "").replace(/\s/g, "").replace(",", ".");

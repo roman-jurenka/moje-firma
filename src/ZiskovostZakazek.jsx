@@ -6,7 +6,7 @@
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { supabase } from "./supabase.js";
 
-const kc = (v) => `${Math.round(Number(v) || 0).toLocaleString("cs-CZ")} Kč`;
+const kc = (v) => `${Math.round(Number(v) || 0).toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč`;
 const TYPY = [["práce", "budget_prace"], ["materiál", "budget_material"], ["doprava", "budget_doprava"]];
 const STAVY = { hotove: ["Dokončena", "Fakturována"], bezi: ["Nová", "Probíhá"] };
 

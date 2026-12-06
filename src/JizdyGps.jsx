@@ -111,7 +111,7 @@ export default function JizdyGps({ currentUser, employees = [], contracts = [] }
         {radek("Zákazník", zk ? [zk.company || zk.name, zk.phone].filter(Boolean).join(" · ") : "")}
         {radek("Adresa", c.address)}
         {radek("Cíl jízdy", kratkaAdresa(j.do_adresa))}
-        {Number(c.price) > 0 && radek("Cena", `${Math.round(Number(c.price)).toLocaleString("cs-CZ")} Kč`)}
+        {Number(c.price) > 0 && radek("Cena", `${Math.round(Number(c.price)).toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč`)}
         {shoda != null && <div style={{ marginTop: 3, color: shoda >= 0.8 ? "#86efac" : "#fcd34d" }}>Shoda adresy {Math.round(shoda * 100)} %{shoda >= 0.8 ? " — sedí číslo domu / obec" : " — zkontroluj"}</div>}
       </div>
     );

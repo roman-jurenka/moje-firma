@@ -24,7 +24,7 @@ import { aktualniFirma, aktualizujOdkazy, upozorneniFirmy } from "./firmaDokumen
 // - Provize OZ = základní (řádek 36, ruční Kč) + plovoucí (řádek 49, ruční
 //   %, doporučeno 20 %×marže−5 %, klapka 1–10 %, schvaluje Roman pod 35 % marže).
 
-const fmtKc = (n) => Math.round(Number(n) || 0).toLocaleString("cs-CZ") + " Kč";
+const fmtKc = (n) => Math.round(Number(n) || 0).toLocaleString("cs-CZ", { maximumFractionDigits: 2 }) + " Kč";
 
 function findItem(list, name) {
   return (list || []).find((x) => x.name === name) || { name: name || "", cena: 0, wp: null, kwh: null };
@@ -127,7 +127,7 @@ function ServisUkony({ ukony, onChange, dph, S }) {
   const chybi = !ukony.some((u) => (u.nazev || "").trim());
   const bezCeny = ukony.filter(ukonBezCeny).length;
   const soucet = soucetUkonu(ukony);
-  const fmt = (n) => Math.round(Number(n) || 0).toLocaleString("cs-CZ") + " Kč";
+  const fmt = (n) => Math.round(Number(n) || 0).toLocaleString("cs-CZ", { maximumFractionDigits: 2 }) + " Kč";
   return (
     <div style={{ background: "#eff6ff", border: `1px solid ${chybi ? "#fca5a5" : "#bfdbfe"}`, borderRadius: 10, padding: "10px 14px", marginBottom: 16 }}>
       <div style={{ fontWeight: 700, fontSize: 13, color: "#1e3a8a", marginBottom: 2 }}>Co se bude provádět (úkony servisu)</div>

@@ -34,8 +34,8 @@ export function vypocetSlevy(zakladBez, zakladS, dphPct, sleva) {
 // Popis slevy pro historii a hlášky, např. „10 % (25 000 Kč bez DPH)“.
 export function textSlevy(sleva, vypocet) {
   if (!vypocet) return "bez slevy";
-  if (sleva?.zpusob === "kcS") return `${vypocet.s.toLocaleString("cs-CZ")} Kč s DPH`;
-  const kc = `${vypocet.bez.toLocaleString("cs-CZ")} Kč bez DPH`;
+  if (sleva?.zpusob === "kcS") return `${vypocet.s.toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč s DPH`;
+  const kc = `${vypocet.bez.toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč bez DPH`;
   return sleva?.zpusob === "pct" ? `${String(sleva.hodnota).replace(".", ",")} % (${kc})` : kc;
 }
 

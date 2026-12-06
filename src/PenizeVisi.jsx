@@ -13,7 +13,7 @@ import { supabase } from "./supabase.js";
 import { FAZE } from "./prubehFaze.js";
 import { getInvoicePaymentInfo, cisloFaktury } from "./invoicingUtils.js";
 
-const fmtKc = (n) => `${Math.round(Number(n) || 0).toLocaleString("cs-CZ")} Kč`;
+const fmtKc = (n) => `${Math.round(Number(n) || 0).toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč`;
 const dnyOd = (iso) => (iso ? Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86400000)) : 0);
 const dni = (n) => `${n} ${n === 1 ? "den" : n > 1 && n < 5 ? "dny" : "dní"}`;
 const OD_FAZE = "predani";

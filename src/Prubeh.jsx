@@ -49,7 +49,7 @@ import {
 // když jsou hotové úkoly fáze; do realizace až po splnění brány (záloha,
 // materiál, termín…). Staré zakázky a obchodní případy se převezmou samy.
 
-const fmtKc = (n) => Math.round(Number(n) || 0).toLocaleString("cs-CZ") + " Kč";
+const fmtKc = (n) => Math.round(Number(n) || 0).toLocaleString("cs-CZ", { maximumFractionDigits: 2 }) + " Kč";
 const dnesIso = () => new Date().toLocaleDateString("sv-SE");
 const tedIso = () => new Date().toISOString();
 const dnyOd = (iso) => (iso ? Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 86400000)) : 0);
@@ -3833,7 +3833,7 @@ export default function Prubeh({
     const zk = zakaznik(z.customer_id);
     const fotekZ = (fotkyZ[z.id] || []).length;
     const fak = (fakturyZ[z.id] || []).filter((i) => i.status !== "Storno" && (i.invoice_type || "vydaná") === "vydaná");
-    const kc = (n) => `${Math.round(Number(n) || 0).toLocaleString("cs-CZ")} Kč`;
+    const kc = (n) => `${Math.round(Number(n) || 0).toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč`;
     const vl = (id) => ({ otevreno: !!rozbaleneVl[id], onPrepnout: () => setRozbaleneVl((m) => ({ ...m, [id]: !m[id] })) });
     // vygenerované dokumenty — vždy z aktuálních údajů zakázky; náhled = přesně ten soubor, který se stáhne
     const dokZ = z.dokumenty || {};
