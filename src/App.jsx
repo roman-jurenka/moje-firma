@@ -490,8 +490,8 @@ const S = {
   logoB: { color: "#F5821F" },
   groupLabel: { padding: "14px 18px 3px", fontSize: 10.5, color: "#6B7280", letterSpacing: "0.08em", textTransform: "uppercase", fontWeight: 700 },
   navItem: (a) => ({ padding: "7px 14px", margin: "1px 8px", borderRadius: 4, cursor: "pointer", display: "flex", alignItems: "center", gap: 10, fontSize: 13, fontWeight: a ? 600 : 500, color: a ? "#0E3B5E" : "#374151", background: a ? "#fff" : "transparent", boxShadow: a ? "inset 3px 0 0 #0E3B5E" : "none", transition: "background 0.12s" }),
-  main: { marginLeft: 0, padding: "28px 32px", flex: 1, minHeight: "100dvh" },
-  header: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 28 },
+  main: { marginLeft: 0, padding: "28px 32px", flex: 1, minWidth: 0, minHeight: "100dvh" },
+  header: { display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 28, flexWrap: "wrap", gap: 10 },
   h1: ui.nadpis,
   btn: (c) => ui.tlacitko(c),
   btnGhost: ui.tlacitkoObrys(),
@@ -3176,7 +3176,7 @@ function Tasks({ tasks, setTasks, customers, employees, deals, contracts, curren
           <button key={k} onClick={() => setFilter(k)}
             style={{ ...S.btn(filter === k ? "#0369a1" : "#0E3B5E"), padding: "6px 14px", fontSize: 12 }}>{l}</button>
         ))}
-        <div style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center" }}>
+        <div style={{ marginLeft: "auto", display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
           {outlookConn ? (
             <>
               <span style={{ background: "#dcfce7", color: "#15803d", border: "1px solid #86efac", borderRadius: 20, padding: "4px 10px", fontSize: 11, fontWeight: 600 }}>
@@ -4308,7 +4308,7 @@ function Warehouse({ products, setProducts, contracts, currentUser }) {
   return (
     <>
       <div style={S.header}><h1 style={S.h1}>Sklad & zboží</h1>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button style={{ ...S.btn(whTab === "stock" ? "#0369a1" : "#64748b"), padding: "7px 16px" }} onClick={() => setWhTab("stock")}>📦 Skladové zásoby</button>
           <button style={{ ...S.btn(whTab === "movements" ? "#0369a1" : "#64748b"), padding: "7px 16px" }} onClick={() => setWhTab("movements")}>🔄 Pohyby</button>
           <button style={{ ...S.btn(whTab === "vehicles" ? "#0369a1" : "#64748b"), padding: "7px 16px" }} onClick={() => setWhTab("vehicles")}>🚚 Zásoby po místech</button>

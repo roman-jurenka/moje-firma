@@ -1472,9 +1472,9 @@ export default function Contracts({ customers, employees, currentUser, initialDe
       })()}
 
       {/* FILTR */}
-      <div style={{ display: "flex", gap: 10, marginBottom: 16, alignItems: "center" }}>
+      <div style={{ display: "flex", gap: 10, marginBottom: 16, alignItems: "center", flexWrap: "wrap" }}>
         <input
-          style={{ ...S.input, marginBottom: 0, flex: 1, fontSize: 13 }}
+          style={{ ...S.input, marginBottom: 0, flex: "1 1 220px", fontSize: 13 }}
           placeholder="🔍 Hledat zakázku..."
           value={searchQ}
           onChange={e => { setSearchQ(e.target.value); setPage(1); }} />
