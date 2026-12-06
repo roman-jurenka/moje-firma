@@ -677,6 +677,7 @@ function AutomatizaceTab({ nast, onSave, onInfo }) {
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(null);
   const [nahled, setNahled] = useState(null);
+  const [nahledLead, setNahledLead] = useState(null);
   const [beh, setBeh] = useState([]);
 
   const nacti = useCallback(async () => {
@@ -715,6 +716,29 @@ function AutomatizaceTab({ nast, onSave, onInfo }) {
         <div style={cardLabel}>Ranní plán technikům</div>
         {prepinac(nast.rano_zapnuto !== false, (v) => onSave({ rano_zapnuto: v }), "Posílat ráno (6:00) plán dne")}
         <div style={{ fontSize: 12, color: "#64748b", marginTop: 6 }}>Každý, kdo má dnes akci v kalendáři, dostane na telefon kam jede, v kolik, adresu, kontakt a co dělat. Klepnutím otevře navigaci. Večer v 17:00 dál chodí „Zítra jedeš…“.</div>
+      </div>
+
+      <div style={card}>
+        <div style={cardLabel}>Poděkování za poptávku (nový lead)</div>
+        {prepinac(!!a.lead_odpoved_zapnuto, (v) => { if (v && !confirm("Zapnout? Každý nový lead s e-mailem pak hned dostane poděkování jménem firmy.")) return; uloz({ lead_odpoved_zapnuto: v }); }, "Posílat zákazníkovi hned po založení poptávky")}
+        <div style={{ fontSize: 12, color: "#64748b", marginTop: 6 }}>
+          Jen když má zákazník e-mail. Lead v pátek, sobotu nebo neděli dostane „ozveme se v pondělí nebo v úterý“ s daty, ostatní dny „do 24 hodin“.
+          Servis, objednávky (REA), technické kontroly a projekce se vynechávají. Do zakázky se zapíše poznámka, že e-mail odešel.
+        </div>
+        <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+          <button style={btnGhost} disabled={!!busy} onClick={async () => { const r = await spust("lead", "lead_nahled"); if (r?.ok) setNahledLead(r); else onInfo({ ok: false, text: r?.chyba || "Náhled se nepovedl." }); }}>{busy === "lead" ? "Načítám…" : "👁️ Ukázat text"}</button>
+        </div>
+        {nahledLead && (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 10, marginTop: 12 }}>
+            {[["Lead v pracovní den", nahledLead.vsedni], ["Lead v pátek až neděli", nahledLead.vikend]].map(([nadpis, v]) => (
+              <div key={nadpis} style={{ border: "1px solid #e2e8f0", borderRadius: 8, padding: 10, background: "#f8fafc" }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: "#475569", textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 6 }}>{nadpis} · např. {v.den}</div>
+                <div style={{ fontSize: 12, color: "#64748b", marginBottom: 4 }}>Předmět: {nahledLead.predmet}</div>
+                <div style={{ fontSize: 13, whiteSpace: "pre-wrap", color: "#1e293b" }}>{v.text}</div>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div style={card}>

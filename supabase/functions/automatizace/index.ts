@@ -65,7 +65,7 @@ async function overit(req: Request): Promise<"cron" | "admin" | null> {
   return p?.role === "admin" ? "admin" : null;
 }
 
-type Nastaveni = { souhrn_zapnuto?: boolean; souhrn_komu?: string[]; ucetni_zapnuto?: boolean; ucetni_email?: string; ucetni_kopie_adminum?: boolean };
+type Nastaveni = { lead_odpoved_zapnuto?: boolean; souhrn_zapnuto?: boolean; souhrn_komu?: string[]; ucetni_zapnuto?: boolean; ucetni_email?: string; ucetni_kopie_adminum?: boolean };
 async function nastaveni(): Promise<Nastaveni> {
   const { data } = await db.from("app_settings").select("value").eq("key", "automatizace").maybeSingle();
   return (data?.value || {}) as Nastaveni;
@@ -322,6 +322,83 @@ async function pripomenoutNastaveni(mesic: string) {
   if (rows.length) await db.from("notifications").insert(rows);
 }
 
+// ── 5) Odpověď na nový lead ───────────────────────────────────────────────────
+// Hned po založení poptávky (trigger na zakazky_prubeh → akce "lead") a pro jistotu i v hodinovém
+// ticku (leady z posledních 2 h) odejde zákazníkovi poděkování. Jen když je to zapnuté
+// (app_settings automatizace.lead_odpoved_zapnuto) a zákazník má e-mail. Každý lead jen jednou.
+// Pravidlo termínu: lead v pátek, sobotu nebo neděli → „ozveme se v pondělí {datum} nebo v úterý {datum}“,
+// jinak „do 24 hodin“.
+
+const TYP_TEXT: Record<string, string> = {
+  FVE: "fotovoltaickou elektrárnu", FVR: "rozšíření fotovoltaické elektrárny", FVO: "fotovoltaický ohřev vody",
+  HRM: "hromosvod", ELK: "elektroinstalaci",
+};
+const LEAD_BEZ_ODPOVEDI = ["SRV", "REA", "TKF", "PRJ"]; // servis a firemní objednávky mají vlastní postup
+const DNY_TYDNE = ["neděle", "pondělí", "úterý", "středa", "čtvrtek", "pátek", "sobota"];
+const kratkeDatum = (iso: string) => { const [, m, d] = iso.split("-").map(Number); return `${d}. ${m}.`; };
+
+// Den v Praze, kdy lead přišel → věta o tom, kdy se ozveme.
+export function kdyOzveme(prisloIso: string) {
+  const datum = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Prague", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(prisloIso));
+  const den = new Date(datum + "T12:00:00Z").getUTCDay(); // 0 ne, 5 pá, 6 so
+  if (den === 5 || den === 6 || den === 0) {
+    const doPondeli = den === 5 ? 3 : den === 6 ? 2 : 1;
+    const po = posunDny(datum, doPondeli), ut = posunDny(datum, doPondeli + 1);
+    return { vikend: true, veta: `Ozveme se Vám v pondělí ${kratkeDatum(po)} nebo v úterý ${kratkeDatum(ut)} a domluvíme další postup.` };
+  }
+  return { vikend: false, veta: "Ozveme se Vám do 24 hodin a domluvíme další postup." };
+}
+
+type Lead = { id: number; typ: string | null; zdroj?: string | null; faze: string; stav: string; created_at: string; customer_id: number | null; vlastnik_obchod: string | null };
+
+async function leadText(z: Lead) {
+  const [{ data: c }, { data: obch }, { data: firma }] = await Promise.all([
+    z.customer_id ? db.from("customers").select("name, email").eq("id", z.customer_id).maybeSingle() : Promise.resolve({ data: null }),
+    z.vlastnik_obchod ? db.from("employees").select("name, phone").eq("name", z.vlastnik_obchod).maybeSingle() : Promise.resolve({ data: null }),
+    db.from("app_settings").select("value").eq("key", "firma_udaje").maybeSingle(),
+  ]);
+  const f = (firma?.value || {}) as Record<string, string>;
+  const o = obch as { name: string | null; phone: string | null } | null;
+  const telefon = o?.phone || f.mobil || f.tel || "";
+  const kdo = o?.name || "";
+  // leady z Facebooku a Instagramu jsou na FVE (i když typ ještě není vyplněný)
+  const co = TYP_TEXT[String(z.typ || "")] || (["facebook", "instagram"].includes(String(z.zdroj || "")) ? TYP_TEXT.FVE : "naše služby");
+  const { veta } = kdyOzveme(z.created_at);
+  const podpis = [kdo, "Jurenka elektro s.r.o.", telefon ? `tel. ${telefon}` : "", f.www || ""].filter(Boolean);
+  const text = [
+    "Dobrý den,", "",
+    `děkujeme za Váš zájem o ${co}. Vaši poptávku jsme přijali.`,
+    veta, "",
+    telefon ? `Pokud spěcháte, volejte${kdo ? ` ${kdo}` : ""} na tel. ${telefon}.` : "",
+    "", "S pozdravem", ...podpis,
+  ].filter((r, i, a) => !(r === "" && a[i - 1] === "")).join("\n");
+  const html = `<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1F2937;line-height:1.5">${text.split("\n").map((r) => r ? esc(r) : "").join("<br>")}</div>`;
+  return { email: String((c as { email?: string } | null)?.email || "").trim(), predmet: "Děkujeme za poptávku – Jurenka elektro", text, html };
+}
+
+async function leadOdpoved(id: number) {
+  const n = await nastaveni();
+  if (!n.lead_odpoved_zapnuto) return { stav: "vypnuto" };
+  const { data } = await db.from("zakazky_prubeh").select("id, typ, zdroj, faze, stav, created_at, customer_id, vlastnik_obchod").eq("id", id).maybeSingle();
+  const z = data as Lead | null;
+  if (!z || z.stav !== "otevrena" || z.faze !== "poptavka") return { stav: "neni_novy_lead" };
+  if (LEAD_BEZ_ODPOVEDI.includes(String(z.typ || ""))) return { stav: "typ_bez_odpovedi" };
+  if (Date.now() - Date.parse(z.created_at) > 2 * 3600_000) return { stav: "stary" };
+  const t = await leadText(z);
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(t.email)) return { stav: "bez_emailu" };
+  const klic = `lead:${z.id}`;
+  if (!(await zabrat(klic))) return { stav: "uz_odeslano" };
+  try {
+    await odeslatEmail([t.email], t.predmet, t.html, t.text);
+    await zapsat(klic, { ok: true });
+    await db.from("zakazky_poznamky").insert({ prubeh_id: z.id, kdo: "Automatika", text: "Zákazníkovi automaticky odešlo poděkování za poptávku (e-mail).", system: true }).then(() => {}, () => {});
+    return { stav: "odeslano" };
+  } catch (e) {
+    await uvolnit(klic);
+    return { stav: "chyba", chyba: (e as Error).message };
+  }
+}
+
 // ── Handler ───────────────────────────────────────────────────────────────────
 
 Deno.serve(async (req) => {
@@ -331,7 +408,7 @@ Deno.serve(async (req) => {
     const role = await overit(req);
     if (!role) return json({ chyba: "Neautorizováno." }, 401);
     const body = await req.json().catch(() => ({}));
-    const akce = role === "cron" ? "tick" : String(body.akce || "");
+    const akce = role === "cron" ? (body.akce === "lead" ? "lead" : "tick") : String(body.akce || "");
 
     if (akce === "tick") {
       const { datum, hodina, den } = prahaTed();
@@ -343,9 +420,24 @@ Deno.serve(async (req) => {
         if (n.ucetni_zapnuto && n.ucetni_email) out.ucetni = await ucetniOdeslat(mesic, false);
         else { await pripomenoutNastaveni(mesic); out.ucetni = { stav: "nenastaveno" }; }
       }
+      // pojistka k triggeru: leady z posledních 2 hodin, kterým ještě nic neodešlo
+      const { data: nove } = await db.from("zakazky_prubeh").select("id").eq("faze", "poptavka").eq("stav", "otevrena").gte("created_at", new Date(Date.now() - 2 * 3600_000).toISOString());
+      const leady: unknown[] = [];
+      for (const l of (nove || []) as { id: number }[]) leady.push(await leadOdpoved(l.id));
+      if (leady.length) out.leady = leady;
       // úklid záznamů starších než rok
       await db.from("automatizace_beh").delete().lt("created_at", new Date(Date.now() - 400 * 86400_000).toISOString());
       return json({ ok: true, ...out });
+    }
+
+    if (akce === "lead") return json(await leadOdpoved(Number(body.id)));
+    if (akce === "lead_nahled") {
+      // ukázka textu: všední den a víkend (bez odeslání)
+      const vzor = (iso: string) => leadText({ id: 0, typ: "FVE", faze: "poptavka", stav: "otevrena", created_at: iso, customer_id: null, vlastnik_obchod: body.obchodnik || null });
+      const d = prahaTed().datum;
+      const posun = (cil: number) => posunDny(d, ((cil - new Date(d + "T12:00:00Z").getUTCDay()) + 7) % 7);
+      const [vsedni, vikend] = await Promise.all([vzor(posun(2) + "T10:00:00Z"), vzor(posun(5) + "T10:00:00Z")]);
+      return json({ ok: true, vsedni: { den: `${DNY_TYDNE[2]} ${kratkeDatum(posun(2))}`, text: vsedni.text }, vikend: { den: `${DNY_TYDNE[5]} ${kratkeDatum(posun(5))}`, text: vikend.text }, predmet: vsedni.predmet });
     }
 
     if (akce === "souhrn_nahled") {

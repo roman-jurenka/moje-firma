@@ -33,3 +33,33 @@ select cron.schedule(
   );
   $$
 );
+
+-- 5) Odpověď na nový lead: hned po založení poptávky zavolat automatizace { akce: "lead", id }.
+-- Funkce sama zkontroluje, jestli je odpověď zapnutá (výchozí vypnuto) a jestli má zákazník e-mail.
+create or replace function public.lead_odpoved_trigger()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+  if new.faze = 'poptavka' and new.stav = 'otevrena' then
+    perform net.http_post(
+      url := 'https://rbnqulgmywtvuryabzjc.supabase.co/functions/v1/automatizace',
+      headers := jsonb_build_object(
+        'Content-Type', 'application/json',
+        'x-cron-secret', (select decrypted_secret from vault.decrypted_secrets where name = 'hlaseni_cron_secret' limit 1)
+      ),
+      body := jsonb_build_object('akce', 'lead', 'id', new.id),
+      timeout_milliseconds := 60000
+    );
+  end if;
+  return new;
+exception when others then
+  return new; -- odpověď na lead nikdy nesmí zablokovat založení zakázky
+end;
+$$;
+drop trigger if exists zakazky_prubeh_lead_odpoved on public.zakazky_prubeh;
+create trigger zakazky_prubeh_lead_odpoved
+  after insert on public.zakazky_prubeh
+  for each row execute function public.lead_odpoved_trigger();
