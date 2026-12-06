@@ -5717,6 +5717,7 @@ const WORK_TYPES = {
   "Hrubé práce": { color: "#dc2626", bg: "#fee2e2" },
   "Nedodělek":   { color: "#d97706", bg: "#fef3c7" },
   "Reklamace":   { color: "#7c3aed", bg: "#ede9fe" },
+  "Údržba firmy": { color: "#475569", bg: "#e2e8f0" }, // dílna, auta, sklad, úklid — práce pro firmu bez zakázky
 };
 
 // ─── Rychlé zadání — chytré (pravidlové, bez AI) rozpoznání zkratkovitého
@@ -5731,6 +5732,7 @@ const WORK_TYPE_KEYWORDS = [
   ["servis", "Servis"], ["servisní", "Servis"], ["servisku", "Servis"],
   ["hrubé práce", "Hrubé práce"], ["hrubé", "Hrubé práce"], ["hrubka", "Hrubé práce"], ["hrubku", "Hrubé práce"],
   ["nedodělek", "Nedodělek"], ["nedodelek", "Nedodělek"],
+  ["údržba", "Údržba firmy"], ["údržbu", "Údržba firmy"], ["udrzba", "Údržba firmy"], ["dílna", "Údržba firmy"], ["dílnu", "Údržba firmy"],
   ["zakázka", "Zakázka"], ["zakázku", "Zakázka"],
 ];
 

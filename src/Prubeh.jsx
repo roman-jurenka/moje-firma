@@ -1284,6 +1284,20 @@ export default function Prubeh({
     },
     otevritNabidku: (id) => onOtevritNaceneni?.(id), vygenerovatSmlouvu: (zak) => vygenerovatSmlouvu(zak), vygenerovatPlnouMoc: (zak) => vygenerovatPlnouMoc(zak),
     prohra: (zak) => prohrano(zak),
+    // Obchod: vrátit lead o fázi zpět (nebo do zvolené dřívější fáze obchodu). Přeskočená
+    // fáze (např. obhlídka „bez obhlídky“) se tím zase zapne.
+    vratitFazi: async (zak0, cilId) => {
+      const zak = rows.find((r) => r.id === zak0.id) || zak0;
+      const iTed = FAZE.findIndex((f) => f.id === zak.faze);
+      const cil = cilId ? fazeById[cilId]
+        : FAZE.slice(0, iTed).reverse().find((f) => f.sekce === "ob" && pravidlo(f, zak.typ) !== "-");
+      if (!cil || FAZE.indexOf(cil) >= iTed) { ukazHlasku("Lead je už v první fázi obchodu"); return; }
+      setPracuji(true);
+      const ok = await presun(zak, cil, `Vráceno zpět do fáze ${nazevFaze(cil, zak.typ)} (z fáze ${nazevFaze(fazeById[zak.faze], zak.typ)}).`,
+        { preskocene: (zak.preskocene || []).filter((x) => x !== cil.id) });
+      setPracuji(false);
+      if (ok) ukazHlasku(`✓ Vráceno do fáze ${nazevFaze(cil, zak.typ)}`);
+    },
     // Prohraný lead zpět mezi rozjednané (ve fázi, kde skončil); hned úkol ozvat se.
     vratitDoHry: async (zak) => {
       const ok = await uloz(zak, { stav: "otevrena", prohra_duvod: null, dalsi_krok: "Ozvat se zákazníkovi", dalsi_krok_kdo: zak.vlastnik_obchod || ja || null, dalsi_krok_termin: dnes },

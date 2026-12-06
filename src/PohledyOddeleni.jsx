@@ -50,6 +50,7 @@ const CSS = `
 .po-udaj{display:grid;grid-template-columns:150px minmax(0,1fr);gap:8px;padding:5px 0;border-bottom:1px solid #eef2f6;align-items:baseline}
 @media (max-width:900px){.po-lead{grid-template-columns:1fr}}
 .po-det{display:grid;grid-template-columns:250px minmax(0,1fr);gap:16px;padding:14px;background:${C.bg};border-top:1px solid ${C.line}}
+.po-fz:hover{filter:brightness(.95);outline:2px solid #86efac}
 .po-stavy{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid #e2e8f0;padding:0 6px;scrollbar-width:thin}.po-stav{display:flex;align-items:center;gap:7px;border:none;border-bottom:3px solid transparent;background:none;padding:11px 12px 9px;font-size:14px;cursor:pointer;font-family:inherit;white-space:nowrap}.po-stav:hover{background:#f8fafc}.po-stav:focus-visible{outline:2px solid #0369a1;outline-offset:-2px}.po-stav-n{min-width:22px;text-align:center;font-size:12px;font-weight:700;border-radius:999px;padding:1px 7px;font-variant-numeric:tabular-nums}.po-filtry{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:10px 12px;background:#f8fafc}.po-fl{display:flex;align-items:center;gap:6px;font-size:13px;color:#64748b}.po-fl>select{padding:6px 8px;min-width:120px}@media (max-width:640px){.po-fl{flex:1 1 140px}.po-fl>select{flex:1}}
 .po-frm{display:grid;grid-template-columns:132px 44px minmax(0,1fr) 140px auto;gap:6px;align-items:end}
 .po-frm>label{display:flex;flex-direction:column;gap:2px;min-width:0}.po-frm>label>span{font-size:11px;font-weight:600;color:#64748b;white-space:nowrap}
@@ -751,10 +752,18 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
             <Termin iso={z.dalsi_krok_termin} dnes={dnes} />
           </div>
           <div style={{ display: "flex", gap: 3, marginTop: 10 }}>
-            {FAZE.filter((f) => f.sekce === "ob" && fazePlati(f, z)).map((f) => {
+            {FAZE.filter((f) => f.sekce === "ob" && (fazePlati(f, z) || (z.preskocene || []).includes(f.id))).map((f) => {
               const i = FAZE.indexOf(f), ted = FAZE.findIndex((x) => x.id === z.faze);
-              return <span key={f.id} style={{ flex: 1, textAlign: "center", fontSize: 12, padding: "5px 0", borderRadius: 6, fontWeight: i === ted ? 700 : 500,
-                background: i < ted ? "#dcfce7" : i === ted ? "#0369a1" : "#f1f5f9", color: i < ted ? "#166534" : i === ted ? "#fff" : C.mu }}>{i < ted ? "✓ " : ""}{nazevFaze(f, z.typ)}</span>;
+              const presk = (z.preskocene || []).includes(f.id);
+              const zpet = i < ted && z.stav === "otevrena" && akce.vratitFazi;
+              const styl = { flex: 1, textAlign: "center", fontSize: 12, padding: "5px 0", borderRadius: 6, fontWeight: i === ted ? 700 : 500, border: "none", fontFamily: "inherit",
+                background: presk ? "#f8fafc" : i < ted ? "#dcfce7" : i === ted ? "#0369a1" : "#f1f5f9", color: presk ? C.mu : i < ted ? "#166534" : i === ted ? "#fff" : C.mu,
+                textDecoration: presk ? "line-through" : "none" };
+              const text = <>{presk ? "" : i < ted ? "✓ " : ""}{nazevFaze(f, z.typ)}</>;
+              return zpet
+                ? <button key={f.id} type="button" className="po-fz" style={{ ...styl, cursor: "pointer" }} title={`Vrátit lead zpět do fáze ${nazevFaze(f, z.typ)}`}
+                    onClick={() => { if (window.confirm(`Vrátit lead zpět do fáze „${nazevFaze(f, z.typ)}“?`)) akce.vratitFazi(z, f.id); }}>{text}</button>
+                : <span key={f.id} style={styl}>{text}</span>;
             })}
           </div>
           <div role="tablist" aria-label="Detail leadu" style={{ display: "flex", gap: 4, marginTop: 10, overflowX: "auto" }}>
@@ -807,6 +816,9 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
               <div style={{ borderLeft: `1px solid ${C.line}`, paddingLeft: 10 }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: C.mu, textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 5 }}>Ostatní</div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                  {akce.vratitFazi && z.faze !== FAZE.find((f) => f.sekce === "ob")?.id && (
+                    <button type="button" style={btnS(false)} title="Vrátit lead o jednu fázi zpět (např. z Nabídky na Obhlídku)" onClick={() => akce.vratitFazi(z)}>↶ O fázi zpět</button>
+                  )}
                   <button type="button" style={btnS(false)} onClick={() => akce.otevrit(z.id)}>Celá zakázka ↗</button>
                   <button type="button" style={{ ...btnS(false), color: C.red }} onClick={() => akce.prohra(z)}>Prohráno…</button>
                 </div>
