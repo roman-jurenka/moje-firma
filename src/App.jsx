@@ -962,6 +962,15 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
   const [prehledFirmy, setPrehledFirmy] = useState(() => { try { return localStorage.getItem("proudos_prehled_firmy") === "1"; } catch { return false; } });
   const prepnoutPrehled = (v) => { setPrehledFirmy(v); try { localStorage.setItem("proudos_prehled_firmy", v ? "1" : "0"); } catch { /* bez paměti */ } };
   const [financePod, setFinancePod] = useState("tok");
+  // Klik v menu na právě otevřenou sekci ji vrátí do úvodního pohledu (přemontuje obsah).
+  const [obnovaSekce, setObnovaSekce] = useState(0);
+  const otevriZMenu = (id) => {
+    if (id === tabRef.current) {
+      setObnovaSekce(k => k + 1);
+      setPrubehInitialId(null); setContractInitialId(null); setFinancePod("tok");
+      try { window.scrollTo(0, 0); } catch { /* nic */ }
+    } else setTab(id);
+  };
   // Obnovit celou aplikaci: stáhne nejnovější verzi (service worker) a znovu
   // načte všechna data. Neuložené změny na obrazovce by se ztratily → potvrzení.
   const [obnovuji, setObnovuji] = useState(false);
@@ -1326,7 +1335,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
       {/* Horní lišta (Outlook): menu, logo, hledání přes celou šířku, zpět, obnovit, offline, oznámení, profil */}
       <header className="app-lista" role="banner">
         <button type="button" className="app-lista-ikona app-lista-menu" onClick={() => setSidebarOpen(true)} aria-label="Otevřít menu"><i className="ti ti-menu-2" aria-hidden="true"></i></button>
-        <button type="button" className="app-lista-logo" onClick={() => { setTab("dashboard"); setSidebarOpen(false); }} aria-label="ProudOS — Přehled">
+        <button type="button" className="app-lista-logo" onClick={() => { otevriZMenu("dashboard"); setSidebarOpen(false); }} aria-label="ProudOS — Přehled">
           <ProudOSMark size={22} /><span>Proud<span style={{ color: "#F5821F" }}>OS</span></span>
         </button>
         <button type="button" className="app-lista-hledat" onClick={() => setGSearchOpen(o => !o)} aria-label="Hledat napříč appkou (Ctrl+K)">
@@ -1535,7 +1544,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
           .map(id => visibleNav.find(n => n.id === id)).filter(Boolean).slice(0, 4)
           .map(n => (
             <button key={n.id} className={`mobile-tabbar-item${jeAktivniNav(n.id, tab) ? " active" : ""}`}
-              onClick={() => { setTab(n.id); setSearch(""); setSidebarOpen(false); }}>
+              onClick={() => { otevriZMenu(n.id); setSearch(""); setSidebarOpen(false); }}>
               <i className={`ti ${n.icon}`} aria-hidden="true"></i><span>{n.label}</span>
             </button>
           ))}
@@ -1578,7 +1587,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
               ["onedrive", "OneDrive", "ti-cloud", currentUser.role === "admin" || allowedTabs.includes("onedrive")]]
               .filter(([, , , vidi]) => vidi)
               .map(([id, label, icon]) => (
-                <button key={id} onClick={() => { setTab(id); setSidebarOpen(false); }}
+                <button key={id} onClick={() => { otevriZMenu(id); setSidebarOpen(false); }}
                   style={{ ...ui.tlacitkoObrys("male"), flex: 1, padding: "4px 6px", fontSize: 11, background: tab === id ? "#e0f2fe" : "transparent" }}>
                   <i className={`ti ${icon}`} aria-hidden="true" style={{ marginRight: 4 }}></i>{label}
                 </button>
@@ -1601,7 +1610,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
               <i className="ti ti-chevron-down" aria-hidden="true" style={{ fontSize: 13, transition: "transform .15s", transform: sbalena ? "rotate(-90deg)" : "none", opacity: sAktivni ? 0.35 : 0.8 }}></i>
             </button>
             {!sbalena && polozky.map(n => (
-              <div key={n.id} style={S.navItem(jeAktivniNav(n.id, tab))} onClick={() => { setTab(n.id); setSearch(""); setSidebarOpen(false); }}>
+              <div key={n.id} style={S.navItem(jeAktivniNav(n.id, tab))} onClick={() => { otevriZMenu(n.id); setSearch(""); setSidebarOpen(false); }}>
                 <i className={`ti ${n.icon}`} style={{ fontSize: 16, width: 18, textAlign: "center" }} aria-hidden="true"></i> {n.label}
                 {n.id === "posta" && postaNeprectene > 0 && <span style={{ marginLeft: "auto", background: "#F5821F", color: "#fff", borderRadius: 10, padding: "0 7px", fontSize: 11, fontWeight: 700, lineHeight: "18px" }} aria-label={`${postaNeprectene} nepřečtených`}>{postaNeprectene}</span>}
               </div>
@@ -1627,7 +1636,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
       </div>
 
       {/* MAIN */}
-      <div className="main-content" style={S.main}>
+      <div className="main-content" style={S.main} key={obnovaSekce}>
 
         {/* ── DASHBOARD ── */}
         {tab === "dashboard" && myEmpId && !(currentUser?.role === "employee" || currentUser?.role === "hr") && (
