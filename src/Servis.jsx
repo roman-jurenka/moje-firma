@@ -15,7 +15,7 @@ import { OneDriveThumb, StorageLink } from "./storageUrl.jsx";
 import { computeInvoiceTotals, nextInvNum } from "./invoicingUtils.js";
 import { konecnaCenaNabidky, vypocetSlevy } from "./slevaNabidky.js";
 import { ZARUKA_KEY, VYCHOZI_MESICE, stavZaruky, fmtDen } from "./zaruka.js";
-import { TYPY } from "./prubehFaze.js";
+import { TYPY, FAZE, PRVNI_FAZE } from "./prubehFaze.js";
 import ServisniZprava from "./ServisniZprava.jsx";
 
 const STAVY_TICKETU = ["Nový", "Naplánovaný", "V řešení", "Čeká na díl", "Vyřešený", "Vyfakturovaný", "Zrušený"];
@@ -38,7 +38,7 @@ const prazdnyFormular = (contractId = "") => ({
   technik_id: "", termin: "", adresa: "", kontakt: "", telefon: "",
 });
 
-export default function Servis({ contracts: zakazkyProps = [], customers: zakazniciProps = [], employees = [], currentUser, setCalendarEvents, contractId = null, onZakaznikZalozen, onZakazkaZalozena, onFakturaVystavena }) {
+export default function Servis({ contracts: zakazkyProps = [], customers: zakazniciProps = [], employees = [], currentUser, setCalendarEvents, contractId = null, onZakaznikZalozen, onZakazkaZalozena, onFakturaVystavena, onOtevritPrubeh, otevritPrubehId = null, onOtevrenoZPrubehu }) {
   // Zákazníci a servisní zakázky založené přímo tady (nový klient) — než se
   // promítnou do seznamů v appce, drží se lokálně.
   const [noviZakaznici, setNoviZakaznici] = useState([]);
@@ -86,7 +86,13 @@ export default function Servis({ contracts: zakazkyProps = [], customers: zakazn
   useEffect(() => {
     let q = supabase.from("service_tickets").select("*").order("created_at", { ascending: false });
     if (contractId) q = q.eq("contract_id", contractId);
-    q.then(({ data }) => { setTickety(data || []); setNacteno(true); });
+    q.then(({ data }) => {
+      setTickety(data || []); setNacteno(true);
+      // Příchod z Průběhu (servisní zakázka) → rovnou otevřít její ticket.
+      const t = otevritPrubehId && (data || []).find((x) => x.prubeh_id === otevritPrubehId);
+      if (t) setDetailId(t.id);
+      if (otevritPrubehId) onOtevrenoZPrubehu?.();
+    });
     // náklady servisu po ticketech (záruka = platíme my, placený = fakturuje se zákazníkovi)
     supabase.from("contract_cost_entries").select("ticket_id, amount_cost, amount_client, date").not("ticket_id", "is", null)
       .then(({ data }) => {
@@ -98,6 +104,7 @@ export default function Servis({ contracts: zakazkyProps = [], customers: zakazn
         }
         setNakladyTicketu(m);
       });
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- otevritPrubehId se čte jen při načtení
   }, [contractId]);
 
   const zakazka = (id) => contracts.find((c) => c.id === Number(id));
@@ -150,6 +157,15 @@ export default function Servis({ contracts: zakazkyProps = [], customers: zakazn
       name: `Servis · ${zak.name}`, customer_id: zak.id, type: "SRV", status: "Nová", code: kod, address: adresa || zak.address || null,
     }).select().single();
     if (error) throw new Error("Servisní zakázku se nepodařilo založit: " + error.message);
+    // Servis je typ zakázky: založí se i v Průběhu (fáze, úkoly, fakturace jako u každé
+    // zakázky). Databáze k ní sama vytvoří servisní ticket (evidence) — ten se pak jen doplní.
+    const { data: pr, error: prErr } = await supabase.from("zakazky_prubeh").insert({
+      nazev: data.name, customer_id: zak.id, typ: "SRV", contract_id: data.id, misto_adresa: data.address,
+      faze: PRVNI_FAZE, stav: "otevrena", vlastnik_obchod: currentUser?.name || null,
+      dalsi_krok: FAZE[0]?.ukoly?.[0]?.text || null, dalsi_krok_kdo: currentUser?.name || null,
+    }).select("id").single();
+    if (prErr) throw new Error("Servisní zakázku se nepodařilo založit v Průběhu: " + prErr.message);
+    data._prubehId = pr.id;
     setNoveZakazky((z) => [...z, data]);
     onZakazkaZalozena?.(data);
     return data;
@@ -165,6 +181,7 @@ export default function Servis({ contracts: zakazkyProps = [], customers: zakazn
     if (!f.nazev.trim()) { alert("Napiš krátce, co nefunguje."); return; }
     setUkladam(true);
     let contractIdNovy = f.contract_id ? Number(f.contract_id) : null;
+    let prubehIdNovy = null;
     let customerIdNovy = f.customer_id ? Number(f.customer_id) : null;
     try {
       if (novyKlient) {
@@ -177,10 +194,10 @@ export default function Servis({ contracts: zakazkyProps = [], customers: zakazn
         onZakaznikZalozen?.(c);
         customerIdNovy = c.id;
         const k = await zalozitServisniZakazku(c, f.adresa.trim() || (f.novyZak.adresa || "").trim());
-        contractIdNovy = k.id;
+        contractIdNovy = k.id; prubehIdNovy = k._prubehId;
       } else if (zalozitZakazku) {
         const k = await zalozitServisniZakazku(zakaznik(customerIdNovy), f.adresa.trim());
-        contractIdNovy = k.id;
+        contractIdNovy = k.id; prubehIdNovy = k._prubehId;
       }
     } catch (e) {
       setUkladam(false); alert(e.message); return;
@@ -193,8 +210,11 @@ export default function Servis({ contracts: zakazkyProps = [], customers: zakazn
     };
     // S technikem a termínem je ticket rovnou naplánovaný.
     if (!f.id && zaznam.technik_id && zaznam.termin) zaznam.stav = "Naplánovaný";
+    // Nová servisní zakázka: ticket už založila databáze spolu se zakázkou v Průběhu → jen doplnit.
     const dotaz = f.id
       ? supabase.from("service_tickets").update(zaznam).eq("id", f.id).select().single()
+      : prubehIdNovy
+      ? supabase.from("service_tickets").update({ ...zaznam, zalozil: currentUser?.name || null }).eq("prubeh_id", prubehIdNovy).select().single()
       : supabase.from("service_tickets").insert({ ...zaznam, zalozil: currentUser?.name || null }).select().single();
     const { data, error } = await dotaz;
     if (error) { setUkladam(false); alert("Ticket se nepodařilo uložit: " + error.message); return; }
@@ -375,7 +395,7 @@ export default function Servis({ contracts: zakazkyProps = [], customers: zakazn
                 <DetailTicketu key={d.id} vPanelu t={d} zakazka={zakazka(d.contract_id)} zakaznik={zakaznik(d.customer_id)} technik={technik(d.technik_id)}
                   employees={employees} currentUser={currentUser} onZavrit={() => setDetailId(null)} onUpravit={() => otevritFormular(d)}
                   onStav={(st) => zmenitStav(d, st)} onReseni={(rr) => ulozitReseni(d, rr)}
-                  onZmena={(nove) => setTickety((ts) => ts.map((x) => (x.id === nove.id ? nove : x)))} onFakturaVystavena={onFakturaVystavena} />
+                  onZmena={(nove) => setTickety((ts) => ts.map((x) => (x.id === nove.id ? nove : x)))} onFakturaVystavena={onFakturaVystavena} onOtevritPrubeh={onOtevritPrubeh} />
               </div>
             ) : null;
           })()}
@@ -392,7 +412,7 @@ export default function Servis({ contracts: zakazkyProps = [], customers: zakazn
         <DetailTicketu key={detail.id} t={detail} zakazka={zakazka(detail.contract_id)} zakaznik={zakaznik(detail.customer_id)} technik={technik(detail.technik_id)}
           employees={employees} currentUser={currentUser} onZavrit={() => setDetailId(null)} onUpravit={() => otevritFormular(detail)}
           onStav={(s) => zmenitStav(detail, s)} onReseni={(r) => ulozitReseni(detail, r)}
-          onZmena={(nove) => setTickety((ts) => ts.map((x) => (x.id === nove.id ? nove : x)))} onFakturaVystavena={onFakturaVystavena} />
+          onZmena={(nove) => setTickety((ts) => ts.map((x) => (x.id === nove.id ? nove : x)))} onFakturaVystavena={onFakturaVystavena} onOtevritPrubeh={onOtevritPrubeh} />
       )}
     </div>
   );
@@ -628,7 +648,7 @@ function FormularTicketu({ formular: f, setFormular, zakazky, zakaznici, zakazka
 }
 
 // ── Detail ticketu: stav, řešení, fotky, práce a materiál ──
-function DetailTicketu({ t, zakazka, zakaznik, technik, employees, currentUser, onZavrit, onUpravit, onStav, onReseni, onZmena, onFakturaVystavena, vPanelu = false }) {
+function DetailTicketu({ t, zakazka, zakaznik, technik, employees, currentUser, onZavrit, onUpravit, onStav, onReseni, onZmena, onFakturaVystavena, onOtevritPrubeh, vPanelu = false }) {
   const [reseni, setReseni] = useState(t.reseni || "");
   const [fotky, setFotky] = useState([]);
   const [naklady, setNaklady] = useState([]);
@@ -725,6 +745,7 @@ function DetailTicketu({ t, zakazka, zakaznik, technik, employees, currentUser, 
           <div style={{ gridColumn: "1 / -1", fontSize: 11, color: ui.barvy.textSlaby }}>Založil {t.zalozil || "?"} {new Date(t.created_at).toLocaleDateString("cs-CZ")}</div>
         </div>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button type="button" style={ui.tlacitkoObrys("male")} onClick={onUpravit}><i className="ti ti-pencil" aria-hidden="true"></i> Upravit (technik, termín…)</button>
+          {onOtevritPrubeh && t.prubeh_id && <button type="button" style={ui.tlacitkoObrys("male")} onClick={() => onOtevritPrubeh(t.prubeh_id)} title="Servisní zakázka v Průběhu: fáze, úkoly, fakturace"><i className="ti ti-list-check" aria-hidden="true"></i> Průběh zakázky</button>}
           <button type="button" style={ui.tlacitko(ui.barvy.akcent, "male")} onClick={() => setZprava(true)}>📝 Servisní zpráva k podpisu</button></div>
         {zprava && <ServisniZprava t={t} zakazka={zakazka} zakaznik={zakaznik} technik={technik} naklady={naklady} fotky={fotky} currentUser={currentUser} onZavrit={() => setZprava(false)} />}
 

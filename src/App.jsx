@@ -832,7 +832,8 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
   };
   const [postaOtevrit, setPostaOtevrit] = useState(null); // {id} — otevřít zprávu v Poště (z oznámení)
   const [postaNeprectene, setPostaNeprectene] = useState(0);
-  const [novaVPrubehu, setNovaVPrubehu] = useState(false); // z Ekonomiky „+ Nová zakázka“ → formulář nové poptávky v Průběhu
+  const [novaVPrubehu, setNovaVPrubehu] = useState(false);
+  const [servisPrubehId, setServisPrubehId] = useState(null); // otevřít ticket servisní zakázky z Průběhu // z Ekonomiky „+ Nová zakázka“ → formulář nové poptávky v Průběhu
   const [prubehInitialId, setPrubehInitialId] = useState(null); // otevřít konkrétní zakázku v Průběhu (z Nacenění)
   // Rychlá obrazovka (Odchod / Fotky) – otevírá ji klepnutí na notifikaci o odpracovaném čase (?rychle=…)
   const [rychle, setRychle] = useState(false);
@@ -1611,7 +1612,8 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
         {tab === "dashboard" && (currentUser?.role === "employee" || currentUser?.role === "hr"
           ? <>
             {myEmpId && <MujDen currentUser={currentUser} employees={employees} attendance={attendance} setAttendance={setAttendance} todayRecord={todayRecord} onPrichod={checkin} setTab={setTab}
-              onOtevritPrubeh={allowedTabs.includes("prubeh") ? (id) => { setPrubehInitialId(id); setTab("prubeh"); } : null} />}
+              onOtevritPrubeh={allowedTabs.includes("prubeh") ? (id) => { setPrubehInitialId(id); setTab("prubeh"); } : null}
+          otevritPrubehId={servisPrubehId} onOtevrenoZPrubehu={() => setServisPrubehId(null)} />}
             <EmployeeDashboard
               currentUser={currentUser} attendance={attendance} tasks={tasks} setTasks={setTasks}
               employees={employees} toggleTask={toggleTaskGlobal} setTab={setTab}
@@ -1726,7 +1728,8 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
         {tab === "servis" && <Servis contracts={contracts} customers={customers} employees={employees} currentUser={currentUser} setCalendarEvents={setCalendarEvents}
           onZakaznikZalozen={(c) => setCustomers(prev => (prev.some(x => x.id === c.id) ? prev.map(x => (x.id === c.id ? { ...x, ...c, customerId: c.customer_id } : x)) : [...prev, { ...c, customerId: c.customer_id }]))}
           onZakazkaZalozena={(k) => setContracts(prev => [...prev, k])}
-          onFakturaVystavena={(inv) => setInvoices(prev => [...prev, { ...inv, customerId: inv.customer_id }])} />}
+          onFakturaVystavena={(inv) => setInvoices(prev => [...prev, { ...inv, customerId: inv.customer_id }])}
+          onOtevritPrubeh={allowedTabs.includes("prubeh") ? (id) => { setPrubehInitialId(id); setTab("prubeh"); } : null} />}
 
         {tab === "hlaseni" && <HlaseniModule currentUser={currentUser} />}
 
@@ -1856,6 +1859,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
           dealMsgs={dealMsgs} setDealMsgs={setDealMsgs} contractMsgs={contractMsgs} setContractMsgs={setContractMsgs}
           initialId={prubehInitialId} onClearInitial={() => setPrubehInitialId(null)}
           novaPoptavka={novaVPrubehu} onNovaZobrazena={() => setNovaVPrubehu(false)}
+          onOtevritServis={allowedTabs.includes("servis") ? (id) => { setServisPrubehId(id); setTab("servis"); } : null}
           onDealZalozen={(d) => setDeals(prev => (prev.some(x => x.id === d.id) ? prev : [d, ...prev]))}
           onZakaznikZalozen={(c) => setCustomers(prev => (prev.some(x => x.id === c.id) ? prev.map(x => (x.id === c.id ? { ...x, ...c, customerId: c.customer_id } : x)) : [...prev, { ...c, customerId: c.customer_id }]))}
           onOtevritZakazku={(id) => { setContractInitialId(id); setTab("contracts"); }}

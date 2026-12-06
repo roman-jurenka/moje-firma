@@ -197,7 +197,7 @@ export default function Prubeh({
   tasks = [], setTasks, dealMsgs = [], setDealMsgs, contractMsgs = [], setContractMsgs,
   calendarEvents = [], setCalendarEvents,
   initialId, onClearInitial, onDealZalozen, onZakaznikZalozen, novaPoptavka, onNovaZobrazena,
-  pohled = null, onNacenit,
+  pohled = null, onNacenit, onOtevritServis,
 }) {
   const ja = currentUser?.name || "";
   const [rows, setRows] = useState([]);
@@ -3100,6 +3100,7 @@ export default function Prubeh({
           </div>
           <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 6 }}>
             {k && onOtevritZakazku && <button type="button" style={{ ...btnGhost, padding: "5px 10px", fontSize: 13 }} title="Rozpočet, náklady, hodiny, faktury a zisk této zakázky" onClick={() => onOtevritZakazku(k.id)}>💰 Ekonomika zakázky{k.code ? ` ${k.code}` : ""}</button>}
+            {z.typ === "SRV" && onOtevritServis && <button type="button" style={{ ...btnGhost, padding: "5px 10px", fontSize: 13 }} title="Evidence servisu: závada, technik, práce, materiál, servisní zpráva" onClick={() => onOtevritServis(z.id)}>🔧 Servisní ticket</button>}
             {onOtevritNaceneni && <button type="button" style={{ ...btnGhost, padding: "5px 10px", fontSize: 13 }} onClick={() => onOtevritNaceneni(z.quote_id)}>{qq ? `Nabídka ${qq.cislo || qq.name}` : "Nacenění"}</button>}
             <button type="button" style={{ ...btnGhost, padding: "5px 10px", fontSize: 13 }} title="Složka Dokumenty zakázky na OneDrivu (nabídky, smlouvy, dodatky, protokoly)"
               onClick={async () => {

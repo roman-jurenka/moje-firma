@@ -666,6 +666,9 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
   const [hledat, setHledat] = useState("");
   const [zdroj, setZdrojS] = useState(() => ulozene("obchod_zdroj", "vse"));
   const setZdroj = (v) => { setZdrojS(v); ulozit("obchod_zdroj", v); };
+  // Stav obchodu = fáze (Poptávka, Obhlídka, Nabídka, Jednání, Smlouva) nebo „po termínu“.
+  const [stavF, setStavFS] = useState(() => ulozene("obchod_stav", "vse"));
+  const setStavF = (v) => { setStavFS(v); ulozit("obchod_stav", v); };
   const [otevreno, setOtevreno] = useState(null);
   const [zalozka, setZalozka] = useState("prehled");
   const [dotaz, setDotaz] = useState(null); // { id, typ: "obhlidka" | "varianta", datum }
@@ -682,8 +685,12 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
 
   const h = bezDiakritiky(hledat.trim().toLowerCase());
   const vZdroji = (z) => zdroj === "vse" || (zdroj === "nezadano" ? !z.zdroj : z.zdroj === zdroj);
-  const vybrane = obchody.filter((z) => (kdo === "vse" || !obchodnici.includes(kdo) || kdoZ(z) === kdo) && vZdroji(z)
+  const poTerminu = (z) => !!z.dalsi_krok_termin && z.dalsi_krok_termin.slice(0, 10) < dnes;
+  const veStavu = (z, st = stavF) => st === "vse" || (st === "po_terminu" ? poTerminu(z) : z.faze === st);
+  const zaklad = obchody.filter((z) => (kdo === "vse" || !obchodnici.includes(kdo) || kdoZ(z) === kdo) && vZdroji(z)
     && (!h || bezDiakritiky(`${nazevZ(z)} ${z.nazev} ${z.cislo_leadu || ""} ${zakaznik(z.customer_id)?.name || ""} ${z.misto_adresa || ""} ${z.kampan || ""}`.toLowerCase()).includes(h)));
+  const vybrane = zaklad.filter((z) => veStavu(z));
+  const fazeObchodu = FAZE.filter((f) => f.sekce === "ob");
   const pocetZdroje = (id) => obchody.filter((z) => (id === "nezadano" ? !z.zdroj : z.zdroj === id)).length;
   const poradiF = (z) => FAZE.findIndex((f) => f.id === z.faze);
   const ser = {
@@ -994,6 +1001,16 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
           if (!n && zdroj !== x.id) return null;
           return <button key={x.id} type="button" style={chip(zdroj === x.id, x.barva)} onClick={() => setZdroj(x.id)}>{x.label} ({n})</button>;
         })}
+      </div>
+      <div role="group" aria-label="Stav" style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginTop: -4 }}>
+        <span style={{ fontSize: 13, color: C.sub }}>Stav:</span>
+        <button type="button" style={chip(stavF === "vse", "#334155")} onClick={() => setStavF("vse")}>Vše ({zaklad.length})</button>
+        {fazeObchodu.map((f) => {
+          const n = zaklad.filter((z) => z.faze === f.id).length;
+          if (!n && stavF !== f.id) return null;
+          return <button key={f.id} type="button" style={chip(stavF === f.id, "#0369a1")} onClick={() => setStavF(f.id)}>{f.nazev} ({n})</button>;
+        })}
+        {(zaklad.some(poTerminu) || stavF === "po_terminu") && <button type="button" style={chip(stavF === "po_terminu", "#b91c1c")} onClick={() => setStavF("po_terminu")}>Po termínu ({zaklad.filter(poTerminu).length})</button>}
       </div>
 
       {!skupiny.length && <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: 24, color: C.sub, fontSize: 14 }}>Žádné rozjednané obchody{hledat ? " pro hledaný text" : ""}.</div>}
