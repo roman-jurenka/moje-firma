@@ -1277,6 +1277,14 @@ export default function Prubeh({
     },
     otevritNabidku: (id) => onOtevritNaceneni?.(id), vygenerovatSmlouvu: (zak) => vygenerovatSmlouvu(zak), vygenerovatPlnouMoc: (zak) => vygenerovatPlnouMoc(zak),
     prohra: (zak) => prohrano(zak),
+    // Prohraný lead zpět mezi rozjednané (ve fázi, kde skončil); hned úkol ozvat se.
+    vratitDoHry: async (zak) => {
+      const ok = await uloz(zak, { stav: "otevrena", prohra_duvod: null, dalsi_krok: "Ozvat se zákazníkovi", dalsi_krok_kdo: zak.vlastnik_obchod || ja || null, dalsi_krok_termin: dnes },
+        `Lead vrácen do hry (dříve prohráno: ${zak.prohra_duvod || "bez důvodu"}).`);
+      if (!ok) return;
+      if (zak.deal_id) await supabase.from("deals").update({ stage: zak.faze === "poptavka" ? "Nový" : zak.faze === "obhlidka" ? "Jednání" : "Nabídka", lost_reason: null }).eq("id", zak.deal_id);
+      ukazHlasku("✓ Lead je zpět mezi rozjednanými");
+    },
     otevrit: (id, odd) => { otevritOkno(id); if (odd && odd !== "ob") setOddVyber(odd); },
     toggleUkol: (zv, f, u) => toggleUkol(zv, f, u),
     // Další verze nabídky z Obchodu: kopie uložené nabídky (číslo -V2, -V3…) → otevře se v Nacenění k úpravě
