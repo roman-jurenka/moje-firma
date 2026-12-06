@@ -58,3 +58,21 @@ export function vypocetRea(rea) {
   const hodiny = Math.round(radky.reduce((s, r) => s + (r.hodiny || 0), 0) * 100) / 100;
   return { hodiny, celkem: Math.round((prace + material) * 100) / 100, prace: Math.round(prace * 100) / 100, material, casti, radky, vlastni, doMinima };
 }
+
+// Kopie pravidel firmy do nabídky (zachová zadaná množství, individuální položky a materiál)
+export const prevzitPravidla = (firma, predchozi) => { const stare = predchozi?.radky || []; return {
+  firmaId: firma.id,
+  firmaNazev: firma.nazev,
+  minimum: firma.minimum ?? "",
+  hodinoveSazby: firma.hodinoveSazby || [],
+  druhId: (firma.hodinoveSazby || []).some((d) => d.id === predchozi?.druhId) ? predchozi.druhId : firma.hodinoveSazby?.[0]?.id || "",
+  strechy: firma.strechy || [],
+  strechaId: (firma.strechy || []).some((x) => x.id === predchozi?.strechaId) ? predchozi.strechaId : firma.strechy?.[0]?.id || "",
+  vlastni: predchozi?.vlastni || [],
+  material: predchozi?.material ?? "",
+  radky: (firma.pravidla || []).map((p) => {
+    const s = stare.find((x) => x.pravidloId === p.id);
+    return { id: Math.random().toString(36).slice(2, 9), pravidloId: p.id, nazev: p.nazev, typ: p.typ, jednotka: p.jednotka, sazba: p.sazba, cast: p.cast, hladiny: ["jednotka", "pasmo", "hodiny"].includes(p.typ) ? (p.hladiny || []) : [],
+      mnozstvi: s?.mnozstvi ?? "", zapnuto: s ? !!s.zapnuto : p.typ === "pausal" && p.vychoziZapnuto !== false };
+  }),
+}; };

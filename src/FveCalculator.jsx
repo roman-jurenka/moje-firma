@@ -182,7 +182,7 @@ function SyncCilovaCena({ cenaBezDph, cenaSDph, dphPct, naklad, aktualni, onSync
   return null;
 }
 
-export default function FveCalculator({ value, onChange, currentUser, onUseAsTarget, S, customerName, quoteName, jobType, onSave, cenaVNabidce, slevaNabidky, cisloNabidky, vystaveno, customerAddress, customerEmail, odeslane, onOdeslano, uZakaznika, onUZakaznika, poznamky, onPoznamky }) {
+export default function FveCalculator({ value, onChange, currentUser, onUseAsTarget, S, customerName, quoteName, jobType, onSave, cenaVNabidce, slevaNabidky, cisloNabidky, vystaveno, customerAddress, customerEmail, odeslane, onOdeslano, uZakaznika, onUZakaznika, poznamky, onPoznamky, otevritNabidku }) {
   const cfg = value || PRAZDNA_FVE();
   const set = (patch) => onChange({ ...cfg, ...patch });
   const setItem = (key, patch) => onChange({ ...cfg, [key]: { ...cfg[key], ...patch } });
@@ -192,6 +192,9 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
   const [cenik, setCenik] = useState(null); // { panely: [...], ... }
   // Listy jako v konfigurátoru SEFY: Konfigurátor · Nabídka · Ceník (jen admin)
   const [list, setList] = useState("konfigurator");
+  // Tlačítko „Náhled“ v liště Nacenění přepne na záložku nabídky (počítadlo kliknutí)
+  const [videnaZadost, setVidenaZadost] = useState(otevritNabidku);
+  if (otevritNabidku !== videnaZadost) { setVidenaZadost(otevritNabidku); setList("nabidka"); }
   const [savingCenik, setSavingCenik] = useState(false);
   const [newZahrnuto, setNewZahrnuto] = useState("");
   const [newNezahrnuto, setNewNezahrnuto] = useState("");

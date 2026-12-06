@@ -12,7 +12,7 @@
 
 import { useEffect, useState } from "react";
 import { supabase } from "./supabase.js";
-import { REA_FIRMY_KEY, REA_CASTI, sazbaRadku, vypocetRea, hodSazbaRea, koefStrechyRea } from "./reaVypocet.js";
+import { REA_FIRMY_KEY, REA_CASTI, sazbaRadku, vypocetRea, hodSazbaRea, koefStrechyRea, prevzitPravidla } from "./reaVypocet.js";
 
 const TYPY = [
   { id: "jednotka", nazev: "za jednotku" },
@@ -26,22 +26,7 @@ const MNOZSTEVNI = ["jednotka", "pasmo", "hodiny"];
 const novyId = () => Math.random().toString(36).slice(2, 9);
 const fmtKc = (v) => (Math.round(Number(v) || 0)).toLocaleString("cs-CZ") + " Kč";
 
-const prevzitPravidla = (firma, predchozi) => { const stare = predchozi?.radky || []; return {
-  firmaId: firma.id,
-  firmaNazev: firma.nazev,
-  minimum: firma.minimum ?? "",
-  hodinoveSazby: firma.hodinoveSazby || [],
-  druhId: (firma.hodinoveSazby || []).some((d) => d.id === predchozi?.druhId) ? predchozi.druhId : firma.hodinoveSazby?.[0]?.id || "",
-  strechy: firma.strechy || [],
-  strechaId: (firma.strechy || []).some((x) => x.id === predchozi?.strechaId) ? predchozi.strechaId : firma.strechy?.[0]?.id || "",
-  vlastni: predchozi?.vlastni || [],
-  material: predchozi?.material ?? "",
-  radky: (firma.pravidla || []).map((p) => {
-    const s = stare.find((x) => x.pravidloId === p.id);
-    return { id: novyId(), pravidloId: p.id, nazev: p.nazev, typ: p.typ, jednotka: p.jednotka, sazba: p.sazba, cast: p.cast, hladiny: MNOZSTEVNI.includes(p.typ) ? (p.hladiny || []) : [],
-      mnozstvi: s?.mnozstvi ?? "", zapnuto: s ? !!s.zapnuto : p.typ === "pausal" && p.vychoziZapnuto !== false };
-  }),
-}; };
+
 
 export default function ReaKalkulacka({ value, onChange, currentUser, S, onDoSekci }) {
   const [firmy, setFirmy] = useState(null);
