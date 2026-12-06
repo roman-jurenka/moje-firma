@@ -108,26 +108,85 @@ function IframeAutoVyska({ html }) {
     style={{ width: 1, minWidth: "100%", maxWidth: "100%", height: vyska, border: "none", background: "#fff", display: "block" }} />;
 }
 
+// Přílohy: klik = náhled přímo v appce (PDF, obrázky, text), jinak rovnou stažení.
+// Soubor se nejdřív stáhne z úložiště a otevře jako blob — nic se neotevírá v novém okně,
+// takže to neblokuje prohlížeč ani nainstalovaná appka na telefonu.
+const lzeZobrazit = (p) => /^(application\/pdf|image\/|text\/plain)/.test(p.typ || "") || /\.(pdf|png|jpe?g|gif|webp|txt)$/i.test(p.nazev || "");
+const typPodleNazvu = (p) => p.typ && p.typ !== "application/octet-stream" ? p.typ
+  : /\.pdf$/i.test(p.nazev) ? "application/pdf" : /\.png$/i.test(p.nazev) ? "image/png" : /\.jpe?g$/i.test(p.nazev) ? "image/jpeg"
+    : /\.gif$/i.test(p.nazev) ? "image/gif" : /\.webp$/i.test(p.nazev) ? "image/webp" : /\.txt$/i.test(p.nazev) ? "text/plain" : p.typ || "application/octet-stream";
+const stahnoutBlob = (url, nazev) => {
+  const a = document.createElement("a");
+  a.href = url; a.download = nazev || "priloha"; a.rel = "noopener";
+  document.body.appendChild(a); a.click(); a.remove();
+};
+
 function Prilohy({ prilohy }) {
+  const [nahled, setNahled] = useState(null); // { p, url, typ }
+  const [nacitam, setNacitam] = useState(null);
   const viditelne = (prilohy || []).filter((p) => !p.cid || !p.typ?.startsWith("image/"));
+  useEffect(() => () => { if (nahled?.url) URL.revokeObjectURL(nahled.url); }, [nahled]);
   if (!viditelne.length) return null;
-  const otevri = async (p) => {
-    if (!p.cesta) { alert("Příloha je příliš velká — otevřete ji ve webmailu."); return; }
-    const { data, error } = await supabase.storage.from("posta").createSignedUrl(p.cesta, 600, { download: p.nazev });
-    if (error) { alert("Přílohu se nepodařilo otevřít: " + error.message); return; }
-    window.open(data.signedUrl, "_blank", "noopener");
+  const nacti = async (p) => {
+    if (!p.cesta) { alert("Příloha je příliš velká — otevřete ji ve webmailu."); return null; }
+    setNacitam(p.cesta);
+    const { data, error } = await supabase.storage.from("posta").download(p.cesta);
+    setNacitam(null);
+    if (error || !data) { alert("Přílohu se nepodařilo načíst: " + (error?.message || "neznámá chyba")); return null; }
+    const typ = typPodleNazvu(p);
+    return { url: URL.createObjectURL(new Blob([data], { type: typ })), typ };
   };
+  const otevri = async (p) => {
+    const r = await nacti(p);
+    if (!r) return;
+    if (lzeZobrazit(p)) setNahled({ p, ...r });
+    else { stahnoutBlob(r.url, p.nazev); setTimeout(() => URL.revokeObjectURL(r.url), 60000); }
+  };
+  const stahni = async (p, e) => {
+    e.stopPropagation();
+    const r = nahled?.p === p ? nahled : await nacti(p);
+    if (!r) return;
+    stahnoutBlob(r.url, p.nazev);
+    if (nahled?.p !== p) setTimeout(() => URL.revokeObjectURL(r.url), 60000);
+  };
+  const tl = { border: `1px solid ${barvy.okraj}`, borderRadius: 8, background: "#fff", padding: "6px 12px", cursor: "pointer", fontFamily: pismo, fontSize: 13, color: barvy.text, display: "inline-flex", alignItems: "center", gap: 6 };
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "12px 0" }}>
-      {viditelne.map((p, i) => (
-        <button key={i} type="button" onClick={() => otevri(p)} title="Stáhnout přílohu"
-          style={{ display: "flex", alignItems: "center", gap: 8, border: `1px solid ${barvy.okraj}`, borderRadius: 8, background: "#fff", padding: "6px 10px", cursor: "pointer", fontFamily: pismo, fontSize: 12.5, color: barvy.text, maxWidth: 260 }}>
-          <i className={`ti ${p.typ === "application/pdf" ? "ti-file-type-pdf" : p.typ?.startsWith("image/") ? "ti-photo" : "ti-paperclip"}`} style={{ fontSize: 18, color: barvy.primarni }} />
-          <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.nazev}</span>
-          <span style={{ color: barvy.textSlaby, flexShrink: 0 }}>{fmtVelikost(p.velikost || 0)}</span>
-        </button>
-      ))}
-    </div>
+    <>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "12px 0" }}>
+        {viditelne.map((p, i) => (
+          <div key={i} style={{ display: "flex", alignItems: "stretch", border: `1px solid ${barvy.okraj}`, borderRadius: 8, background: "#fff", maxWidth: 300, overflow: "hidden" }}>
+            <button type="button" onClick={() => otevri(p)} title={lzeZobrazit(p) ? "Zobrazit přílohu" : "Stáhnout přílohu"} disabled={nacitam === p.cesta}
+              style={{ display: "flex", alignItems: "center", gap: 8, border: "none", background: "none", padding: "6px 10px", cursor: nacitam === p.cesta ? "wait" : "pointer", fontFamily: pismo, fontSize: 12.5, color: barvy.text, minWidth: 0 }}>
+              <i className={`ti ${p.typ === "application/pdf" ? "ti-file-type-pdf" : p.typ?.startsWith("image/") ? "ti-photo" : "ti-paperclip"}`} style={{ fontSize: 18, color: barvy.primarni }} />
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.nazev}</span>
+              <span style={{ color: barvy.textSlaby, flexShrink: 0 }}>{nacitam === p.cesta ? "načítám…" : fmtVelikost(p.velikost || 0)}</span>
+            </button>
+            <button type="button" onClick={(e) => stahni(p, e)} title="Stáhnout do počítače / telefonu" aria-label={`Stáhnout ${p.nazev}`}
+              style={{ border: "none", borderLeft: `1px solid ${barvy.okraj}`, background: barvy.pozadi, padding: "0 10px", cursor: "pointer", color: barvy.primarni }}>
+              <i className="ti ti-download" style={{ fontSize: 16 }} />
+            </button>
+          </div>
+        ))}
+      </div>
+      {nahled && (
+        <div role="dialog" aria-modal="true" aria-label={`Příloha ${nahled.p.nazev}`} onClick={() => setNahled(null)}
+          style={{ position: "fixed", inset: 0, background: "rgba(15,23,42,.6)", zIndex: 1200, display: "flex", alignItems: "center", justifyContent: "center", padding: 12 }}>
+          <div onClick={(e) => e.stopPropagation()} style={{ background: "#fff", borderRadius: 12, width: "min(1000px, 100%)", height: "min(92vh, 1200px)", display: "flex", flexDirection: "column", overflow: "hidden", fontFamily: pismo }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 14px", borderBottom: `1px solid ${barvy.okraj}`, flexWrap: "wrap" }}>
+              <b style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", fontSize: 14 }}>{nahled.p.nazev}</b>
+              <button type="button" style={tl} onClick={(e) => stahni(nahled.p, e)}><i className="ti ti-download" /> Stáhnout</button>
+              <a href={nahled.url} target="_blank" rel="noopener noreferrer" style={{ ...tl, textDecoration: "none" }}><i className="ti ti-external-link" /> Nová karta</a>
+              <button type="button" style={tl} onClick={() => setNahled(null)} aria-label="Zavřít náhled"><i className="ti ti-x" /></button>
+            </div>
+            <div style={{ flex: 1, minHeight: 0, background: barvy.pozadi, display: "flex", alignItems: "center", justifyContent: "center" }}>
+              {nahled.typ.startsWith("image/")
+                ? <img src={nahled.url} alt={nahled.p.nazev} style={{ maxWidth: "100%", maxHeight: "100%", objectFit: "contain" }} />
+                : <iframe title={nahled.p.nazev} src={nahled.url} style={{ width: "100%", height: "100%", border: "none", background: "#fff" }} />}
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
