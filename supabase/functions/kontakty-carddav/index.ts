@@ -19,7 +19,7 @@ const HOST = "rbnqulgmywtvuryabzjc.supabase.co";
 const BASE = "/functions/v1/kontakty-carddav";
 const KNIHA = `${BASE}/ab/kontakty/`;
 // Změna verze přinutí telefony stáhnout všechny kontakty znovu (např. po opravě formátu odpovědi).
-const VERZE = "v2";
+const VERZE = "v3";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -98,7 +98,73 @@ async function profilZBasic(req: Request) {
 }
 
 // ── Kontakty ────────────────────────────────────────────────────────────────
-type Karta = { uid: string; vcard: string; etag: string };
+type Foto = { jmeno: string; obec: string; zakazka: string; pozn: string; krok: string };
+type Karta = { uid: string; vcard: string; etag: string; foto: Foto };
+
+// ── Fotka kontaktu: bílá „karta“ s popisem, kterou iPhone ukáže u kontaktu (a při hovoru) ──
+// Vykresluje se jen při stahování karet (multiget/GET); obsah plyne z údajů, které už jsou ve vCard,
+// takže etag (z textu vCard) se změní vždy, když by se změnila i fotka.
+let pisma: Promise<{ b: Uint8Array; r: Uint8Array }> | null = null;
+const PISMO = "https://cdn.jsdelivr.net/gh/googlefonts/roboto@main/src/hinted/";
+function nactiPisma() {
+  if (!pisma) {
+    pisma = Promise.all(["Roboto-Bold.ttf", "Roboto-Regular.ttf"].map(async (f) => {
+      const r = await fetch(PISMO + f);
+      if (!r.ok) throw new Error("písmo " + f + " " + r.status);
+      return new Uint8Array(await r.arrayBuffer());
+    })).then(([b, r]) => ({ b, r }));
+    pisma.catch(() => { pisma = null; });
+  }
+  return pisma;
+}
+const fotoCache = new Map<string, string>();
+async function fotka(f: Foto): Promise<string | null> {
+  const klic = JSON.stringify(f);
+  const hotova = fotoCache.get(klic);
+  if (hotova) return hotova;
+  try {
+    const { Image, TextLayout } = await import("https://deno.land/x/imagescript@1.3.0/mod.ts");
+    const { b, r } = await nactiPisma();
+    const S = 640, W = 470; // čtverec; text drží uprostřed, aby ho neořízl kruh
+    const img = new Image(S, S).fill(0xffffffff);
+    const bloky: { t: string; font: Uint8Array; vel: number; barva: number; mez: number }[] = [
+      { t: f.jmeno, font: b, vel: 50, barva: 0x111827ff, mez: 6 },
+      { t: f.obec, font: r, vel: 34, barva: 0x6b7280ff, mez: 18 },
+      { t: f.zakazka, font: b, vel: 30, barva: 0x1d4ed8ff, mez: 22 },
+      { t: f.pozn, font: r, vel: 32, barva: 0x111827ff, mez: 14 },
+      { t: f.krok ? "Další krok: " + f.krok : "", font: r, vel: 28, barva: 0xb45309ff, mez: 0 },
+    ].filter((x) => x.t);
+    const obr = await Promise.all(bloky.map(async (x) => ({ ...x, i: await Image.renderText(x.font, x.vel, x.t, x.barva, new TextLayout({ maxWidth: W, wrapStyle: "word", horizontalAlign: "middle" })) })));
+    // Moc dlouhé bloky ořízni na výšku, ať se vše vejde
+    for (const o of obr) if (o.i.height > o.vel * 4.2) o.i = o.i.crop(0, 0, o.i.width, Math.round(o.vel * 4.2));
+    const vyska = obr.reduce((s, o) => s + o.i.height + o.mez, 0);
+    let y = Math.max(40, Math.round((S - vyska) / 2));
+    for (const o of obr) {
+      if (y + o.i.height > S - 30) break;
+      img.composite(o.i, Math.round((S - o.i.width) / 2), y);
+      y += o.i.height + o.mez;
+    }
+    const jpg = await img.encodeJPEG(82);
+    let bin = "";
+    for (let i = 0; i < jpg.length; i += 0x8000) bin += String.fromCharCode(...jpg.subarray(i, i + 0x8000));
+    const b64 = btoa(bin);
+    if (fotoCache.size > 500) fotoCache.clear();
+    fotoCache.set(klic, b64);
+    return b64;
+  } catch (e) {
+    console.error("fotka", (e as Error).message);
+    return null;
+  }
+}
+// vCard s fotkou (řádek PHOTO zalomený po 74 znacích podle vCard 3.0)
+async function sFotkou(k: Karta) {
+  const b64 = await fotka(k.foto);
+  if (!b64) return k.vcard;
+  const radek = "PHOTO;ENCODING=b;TYPE=JPEG:" + b64;
+  const kusy: string[] = [];
+  for (let i = 0; i < radek.length; i += 74) kusy.push((i ? " " : "") + radek.slice(i, i + 74));
+  return k.vcard.replace("END:VCARD\r\n", kusy.join("\r\n") + "\r\nEND:VCARD\r\n");
+}
 
 async function karty(): Promise<Karta[]> {
   const [{ data: cust }, { data: zak }, { data: pozn }] = await Promise.all([
@@ -164,7 +230,11 @@ async function karty(): Promise<Karta[]> {
       "CATEGORIES:ProudOS",
       "END:VCARD",
     ].filter(Boolean).join("\r\n") + "\r\n";
-    out.push({ uid, vcard: v, etag: `"${(await sha256(VERZE + v)).slice(0, 24)}"` });
+    out.push({ uid, vcard: v, etag: `"${(await sha256(VERZE + v)).slice(0, 24)}"`, foto: {
+      jmeno: jmeno.trim(), obec: odkud, zakazka: typFaze,
+      pozn: posledni ? `${datumCz(posledni.datum || posledni.created_at)} ${zkrat(String(posledni.text).replace(/\s+/g, " ").trim(), 120)}` : "",
+      krok: hlavni?.stav === "otevrena" && krok ? zkrat(krok, 70) : "",
+    } });
   };
 
   const podleZak = new Map<number, Z[]>();
@@ -195,7 +265,7 @@ const resp = (href: string, props: string) => `<d:response><d:href>${xml(href)}<
 const principalProps = `<d:current-user-principal><d:href>${BASE}/p/</d:href></d:current-user-principal><d:principal-URL><d:href>${BASE}/p/</d:href></d:principal-URL><card:addressbook-home-set><d:href>${BASE}/ab/</d:href></card:addressbook-home-set><d:displayname>ProudOS</d:displayname>`;
 const jenCteni = `<d:current-user-privilege-set><d:privilege><d:read/></d:privilege><d:privilege><d:read-current-user-privilege-set/></d:privilege></d:current-user-privilege-set>`;
 const knihaProps = (ctag: string) => `<d:resourcetype><d:collection/><card:addressbook/></d:resourcetype><d:displayname>ProudOS – zákazníci</d:displayname><cs:getctag>${ctag}</cs:getctag><d:getetag>"${ctag}"</d:getetag><d:supported-report-set><d:supported-report><d:report><card:addressbook-multiget/></d:report></d:supported-report><d:supported-report><d:report><card:addressbook-query/></d:report></d:supported-report></d:supported-report-set>${jenCteni}<d:current-user-principal><d:href>${BASE}/p/</d:href></d:current-user-principal>`;
-const kartaProps = (k: Karta, data = false) => `<d:getetag>${xml(k.etag)}</d:getetag><d:getcontenttype>text/vcard; charset=utf-8</d:getcontenttype><d:resourcetype/>${jenCteni}${data ? `<card:address-data>${xml(k.vcard)}</card:address-data>` : ""}`;
+const kartaProps = (k: Karta, data?: string) => `<d:getetag>${xml(k.etag)}</d:getetag><d:getcontenttype>text/vcard; charset=utf-8</d:getcontenttype><d:resourcetype/>${jenCteni}${data ? `<card:address-data>${xml(data)}</card:address-data>` : ""}`;
 
 async function carddav(req: Request, rel: string) {
   const m = req.method.toUpperCase();
@@ -211,7 +281,7 @@ async function carddav(req: Request, rel: string) {
     const uid = rel.match(/^\/ab\/kontakty\/([\w-]+)\.vcf$/)?.[1];
     const k = vse.find((x) => x.uid === uid);
     if (!k) return new Response("Nenalezeno", { status: 404 });
-    return new Response(m === "HEAD" ? null : k.vcard, { headers: { "Content-Type": "text/vcard; charset=utf-8", ETag: k.etag } });
+    return new Response(m === "HEAD" ? null : await sFotkou(k), { headers: { "Content-Type": "text/vcard; charset=utf-8", ETag: k.etag } });
   }
 
   if (m === "PROPFIND") {
@@ -249,12 +319,12 @@ async function carddav(req: Request, rel: string) {
         try { cesta = decodeURIComponent(h); } catch { /* nech jak je */ }
         const uid = cesta.match(/([\w-]+)\.vcf$/)?.[1];
         const k = vse.find((x) => x.uid === uid);
-        o.push(k ? resp(h, kartaProps(k, true)) : `<d:response><d:href>${xml(h)}</d:href><d:status>HTTP/1.1 404 Not Found</d:status></d:response>`);
+        o.push(k ? resp(h, kartaProps(k, await sFotkou(k))) : `<d:response><d:href>${xml(h)}</d:href><d:status>HTTP/1.1 404 Not Found</d:status></d:response>`);
       }
       console.log("multiget", hrefy.length, "nalezeno", o.filter((x) => x.includes("200 OK")).length);
       return multistatus(o);
     }
-    if (/addressbook-query/i.test(telo)) return multistatus(vse.map((k) => resp(`${KNIHA}${k.uid}.vcf`, kartaProps(k, true))));
+    if (/addressbook-query/i.test(telo)) { const o: string[] = []; for (const k of vse) o.push(resp(`${KNIHA}${k.uid}.vcf`, kartaProps(k, await sFotkou(k)))); return multistatus(o); }
     return new Response("Nepodporováno", { status: 501 });
   }
 
@@ -322,6 +392,13 @@ Deno.serve(async (req) => {
       return new Response(mobileconfig(t.stazeni_token, p?.name || ""), {
         headers: { "Content-Type": "application/x-apple-aspen-config", "Content-Disposition": 'attachment; filename="ProudOS-kontakty.mobileconfig"', "Cache-Control": "no-store" },
       });
+    }
+
+    // Ukázka fotky s vymyšlenými údaji (bez přihlášení, žádná data zákazníků)
+    if (m === "GET" && rel.startsWith("/ukazka-foto")) {
+      const b64 = await fotka({ jmeno: "Jan Novák", obec: "Olomouc", zakazka: "FVE nabídka", pozn: "6. 12. Chce baterii 10 kWh, rozhodne se do Vánoc, volat po 15. hodině", krok: "Poslat upravenou nabídku" });
+      if (!b64) return new Response("Fotku se nepodařilo vykreslit", { status: 500 });
+      return new Response(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), { headers: { "Content-Type": "image/jpeg", "Cache-Control": "no-store" } });
     }
 
     // Správa z aplikace
