@@ -672,6 +672,87 @@ async function volejAuto(akce, extra = {}) {
   return data;
 }
 
+// Kontakty zákazníků v iPhonu: Edge Function `kontakty-carddav` (CardDAV jen pro čtení).
+// Admin si vytvoří jednorázový odkaz na profil (.mobileconfig), iPhone pak kontakty stahuje sám.
+async function volejKontakty(akce) {
+  const { data, error } = await supabase.functions.invoke("kontakty-carddav", { body: { akce } });
+  if (error) {
+    let msg = error.message;
+    try { const j = await error.context.json(); msg = j.chyba || msg; } catch { /* obecná zpráva */ }
+    return { ok: false, chyba: msg };
+  }
+  return data;
+}
+
+function KontaktyIphone({ onInfo }) {
+  const [stav, setStav] = useState(null);
+  const [odkaz, setOdkaz] = useState(null);
+  const [qr, setQr] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const ios = jeIOS();
+
+  const nacti = useCallback(async () => setStav(await volejKontakty("stav")), []);
+  useEffect(() => { const t = setTimeout(nacti, 0); return () => clearTimeout(t); }, [nacti]);
+
+  const novy = async () => {
+    if (stav?.aktivni && !confirm("Vytvořit nový odkaz? Dosavadní přístup v telefonu přestane fungovat (profil pak smaž a nainstaluj nový).")) return;
+    setBusy(true); onInfo(null);
+    const r = await volejKontakty("novy");
+    setBusy(false);
+    if (!r?.ok) { onInfo({ ok: false, text: r?.chyba || "Nepovedlo se." }); return; }
+    setOdkaz(r.odkaz);
+    try { const QR = (await import("qrcode")).default; setQr(await QR.toDataURL(r.odkaz, { width: 220, margin: 1 })); } catch { setQr(null); }
+    nacti();
+  };
+  const zrusit = async () => {
+    if (!confirm("Zrušit přístup? Kontakty ProudOS v telefonu přestanou se aktualizovat (profil pak smaž v Nastavení → Obecné → Správa VPN a zařízení).")) return;
+    setBusy(true);
+    const r = await volejKontakty("zrusit");
+    setBusy(false); setOdkaz(null); setQr(null);
+    onInfo(r?.ok ? { ok: true, text: "Přístup zrušen." } : { ok: false, text: r?.chyba || "Nepovedlo se." });
+    nacti();
+  };
+
+  return (
+    <div style={card}>
+      <div style={cardLabel}>Kontakty zákazníků v iPhonu</div>
+      <div style={{ fontSize: 13, color: "#475569", lineHeight: 1.5 }}>
+        Když ti zavolá zákazník, kterého nemáš uloženého, iPhone ukáže jeho jméno a krátce, co se s ním naposledy řešilo
+        (např. „Jan Novák · poslána nabídka 9,6 kWp“). V kartě kontaktu je zakázka, fáze, další krok a poslední poznámky.
+        Kontakty jsou v Kontaktech jako samostatný účet „ProudOS“, jen pro čtení, a aktualizují se samy.
+      </div>
+      {stav && (
+        <div style={{ fontSize: 12, color: "#64748b", marginTop: 8 }}>
+          {stav.ok === false ? `Stav nejde zjistit: ${stav.chyba}` : <>
+            Kontaktů s telefonem: <b>{stav.pocet}</b>.{" "}
+            {stav.aktivni ? <>Přístup vytvořen {fmtCas(stav.aktivni.created_at)}{stav.aktivni.posledni_pouziti ? `, telefon naposledy stahoval ${fmtCas(stav.aktivni.posledni_pouziti)}` : ", telefon zatím nestahoval"}.</> : "Zatím není nastaveno."}
+          </>}
+        </div>
+      )}
+      <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+        <button style={btnPrimary} disabled={busy} onClick={novy}>{busy ? "Chvilku…" : stav?.aktivni ? "Nový odkaz do iPhonu" : "Nastavit v iPhonu"}</button>
+        {stav?.aktivni && <button style={btnGhost} disabled={busy} onClick={zrusit}>Zrušit přístup</button>}
+      </div>
+      {odkaz && (
+        <div style={{ marginTop: 12, padding: 12, borderRadius: 8, background: "#f0f9ff", border: "1px solid #bae6fd", fontSize: 13, color: "#0c4a6e", lineHeight: 1.6 }}>
+          {ios
+            ? <a href={odkaz} target="_blank" rel="noreferrer" style={{ ...btnPrimary, display: "inline-block", textDecoration: "none", marginBottom: 8 }}>⬇ Stáhnout profil do tohoto iPhonu</a>
+            : <div style={{ display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap", marginBottom: 8 }}>
+                {qr && <img src={qr} alt="QR kód s odkazem na profil" width={160} height={160} style={{ borderRadius: 6, background: "#fff" }} />}
+                <div>Naskenuj QR kód <b>fotoaparátem iPhonu</b> a otevři odkaz v Safari.</div>
+              </div>}
+          <ol style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+            <li>Safari se zeptá, jestli povolit stažení profilu → <b>Povolit</b>.</li>
+            <li>Otevři <b>Nastavení</b> → nahoře „Profil stažen“ → <b>Instalovat</b> (zadáš kód telefonu).</li>
+            <li>Hotovo. Kontakty se načtou během pár minut; v aplikaci Kontakty → Seznamy uvidíš „ProudOS“.</li>
+          </ol>
+          <div style={{ fontSize: 12, color: "#64748b", marginTop: 6 }}>Odkaz platí 15 minut a jde použít jen jednou. Když nevyjde, vytvoř nový.</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AutomatizaceTab({ nast, onSave, onInfo }) {
   const [a, setA] = useState(null);
   const [email, setEmail] = useState("");
@@ -790,6 +871,8 @@ function AutomatizaceTab({ nast, onSave, onInfo }) {
           }}>{busy === "ucetni" ? "Posílám…" : "Poslat účetní teď"}</button>
         </div>
       </div>
+
+      <KontaktyIphone onInfo={onInfo} />
 
       <div style={card}>
         <div style={cardLabel}>Běží samo</div>
