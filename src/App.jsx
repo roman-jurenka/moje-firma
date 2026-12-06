@@ -945,6 +945,13 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
   const [modal, setModal] = useState(null);
   const [loading, setLoading] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Sbalené skupiny menu (pamatuje se v prohlížeči); skupina s otevřenou stránkou je vždy rozbalená.
+  const [sbaleneSkupiny, setSbaleneSkupiny] = useState(() => { try { return JSON.parse(localStorage.getItem("menu_sbalene") || "[]"); } catch { return []; } });
+  const prepnoutSkupinu = (g) => setSbaleneSkupiny((p) => {
+    const n = p.includes(g) ? p.filter((x) => x !== g) : [...p, g];
+    try { localStorage.setItem("menu_sbalene", JSON.stringify(n)); } catch { /* bez úložiště */ }
+    return n;
+  });
   // Přehled vedení: „Můj den“ (příchod/odchod, moje zakázky) ↔ „Přehled firmy“
   const [prehledFirmy, setPrehledFirmy] = useState(() => { try { return localStorage.getItem("proudos_prehled_firmy") === "1"; } catch { return false; } });
   const prepnoutPrehled = (v) => { setPrehledFirmy(v); try { localStorage.setItem("proudos_prehled_firmy", v ? "1" : "0"); } catch { /* bez paměti */ } };
@@ -1560,17 +1567,29 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
           </div>
         </div>
 
-        {groups.map(g => (
+        {groups.map(g => {
+          const polozky = visibleNav.filter(n => n.group === g);
+          const sAktivni = polozky.some(n => jeAktivniNav(n.id, tab));
+          const sbalena = sbaleneSkupiny.includes(g) && !sAktivni;
+          const odznak = polozky.some(n => n.id === "posta") ? postaNeprectene : 0;
+          return (
           <div key={g}>
-            <div style={S.groupLabel}>{g}</div>
-            {visibleNav.filter(n => n.group === g).map(n => (
+            <button type="button" className="menu-skupina" aria-expanded={!sbalena} onClick={() => prepnoutSkupinu(g)}
+              title={sAktivni ? "Skupina s otevřenou stránkou zůstává rozbalená" : sbalena ? "Rozbalit" : "Sbalit"}
+              style={{ ...S.groupLabel, display: "flex", alignItems: "center", gap: 6, width: "100%", background: "none", border: "none", cursor: "pointer", fontFamily: "inherit", textAlign: "left" }}>
+              <span style={{ flex: 1 }}>{g}</span>
+              {sbalena && odznak > 0 && <span style={{ background: "#F5821F", color: "#fff", borderRadius: 10, padding: "0 6px", fontSize: 10, fontWeight: 700, lineHeight: "16px", letterSpacing: 0 }}>{odznak}</span>}
+              <i className="ti ti-chevron-down" aria-hidden="true" style={{ fontSize: 13, transition: "transform .15s", transform: sbalena ? "rotate(-90deg)" : "none", opacity: sAktivni ? 0.35 : 0.8 }}></i>
+            </button>
+            {!sbalena && polozky.map(n => (
               <div key={n.id} style={S.navItem(jeAktivniNav(n.id, tab))} onClick={() => { setTab(n.id); setSearch(""); setSidebarOpen(false); }}>
                 <i className={`ti ${n.icon}`} style={{ fontSize: 16, width: 18, textAlign: "center" }} aria-hidden="true"></i> {n.label}
                 {n.id === "posta" && postaNeprectene > 0 && <span style={{ marginLeft: "auto", background: "#F5821F", color: "#fff", borderRadius: 10, padding: "0 7px", fontSize: 11, fontWeight: 700, lineHeight: "18px" }} aria-label={`${postaNeprectene} nepřečtených`}>{postaNeprectene}</span>}
               </div>
             ))}
           </div>
-        ))}
+          );
+        })}
 
         {/* Notifikace + Logout */}
         <div style={{ marginTop: "auto", padding: "12px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
