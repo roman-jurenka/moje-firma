@@ -372,7 +372,7 @@ async function leadText(z: Lead) {
     telefon ? `Pokud spěcháte, zavolejte nám nebo napište přes WhatsApp na tel. ${telefon}${kdo ? ` (${kdo})` : ""}.` : "",
     email ? `${telefon ? "Můžete také psát" : "Pokud spěcháte, napište nám"} na e-mail ${email}.` : "",
   ].filter(Boolean);
-  const podpis = [kdo, "Jurenka elektro s.r.o.", telefon ? `tel. a WhatsApp: ${telefon}` : "", email ? `e-mail: ${email}` : "", f.www || ""].filter(Boolean);
+  const podpis = [kdo, "Jurenka elektro s.r.o."].filter(Boolean);
   const text = [
     "Dobrý den,", "",
     `děkujeme za Váš zájem o ${co}. Vaši poptávku jsme přijali.`,
