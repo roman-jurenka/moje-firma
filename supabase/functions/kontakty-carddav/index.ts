@@ -18,6 +18,8 @@ const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SE
 const HOST = "rbnqulgmywtvuryabzjc.supabase.co";
 const BASE = "/functions/v1/kontakty-carddav";
 const KNIHA = `${BASE}/ab/kontakty/`;
+// Změna verze přinutí telefony stáhnout všechny kontakty znovu (např. po opravě formátu odpovědi).
+const VERZE = "v2";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -158,7 +160,7 @@ async function karty(): Promise<Karta[]> {
       "CATEGORIES:ProudOS",
       "END:VCARD",
     ].filter(Boolean).join("\r\n") + "\r\n";
-    out.push({ uid, vcard: v, etag: `"${(await sha256(v)).slice(0, 24)}"` });
+    out.push({ uid, vcard: v, etag: `"${(await sha256(VERZE + v)).slice(0, 24)}"` });
   };
 
   const podleZak = new Map<number, Z[]>();
@@ -197,8 +199,9 @@ async function carddav(req: Request, rel: string) {
     return new Response("Kontakty z ProudOS jsou jen pro čtení — upravuj je v aplikaci.", { status: 403 });
   }
   const hloubka = req.headers.get("depth") || "0";
+  console.log(m, rel, "depth", hloubka, req.headers.get("user-agent") || "");
   const vse = rel.startsWith("/ab/kontakty") ? await karty() : [];
-  const ctag = rel.startsWith("/ab/") ? (await sha256(vse.map((k) => k.etag).join(""))).slice(0, 24) : "";
+  const ctag = rel.startsWith("/ab/") ? (await sha256(VERZE + vse.map((k) => k.etag).join(""))).slice(0, 24) : "";
 
   if (m === "GET" || m === "HEAD") {
     const uid = rel.match(/^\/ab\/kontakty\/([\w-]+)\.vcf$/)?.[1];
@@ -215,7 +218,7 @@ async function carddav(req: Request, rel: string) {
       const o = [resp(`${BASE}/ab/`, `<d:resourcetype><d:collection/></d:resourcetype><d:displayname>Adresáře</d:displayname><d:current-user-principal><d:href>${BASE}/p/</d:href></d:current-user-principal>`)];
       if (hloubka !== "0") {
         const kk = await karty();
-        o.push(resp(KNIHA, knihaProps((await sha256(kk.map((k) => k.etag).join(""))).slice(0, 24))));
+        o.push(resp(KNIHA, knihaProps((await sha256(VERZE + kk.map((k) => k.etag).join(""))).slice(0, 24))));
       }
       return multistatus(o);
     }
@@ -232,14 +235,19 @@ async function carddav(req: Request, rel: string) {
 
   if (m === "REPORT") {
     const telo = await req.text();
+    console.log("REPORT", telo.slice(0, 600).replace(/\s+/g, " "));
     if (/addressbook-multiget/i.test(telo)) {
-      const hrefy = [...telo.matchAll(/<(?:\w+:)?href>([^<]+)<\/(?:\w+:)?href>/gi)].map((x) => decodeURIComponent(x[1].trim()));
+      // iPhone píše href i s atributy (<A:href xmlns:A="DAV:">) a někdy jako celou adresu; odpovídáme stejným zápisem.
+      const hrefy = [...telo.matchAll(/<(?:[\w-]+:)?href(?:\s[^>]*)?>([^<]+)<\/(?:[\w-]+:)?href>/gi)].map((x) => x[1].trim());
       const o: string[] = [];
       for (const h of hrefy) {
-        const uid = h.match(/([\w-]+)\.vcf$/)?.[1];
+        let cesta = h;
+        try { cesta = decodeURIComponent(h); } catch { /* nech jak je */ }
+        const uid = cesta.match(/([\w-]+)\.vcf$/)?.[1];
         const k = vse.find((x) => x.uid === uid);
-        o.push(k ? resp(`${KNIHA}${k.uid}.vcf`, kartaProps(k, true)) : `<d:response><d:href>${xml(h)}</d:href><d:status>HTTP/1.1 404 Not Found</d:status></d:response>`);
+        o.push(k ? resp(h, kartaProps(k, true)) : `<d:response><d:href>${xml(h)}</d:href><d:status>HTTP/1.1 404 Not Found</d:status></d:response>`);
       }
+      console.log("multiget", hrefy.length, "nalezeno", o.filter((x) => x.includes("200 OK")).length);
       return multistatus(o);
     }
     if (/addressbook-query/i.test(telo)) return multistatus(vse.map((k) => resp(`${KNIHA}${k.uid}.vcf`, kartaProps(k, true))));
