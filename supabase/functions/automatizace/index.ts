@@ -392,7 +392,8 @@ async function leadText(z: Lead) {
   const jmenoZak = String((c as { name?: string } | null)?.name || z.jmeno_vzor || "").replace(/\s+/g, " ").trim();
   const o = obch as { name: string | null; phone: string | null; email: string | null } | null;
   const telefon = String(o?.phone || f.mobil || f.tel || "").trim();
-  const email = String(o?.email || f.email || Deno.env.get("SMTP_FROM")?.replace(/^.*<|>.*$/g, "") || "").trim();
+  // Zákazníkům vždy firemní info@ (ne osobní e-mail obchodníka ani adresa odesílací schránky)
+  const email = "info@jurenkaelektro.cz";
   const kdo = o?.name || "";
   // WhatsApp na stejné číslo (wa.me chce číslo s předvolbou, bez + a mezer)
   const cisla = telefon.replace(/\D/g, "");
