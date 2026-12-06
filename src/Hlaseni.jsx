@@ -678,6 +678,7 @@ function AutomatizaceTab({ nast, onSave, onInfo }) {
   const [busy, setBusy] = useState(null);
   const [nahled, setNahled] = useState(null);
   const [nahledLead, setNahledLead] = useState(null);
+  const [podpisHtml, setPodpisHtml] = useState("");
   const [beh, setBeh] = useState([]);
 
   const nacti = useCallback(async () => {
@@ -686,7 +687,7 @@ function AutomatizaceTab({ nast, onSave, onInfo }) {
       supabase.from("automatizace_beh").select("klic, created_at, vysledek").order("created_at", { ascending: false }).limit(8),
     ]);
     const v = data?.value || {};
-    setA(v); setEmail(v.ucetni_email || ""); setBeh(b || []);
+    setA(v); setEmail(v.ucetni_email || ""); setPodpisHtml(v.podpis_html || ""); setBeh(b || []);
   }, []);
   useEffect(() => { const t = setTimeout(nacti, 0); return () => clearTimeout(t); }, [nacti]);
 
@@ -728,13 +729,31 @@ function AutomatizaceTab({ nast, onSave, onInfo }) {
         <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
           <button style={btnGhost} disabled={!!busy} onClick={async () => { const r = await spust("lead", "lead_nahled"); if (r?.ok) setNahledLead(r); else onInfo({ ok: false, text: r?.chyba || "Náhled se nepovedl." }); }}>{busy === "lead" ? "Načítám…" : "👁️ Ukázat text"}</button>
         </div>
+        <details style={{ marginTop: 12 }} open={!a.podpis_html}>
+          <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 600, color: "#0369a1" }}>Podpis e-mailu {a.podpis_html ? "✓ vložený z WEDOSu" : "(vlož svůj podpis z WEDOSu)"}</summary>
+          <div style={{ fontSize: 12, color: "#64748b", margin: "8px 0" }}>
+            Automatický e-mail odchází ze serveru, proto se podpis z webmailu sám nepřidá. Ve WEDOSu otevři úpravu podpisu, klikni na <b>&lt;&gt;</b> (zdrojový kód),
+            označ vše (Ctrl+A), zkopíruj (Ctrl+C) a vlož sem. Obrázky (logo, ikony) musí být v kódu jako odkazy na web, ne jako vložené soubory.
+          </div>
+          <textarea value={podpisHtml} onChange={(e) => setPodpisHtml(e.target.value)} rows={5} placeholder="<table>… HTML kód podpisu …</table>"
+            style={{ ...selectS, width: "100%", boxSizing: "border-box", fontFamily: "ui-monospace, Consolas, monospace", fontSize: 12 }} />
+          <div style={{ display: "flex", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+            <button style={btnPrimary} disabled={podpisHtml.trim() === (a.podpis_html || "").trim()} onClick={() => uloz({ podpis_html: podpisHtml.trim() })}>Uložit podpis</button>
+            {a.podpis_html && <button style={btnGhost} onClick={() => { if (confirm("Odebrat podpis? Použije se podpis z Pošty → Podpisy nebo jednoduchý.")) { setPodpisHtml(""); uloz({ podpis_html: "" }); } }}>Odebrat</button>}
+          </div>
+          {podpisHtml.trim() && (
+            <iframe title="Náhled podpisu" srcDoc={podpisHtml} sandbox="" style={{ width: "100%", height: 300, marginTop: 8, border: "1px solid #e2e8f0", borderRadius: 6, background: "#fff" }} />
+          )}
+        </details>
         {nahledLead && (
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 10, marginTop: 12 }}>
             {[["Lead v pracovní den", nahledLead.vsedni], ["Lead v pátek až neděli", nahledLead.vikend]].map(([nadpis, v]) => (
               <div key={nadpis} style={{ border: "1px solid #e2e8f0", borderRadius: 8, padding: 10, background: "#f8fafc" }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: "#475569", textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 6 }}>{nadpis} · např. {v.den}</div>
                 <div style={{ fontSize: 12, color: "#64748b", marginBottom: 4 }}>Předmět: {nahledLead.predmet}</div>
-                <div style={{ fontSize: 13, whiteSpace: "pre-wrap", color: "#1e293b" }}>{v.text}</div>
+                {v.html
+                  ? <iframe title={`Náhled e-mailu – ${nadpis}`} srcDoc={v.html} sandbox="" style={{ width: "100%", height: 460, border: "1px solid #e2e8f0", borderRadius: 6, background: "#fff" }} />
+                  : <div style={{ fontSize: 13, whiteSpace: "pre-wrap", color: "#1e293b" }}>{v.text}</div>}
               </div>
             ))}
           </div>

@@ -67,7 +67,7 @@ async function overit(req: Request): Promise<"cron" | "admin" | null> {
   return p?.role === "admin" ? "admin" : null;
 }
 
-type Nastaveni = { lead_odpoved_zapnuto?: boolean; souhrn_zapnuto?: boolean; souhrn_komu?: string[]; ucetni_zapnuto?: boolean; ucetni_email?: string; ucetni_kopie_adminum?: boolean };
+type Nastaveni = { lead_odpoved_zapnuto?: boolean; podpis_html?: string; souhrn_zapnuto?: boolean; souhrn_komu?: string[]; ucetni_zapnuto?: boolean; ucetni_email?: string; ucetni_kopie_adminum?: boolean };
 async function nastaveni(): Promise<Nastaveni> {
   const { data } = await db.from("app_settings").select("value").eq("key", "automatizace").maybeSingle();
   return (data?.value || {}) as Nastaveni;
@@ -404,14 +404,20 @@ async function leadText(z: Lead) {
     email ? `${telefon ? "Můžete také psát" : "Pokud spěcháte, napište nám"} na e-mail ${email}.` : "",
   ].filter(Boolean);
   const podpis = [kdo, "Jurenka elektro s.r.o."].filter(Boolean);
-  const text = [
+  // Podpis: 1) HTML podpis z WEDOSu (Hlášení → Automatizace), 2) podpis z Pošty → Podpisy, 3) jednoduchý.
+  const podpisHtml = String((await nastaveni()).podpis_html || "").trim();
+  const podpisHtmlText = podpisHtml
+    ? podpisHtml.replace(/<(br|\/p|\/div|\/tr|\/h\d)[^>]*>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&")
+      .split("\n").map((r) => r.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n")
+    : "";
+  const telo = [
     "Dobrý den,", "",
     `děkujeme za Váš zájem o ${co}. Vaši poptávku jsme přijali.`,
     veta, "",
     ...kontakt,
-    // podpis z Pošty → Podpisy (stejný jako ve WEDOSu), jinak jednoduchý
-    "", ...(podpisPosta ? podpisPosta.split(/\r?\n/) : ["S pozdravem", ...podpis]),
-  ].filter((r, i, a) => !(r === "" && a[i - 1] === "")).join("\n");
+  ];
+  const podpisRadky = podpisHtml ? podpisHtmlText.split("\n") : podpisPosta ? podpisPosta.split(/\r?\n/) : ["S pozdravem", ...podpis];
+  const text = [...telo, "", ...podpisRadky].filter((r, i, a) => !(r === "" && a[i - 1] === "")).join("\n");
   // HTML: telefon, WhatsApp a e-mail jako klikací odkazy
   const odkazy = (r: string) => {
     let h = esc(r);
@@ -420,7 +426,9 @@ async function leadText(z: Lead) {
     if (email) h = h.split(esc(email)).join(`<a href="mailto:${esc(email)}">${esc(email)}</a>`);
     return h;
   };
-  const html = `<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1F2937;line-height:1.5">${text.split("\n").map((r) => r ? odkazy(r) : "").join("<br>")}</div>`;
+  const radkyHtml = (rr: string[]) => rr.map((r) => r ? odkazy(r) : "").join("<br>");
+  const html = `<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1F2937;line-height:1.5">${radkyHtml(telo)}<br><br>${
+    podpisHtml || radkyHtml(podpisRadky)}</div>`;
   return { email: String((c as { email?: string } | null)?.email || "").trim(), predmet: "Děkujeme za poptávku – Jurenka elektro", text, html };
 }
 
@@ -485,7 +493,7 @@ Deno.serve(async (req) => {
       const d = prahaTed().datum;
       const posun = (cil: number) => posunDny(d, ((cil - new Date(d + "T12:00:00Z").getUTCDay()) + 7) % 7);
       const [vsedni, vikend] = await Promise.all([vzor(posun(2) + "T10:00:00Z"), vzor(posun(5) + "T10:00:00Z")]);
-      return json({ ok: true, vsedni: { den: `${DNY_TYDNE[2]} ${kratkeDatum(posun(2))}`, text: vsedni.text }, vikend: { den: `${DNY_TYDNE[5]} ${kratkeDatum(posun(5))}`, text: vikend.text }, predmet: vsedni.predmet });
+      return json({ ok: true, vsedni: { den: `${DNY_TYDNE[2]} ${kratkeDatum(posun(2))}`, text: vsedni.text, html: vsedni.html }, vikend: { den: `${DNY_TYDNE[5]} ${kratkeDatum(posun(5))}`, text: vikend.text, html: vikend.html }, predmet: vsedni.predmet });
     }
 
     if (akce === "souhrn_nahled") {
