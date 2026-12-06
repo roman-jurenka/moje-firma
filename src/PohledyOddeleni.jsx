@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { FAZE, fazeById, fazePlati, nazevFaze, ukolyPro, ukolHotovy, ZDROJE, zdrojById, pravidlo, TYPY } from "./prubehFaze.js";
 import { COMPANY } from "./invoicingUtils.js";
 import { rozdelAdresu, krajObce } from "./formulareZakazky.js";
-import { soubezne, stavOddeleni, aktivni, pohledOdd, oddeleniById, CEKA } from "./oddeleniZakazky.js";
+import { soubezne, stavOddeleni, aktivni, pohledOdd, oddeleniById, CEKA, HOTOVO, fazeOddeleni } from "./oddeleniZakazky.js";
 import { konecnaCenaNabidky } from "./slevaNabidky.js";
 import { bezDiakritiky } from "./hledani.js";
 import { sekceProTyp, moznostiPole, predvyplnitZNabidky, sSlozenymi, slozitNazev } from "./podkladyZakazky.js";
@@ -52,6 +52,7 @@ const CSS = `
 .po-det{display:grid;grid-template-columns:250px minmax(0,1fr);gap:16px;padding:14px;background:${C.bg};border-top:1px solid ${C.line}}
 .po-fz:hover{filter:brightness(.95);outline:2px solid #86efac}
 .po-stavy{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid #e2e8f0;padding:0 6px;scrollbar-width:thin}.po-stav{display:flex;align-items:center;gap:7px;border:none;border-bottom:3px solid transparent;background:none;padding:11px 12px 9px;font-size:14px;cursor:pointer;font-family:inherit;white-space:nowrap}.po-stav:hover{background:#f8fafc}.po-stav:focus-visible{outline:2px solid #0369a1;outline-offset:-2px}.po-stav-n{min-width:22px;text-align:center;font-size:12px;font-weight:700;border-radius:999px;padding:1px 7px;font-variant-numeric:tabular-nums}.po-filtry{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:10px 12px;background:#f8fafc}.po-fl{display:flex;align-items:center;gap:6px;font-size:13px;color:#64748b}.po-fl>select{padding:6px 8px;min-width:120px}@media (max-width:640px){.po-fl{flex:1 1 140px}.po-fl>select{flex:1}}
+.po-pr-r{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:10px;padding:10px 14px;border-top:1px solid #eef0f3;cursor:pointer;align-items:start;font-size:14px}.po-pr-r:hover{background:#f8fafc}.po-pr-r:focus-visible{outline:2px solid #0369a1;outline-offset:-2px}.po-pr-odd{display:flex;flex-direction:column;gap:5px;text-align:left;border:1px solid #e2e8f0;border-left:4px solid;border-radius:8px;padding:7px 10px;cursor:pointer;font-family:inherit;min-width:0}.po-pr-odd:hover{filter:brightness(.97)}.po-pr-odd:focus-visible{outline:2px solid #0369a1;outline-offset:1px}@media (max-width:760px){.po-pr-r{grid-template-columns:1fr 1fr}.po-pr-r>span:first-child{grid-column:1/-1}}
 .po-frm{display:grid;grid-template-columns:132px 44px minmax(0,1fr) 140px auto;gap:6px;align-items:end}
 .po-frm>label{display:flex;flex-direction:column;gap:2px;min-width:0}.po-frm>label>span{font-size:11px;font-weight:600;color:#64748b;white-space:nowrap}
 .po-tyden{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
@@ -658,10 +659,12 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
   const vedeni = ["admin", "manager"].includes(currentUser?.role);
   const obchody = useMemo(() => rows.filter((z) => z.stav === "otevrena" && !soubezne(z) && fazeById[z.faze]?.sekce === "ob"), [rows]);
   const prohrane = useMemo(() => rows.filter((z) => z.stav === "prohrana" && !soubezne(z)), [rows]);
+  // Předané = podepsané zakázky, které už běží v back office / realizaci (obchod je jen sleduje).
+  const predane = useMemo(() => rows.filter((z) => z.stav === "otevrena" && soubezne(z)), [rows]);
   const kdoZ = (z) => z.vlastnik_obchod || z.dalsi_krok_kdo || "Nepřiřazeno";
   // Název jako ve specifikaci: Příjmení | Město | FVE 8,1 kWp | číslo (když chybí údaje, původní název)
   const nazevZ = (z) => (kontextNazvu ? slozitNazev(z.podklady || {}, kontextNazvu(z)) : "") || z.nazev;
-  const obchodnici = [...new Set([...obchody, ...prohrane].map(kdoZ))].sort((a, b) => (a === ja ? -1 : b === ja ? 1 : a.localeCompare(b, "cs")));
+  const obchodnici = [...new Set([...obchody, ...prohrane, ...predane].map(kdoZ))].sort((a, b) => (a === ja ? -1 : b === ja ? 1 : a.localeCompare(b, "cs")));
   const [kdo, setKdoS] = useState(() => ulozene("obchod_kdo", !vedeni && obchodnici.includes(ja) ? ja : "vse"));
   const setKdo = (v) => { setKdoS(v); ulozit("obchod_kdo", v); };
   const [razeni, setRazeniS] = useState(() => ulozene("obchod_razeni", "termin"));
@@ -695,8 +698,10 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
   const prohraneV = stavF === "prohrane";
   const zaklad = obchody.filter((z) => vKdo(z) && vZdroji(z) && vHledat(z));
   const zakladProhr = prohrane.filter((z) => vKdo(z) && vZdroji(z) && vHledat(z));
-  const vybrane = prohraneV ? zakladProhr : zaklad.filter((z) => veStavu(z));
-  const proZdroje = (prohraneV ? prohrane : obchody).filter((z) => vKdo(z) && vHledat(z) && (prohraneV || veStavu(z)));
+  const predaneV = stavF === "predane";
+  const zakladPred = predane.filter((z) => vKdo(z) && vZdroji(z) && vHledat(z));
+  const vybrane = predaneV ? [] : prohraneV ? zakladProhr : zaklad.filter((z) => veStavu(z));
+  const proZdroje = predaneV ? predane.filter((z) => vKdo(z) && vHledat(z)) : (prohraneV ? prohrane : obchody).filter((z) => vKdo(z) && vHledat(z) && (prohraneV || veStavu(z)));
   const filtrAktivni = (kdo !== "vse" && obchodnici.includes(kdo)) || zdroj !== "vse" || stavF !== "vse" || !!hledat;
   const zrusitFiltry = () => { setKdo("vse"); setZdroj("vse"); setStavF("vse"); setHledat(""); };
   const fazeObchodu = FAZE.filter((f) => f.sekce === "ob");
@@ -1021,7 +1026,7 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
       <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, overflow: "hidden" }}>
         <div role="tablist" aria-label="Stav obchodu" className="po-stavy">
           {[["vse", "Rozjednané", zaklad.length, "#0369a1"], ...fazeObchodu.map((f) => [f.id, f.nazev, zaklad.filter((z) => z.faze === f.id).length, "#0369a1"]),
-            ["po_terminu", "Po termínu", zaklad.filter(poTerminu).length, C.red], ["prohrane", "Prohrané", zakladProhr.length, "#64748b"]].map(([id, l, n, barva]) => {
+            ["po_terminu", "Po termínu", zaklad.filter(poTerminu).length, C.red], ["predane", "Předané (BO · realizace)", zakladPred.length, "#15803d"], ["prohrane", "Prohrané", zakladProhr.length, "#64748b"]].map(([id, l, n, barva]) => {
             const ted = stavF === id;
             return (
               <button key={id} type="button" role="tab" aria-selected={ted} onClick={() => setStavF(id)} className="po-stav"
@@ -1060,7 +1065,12 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
         </div>
       </div>
 
-      {!skupiny.length && <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: 24, color: C.sub, fontSize: 14 }}>{prohraneV ? "Žádné prohrané leady" : "Žádné obchody"}{filtrAktivni ? " pro zvolené filtry" : ""}.{filtrAktivni && <> <button type="button" style={{ ...btnS(false), marginLeft: 8 }} onClick={zrusitFiltry}>Zrušit filtry</button></>}</div>}
+      {predaneV && (
+        <PredaneZakazky zakazky={zakladPred} obchodnici={obchodnici.filter((o) => kdo === "vse" || !obchodnici.includes(kdo) || o === kdo)} kdoZ={kdoZ} nazevZ={nazevZ}
+          zakaznik={zakaznik} poznZ={poznZ} ja={ja} dnes={dnes} filtrAktivni={filtrAktivni} onZrusitFiltry={zrusitFiltry} onOtevrit={(z, odd) => akce.otevrit(z.id, odd)} />
+      )}
+
+      {!predaneV && !skupiny.length && <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: 24, color: C.sub, fontSize: 14 }}>{prohraneV ? "Žádné prohrané leady" : "Žádné obchody"}{filtrAktivni ? " pro zvolené filtry" : ""}.{filtrAktivni && <> <button type="button" style={{ ...btnS(false), marginLeft: 8 }} onClick={zrusitFiltry}>Zrušit filtry</button></>}</div>}
 
       {skupiny.map(({ o, ks }) => {
         const hs = ks.map((z) => hodnotaObchodu(z, quotes)).filter(Boolean);
@@ -1102,6 +1112,81 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
         );
       })}
     </div>
+  );
+}
+
+// ─── Obchod → Předané: kde je zakázka v back office a v realizaci ──────────
+// Jen pro čtení: obchodník vidí fázi, postup, kdo to má a termín v obou odděleních.
+// Klik na oddělení otevře celou zakázku v Průběhu právě tím pohledem.
+function StavOdd({ z, st, odd, dnes, onOtevrit }) {
+  const o = oddeleniById[odd];
+  const t = st[odd] || {};
+  const faze = fazeOddeleni(z, odd);
+  const i = faze.findIndex((f) => f.id === t.faze);
+  const hotovo = t.faze === HOTOVO;
+  const ceka = t.faze === CEKA;
+  const text = hotovo ? "✓ Hotovo" : ceka ? (odd === "bo" ? "Příprava hotová, čeká na realizaci" : "Čeká na back office") : nazevFaze(fazeById[t.faze], z.typ) || "—";
+  const kdo = t.kdo || z[o.vlastnik];
+  const jeHotova = (f, k) => hotovo || (i >= 0 && k < i) || (ceka && odd === "bo" && f.sekce === "bo");
+  return (
+    <button type="button" className="po-pr-odd" onClick={(e) => { e.stopPropagation(); onOtevrit(z, odd); }} title={`Otevřít zakázku v pohledu ${o.nazev}`}
+      style={{ borderLeftColor: o.barva, background: hotovo ? "#f8fafc" : o.svetla + "66" }}>
+      <span style={{ display: "flex", justifyContent: "space-between", gap: 6, fontSize: 11, color: o.tmava, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".04em" }}>
+        <span>{o.nazev}</span>{i >= 0 && <span style={{ fontVariantNumeric: "tabular-nums" }}>{i + 1}/{faze.length}</span>}
+      </span>
+      <span style={{ fontWeight: 700, color: hotovo ? C.sub : C.text, fontSize: 13 }}>{text}</span>
+      {faze.length > 1 && (
+        <span style={{ display: "flex", gap: 2 }} aria-hidden="true">
+          {faze.map((f, k) => <span key={f.id} title={nazevFaze(f, z.typ)} style={{ flex: 1, height: 4, borderRadius: 2, background: jeHotova(f, k) ? o.barva : k === i ? o.barva + "88" : "#e2e8f0" }} />)}
+        </span>
+      )}
+      {!hotovo && (kdo || t.termin) && (
+        <span style={{ fontSize: 12, color: C.sub, display: "flex", gap: 6, flexWrap: "wrap" }}>
+          {kdo && <span>{kdo}</span>}{t.termin && <Termin iso={t.termin} dnes={dnes} prazdne="" />}
+        </span>
+      )}
+    </button>
+  );
+}
+
+function PredaneZakazky({ zakazky, obchodnici, kdoZ, nazevZ, zakaznik, poznZ, ja, dnes, filtrAktivni, onZrusitFiltry, onOtevrit }) {
+  const skupiny = obchodnici.map((o) => ({ o, ks: zakazky.filter((z) => kdoZ(z) === o) })).filter((s) => s.ks.length);
+  if (!skupiny.length) {
+    return (
+      <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: 24, color: C.sub, fontSize: 14 }}>
+        Žádné předané zakázky{filtrAktivni ? " pro zvolené filtry" : ""}.{filtrAktivni && <> <button type="button" style={{ ...btnS(false), marginLeft: 8 }} onClick={onZrusitFiltry}>Zrušit filtry</button></>}
+      </div>
+    );
+  }
+  return (
+    <>
+      <div style={{ fontSize: 12.5, color: C.sub, margin: "-4px 2px 0" }}>Podepsané zakázky, které už má back office a realizace. Jen pro přehled — klik na oddělení otevře zakázku.</div>
+      {skupiny.map(({ o, ks }) => (
+        <div key={o} style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, overflow: "hidden" }}>
+          <Hlavicka jmeno={o} barva="#15803d" pocet={`${ks.length} ${ks.length === 1 ? "zakázka" : ks.length < 5 ? "zakázky" : "zakázek"}`} />
+          {ks.map((z) => {
+            const st = stavOddeleni(z);
+            const c = zakaznik(z.customer_id);
+            const posl = (poznZ[z.id] || []).find((p) => !p.system);
+            return (
+              <div key={z.id} className="po-pr-r" role="button" tabIndex={0} onClick={() => onOtevrit(z)}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOtevrit(z); } }}>
+                <span style={{ minWidth: 0 }}>
+                  <b style={{ fontWeight: 700 }}>{nazevZ(z)}</b>
+                  {c?.name && !nazevZ(z).includes(c.name) && <span style={{ color: C.sub }}> · {c.name}</span>}
+                  <span style={{ display: "block", fontSize: 12, color: C.sub, marginTop: 2 }}>
+                    {z.typ || "bez typu"}{z.hodnota ? ` · ${Math.round(Number(z.hodnota)).toLocaleString("cs-CZ")} Kč` : ""}
+                  </span>
+                  {posl && <span className="po-ell" style={{ display: "block", fontSize: 12, marginTop: 4 }}><Poznamka p={posl} ja={ja} /></span>}
+                </span>
+                <StavOdd z={z} st={st} odd="bo" dnes={dnes} onOtevrit={onOtevrit} />
+                <StavOdd z={z} st={st} odd="re" dnes={dnes} onOtevrit={onOtevrit} />
+              </div>
+            );
+          })}
+        </div>
+      ))}
+    </>
   );
 }
 

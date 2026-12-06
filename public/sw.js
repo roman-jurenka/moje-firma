@@ -8,7 +8,7 @@
 //  - Supabase a ostatní API — NIKDY necachujeme, ať se v appce neukážou stará data.
 //    (Zápisy bez signálu řeší fronta v offlineQueue.js.)
 
-const VERSION = "v7";
+const VERSION = "v8";
 const SHELL_CACHE = `proudos-shell-${VERSION}`;
 const ASSET_CACHE = `proudos-assets-${VERSION}`;
 const CDN_CACHE = `proudos-cdn-${VERSION}`;
@@ -162,6 +162,10 @@ self.addEventListener("notificationclick", (event) => {
         await cache.put("/__rychle", new Response(JSON.stringify({ v: akce, t: Date.now() }), { headers: { "content-type": "application/json" } }));
       } catch { /* bez signálu se aspoň otevře appka */ }
     }
+    // Odkaz mimo appku (např. navigace v Mapách z ranního plánu) otevřít rovnou.
+    let cizi = false;
+    try { cizi = new URL(url, self.location.origin).origin !== self.location.origin; } catch { /* relativní */ }
+    if (cizi) return self.clients.openWindow(url);
     const list = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
     for (const c of list) {
       if ("focus" in c) {

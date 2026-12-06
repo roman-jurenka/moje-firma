@@ -10,6 +10,7 @@
 //   - servisní ticket (akce "ticket", id): push přiřazenému technikovi (trigger service_tickets_push)
 //   - oznámení z aplikace (akce "notifikace", id): push adresátovi (trigger notifikace_push)
 //   - večer 17–21 h (tick): „Zítra jedeš na…“ každému s akcí v kalendáři na zítřek
+//   - ráno 6–9 h (tick): „Dnes jedeš…“ s adresou, kontaktem a co dělat (klepnutí = navigace)
 //   - docházka na pozadí: akce "dochazka" (trigger na attendance + tick) posílá zaměstnancům notifikaci s odpracovaným časem
 //   - aplikace (jen přihlášený admin, JWT): akce "test" (volitelně kanal: pushover|webpush), "nahled", "souhrn_ted"
 //
@@ -150,7 +151,7 @@ async function webPushProfil(profileId: string, payload: PushPayload) {
   return odesliOdberum((odb || []) as Odber[], payload, 0)
 }
 
-type Nastaveni = { pushover: boolean; webpush: boolean; dochazka_zapnuto?: boolean; dochazka_interval_min?: number; ukoly_zapnuto?: boolean; zitra_zapnuto?: boolean; notifikace_push?: boolean; [k: string]: unknown }
+type Nastaveni = { pushover: boolean; webpush: boolean; dochazka_zapnuto?: boolean; dochazka_interval_min?: number; ukoly_zapnuto?: boolean; zitra_zapnuto?: boolean; rano_zapnuto?: boolean; notifikace_push?: boolean; [k: string]: unknown }
 
 // Pošle zprávu všemi zapnutými kanály; úspěch = aspoň jeden kanál doručil.
 async function posli(nast: Nastaveni, title: string, message: string, priorita: number) {
@@ -524,6 +525,52 @@ async function zitraTick(nast: { zitra_zapnuto?: boolean }) {
   return { stav: 'ok', odeslano }
 }
 
+// ── Ráno: „Dnes jedeš…“ ───────────────────────────────────────────────────────
+// Od 6:00 do 9:00 (Praha) dostane každý, kdo má dnes akci v kalendáři, jednu notifikaci:
+// kam, v kolik, adresa, kontakt a co dělat/vzít. Klepnutí u jedné akce otevře navigaci.
+// Jednou za den (tabulka rano_push).
+async function ranoTick(nast: { rano_zapnuto?: boolean }) {
+  if (nast.rano_zapnuto === false) return { stav: 'vypnuto' }
+  const { date, hm } = pragueNow()
+  const min = toMin(hm)
+  if (min < 6 * 60 || min >= 9 * 60) return { stav: 'mimo_okno' }
+  const { data: akce } = await db.from('calendar_events').select('employee_id, employee_name, title, customer_name, address, work_type, contact_name, contact_phone, work_description, cas_od, prubeh_id, contract_id').eq('date', date).order('cas_od', { ascending: true, nullsFirst: false })
+  type Akce = { employee_id: number | null; employee_name: string | null; title: string | null; customer_name: string | null; address: string | null; work_type: string | null; contact_name: string | null; contact_phone: string | null; work_description: string | null; cas_od: string | null; prubeh_id: number | null; contract_id: number | null }
+  const vse = ((akce || []) as Akce[]).filter((a) => a.employee_id != null)
+  if (!vse.length) return { stav: 'zadne', odeslano: 0 }
+  const klicAkce = (a: Akce) => a.prubeh_id ? `p${a.prubeh_id}` : a.contract_id ? `c${a.contract_id}` : `t${a.title || ''}|${a.customer_name || ''}`
+  const podle = new Map<number, Akce[]>()
+  for (const a of vse) podle.set(Number(a.employee_id), [...(podle.get(Number(a.employee_id)) || []), a])
+  let odeslano = 0
+  for (const [empId, moje] of podle) {
+    const { data: profily } = await db.from('profiles').select('id').eq('employee_id', empId)
+    if (!profily?.length) continue
+    const { data: claimed } = await db.from('rano_push').upsert({ employee_id: empId, den: date }, { onConflict: 'employee_id,den', ignoreDuplicates: true }).select('employee_id')
+    if (!claimed?.length) continue
+    const bloky = moje.map((a) => {
+      const kolegove = [...new Set(vse.filter((b) => Number(b.employee_id) !== empId && klicAkce(b) === klicAkce(a)).map((b) => String(b.employee_name || '').split(' ')[0]).filter(Boolean))]
+      const kam = a.customer_name || a.title || a.work_type || 'práce'
+      const radky = [`${a.cas_od ? a.cas_od.slice(0, 5) + ' ' : ''}${kam}${kolegove.length ? ` (s: ${kolegove.join(', ')})` : ''}`]
+      if (a.address) radky.push(`📍 ${a.address}`)
+      const kontakt = [a.contact_name, a.contact_phone].filter(Boolean).join(' ')
+      if (kontakt) radky.push(`📞 ${kontakt}`)
+      const popis = String(a.work_description || '').replace(/\s+/g, ' ').trim()
+      if (popis) radky.push(`🧰 ${popis.slice(0, 160)}`)
+      return radky.join('\n')
+    })
+    const prvni = moje[0]
+    const title = moje.length === 1 ? `Dnes jedeš: ${prvni.customer_name || prvni.title || prvni.work_type || 'práce'}` : `Dnes máš ${moje.length} akce`
+    const url = moje.length === 1 && prvni.address
+      ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(prvni.address)}`
+      : `${APP_URL}/?otevrit=calendar`
+    for (const p of profily as { id: string }[]) {
+      const r = await webPushProfil(p.id, { title, body: bloky.join('\n\n'), tag: 'rano', url })
+      if (r.ok) odeslano++
+    }
+  }
+  return { stav: 'ok', odeslano }
+}
+
 // ── Handler ─────────────────────────────────────────────────────────────────
 
 Deno.serve(async (req) => {
@@ -581,6 +628,7 @@ Deno.serve(async (req) => {
       vysledek.dochazka = await dochazkaTick(nast).catch((e) => ({ chyba: (e as Error).message }))
       vysledek.ukoly = await ukolyTick(nast).catch((e) => ({ chyba: (e as Error).message }))
       vysledek.zitra = await zitraTick(nast).catch((e) => ({ chyba: (e as Error).message }))
+      vysledek.rano = await ranoTick(nast).catch((e) => ({ chyba: (e as Error).message }))
       if (!nast.zapnuto) return json({ status: 'vypnuto', ...vysledek })
       const rules = await nactiPravidla()
 

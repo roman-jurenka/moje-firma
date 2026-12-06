@@ -177,7 +177,7 @@ export default function HlaseniModule({ currentUser }) {
       )}
 
       <div style={{ display: "flex", gap: 6, marginBottom: 16, flexWrap: "wrap" }}>
-        {[["pravidla", "Pravidla"], ["nastaveni", "Časy a klid"], ["kanaly", "Kanály"], ["historie", "Historie"]].map(([id, l]) => (
+        {[["pravidla", "Pravidla"], ["nastaveni", "Časy a klid"], ["kanaly", "Kanály"], ["automatizace", "Automatizace"], ["historie", "Historie"]].map(([id, l]) => (
           <button key={id} onClick={() => setTab(id)} style={tab === id ? tabOn : tabOff}>{l}</button>
         ))}
       </div>
@@ -203,6 +203,8 @@ export default function HlaseniModule({ currentUser }) {
       {tab === "nastaveni" && nast && <NastaveniTab nast={nast} onSave={ulozNast} />}
 
       {tab === "kanaly" && nast && <KanalyTab nast={nast} onSave={ulozNast} onInfo={setInfo} onRefresh={nacti} />}
+
+      {tab === "automatizace" && nast && <AutomatizaceTab nast={nast} onSave={ulozNast} onInfo={setInfo} />}
 
       {tab === "historie" && <HistorieTab zpravy={zpravy} />}
 
@@ -652,6 +654,124 @@ function KanalyTab({ nast, onSave, onInfo, onRefresh }) {
           </select>
         </label>
       </div>
+    </div>
+  );
+}
+
+// ─── Automatizace (týdenní souhrn, podklady pro účetní, ranní plán) ───────
+// Nastavení je v app_settings „automatizace“, posílá Edge Function `automatizace`
+// (pg_cron každou hodinu). Ranní plán technikům posílá hlaseni-odeslat (rano_zapnuto).
+
+async function volejAuto(akce, extra = {}) {
+  const { data, error } = await supabase.functions.invoke("automatizace", { body: { akce, ...extra } });
+  if (error) {
+    let msg = error.message;
+    try { const j = await error.context.json(); msg = j.chyba || msg; } catch { /* obecná zpráva */ }
+    return { stav: "chyba", chyba: msg };
+  }
+  return data;
+}
+
+function AutomatizaceTab({ nast, onSave, onInfo }) {
+  const [a, setA] = useState(null);
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(null);
+  const [nahled, setNahled] = useState(null);
+  const [beh, setBeh] = useState([]);
+
+  const nacti = useCallback(async () => {
+    const [{ data }, { data: b }] = await Promise.all([
+      supabase.from("app_settings").select("value").eq("key", "automatizace").maybeSingle(),
+      supabase.from("automatizace_beh").select("klic, created_at, vysledek").order("created_at", { ascending: false }).limit(8),
+    ]);
+    const v = data?.value || {};
+    setA(v); setEmail(v.ucetni_email || ""); setBeh(b || []);
+  }, []);
+  useEffect(() => { const t = setTimeout(nacti, 0); return () => clearTimeout(t); }, [nacti]);
+
+  const uloz = async (zmena) => {
+    const nove = { ...(a || {}), ...zmena };
+    setA(nove);
+    const { error } = await supabase.from("app_settings").upsert({ key: "automatizace", value: nove, updated_at: new Date().toISOString() }, { onConflict: "key" });
+    onInfo(error ? { ok: false, text: "Uložení se nepovedlo: " + error.message } : { ok: true, text: "Uloženo." });
+  };
+  const spust = async (nazev, akce, extra) => {
+    setBusy(nazev); onInfo(null);
+    const r = await volejAuto(akce, extra);
+    setBusy(null);
+    return r;
+  };
+  if (!a) return <div style={card}>Načítám…</div>;
+  const emailOk = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email.trim());
+  const prepinac = (zapnuto, onChange, text) => (
+    <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, cursor: "pointer", fontWeight: 600 }}>
+      <input type="checkbox" checked={zapnuto} onChange={(e) => onChange(e.target.checked)} /> {text}
+    </label>
+  );
+
+  return (
+    <div style={{ display: "grid", gap: 12 }}>
+      <div style={card}>
+        <div style={cardLabel}>Ranní plán technikům</div>
+        {prepinac(nast.rano_zapnuto !== false, (v) => onSave({ rano_zapnuto: v }), "Posílat ráno (6:00) plán dne")}
+        <div style={{ fontSize: 12, color: "#64748b", marginTop: 6 }}>Každý, kdo má dnes akci v kalendáři, dostane na telefon kam jede, v kolik, adresu, kontakt a co dělat. Klepnutím otevře navigaci. Večer v 17:00 dál chodí „Zítra jedeš…“.</div>
+      </div>
+
+      <div style={card}>
+        <div style={cardLabel}>Týdenní souhrn pro vedení</div>
+        {prepinac(a.souhrn_zapnuto !== false, (v) => uloz({ souhrn_zapnuto: v }), "Posílat každé pondělí v 7:00 e-mailem")}
+        <div style={{ fontSize: 12, color: "#64748b", marginTop: 6 }}>Za minulý týden: nové poptávky a zakázky, prohrané, co je po termínu, kolik peněz visí a příjmy, náklady a zisk. Chodí adminům na jejich e-mail.</div>
+        <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+          <button style={btnGhost} disabled={!!busy} onClick={async () => { const r = await spust("nahled", "souhrn_nahled"); if (r?.html) setNahled(r.html); else onInfo({ ok: false, text: r?.chyba || "Náhled se nepovedl." }); }}>{busy === "nahled" ? "Načítám…" : "👁️ Náhled"}</button>
+          <button style={btnGhost} disabled={!!busy} onClick={async () => { const r = await spust("souhrn", "souhrn_odeslat"); onInfo(r?.stav === "odeslano" ? { ok: true, text: `Souhrn odeslán (${r.komu} adresát/ů).` } : { ok: false, text: r?.chyba || "Odeslání se nepovedlo." }); nacti(); }}>{busy === "souhrn" ? "Posílám…" : "Poslat mi ho teď"}</button>
+        </div>
+      </div>
+
+      <div style={card}>
+        <div style={cardLabel}>Měsíční podklady pro účetní</div>
+        {prepinac(!!a.ucetni_zapnuto && emailOk, (v) => { if (v && !emailOk) { onInfo({ ok: false, text: "Nejdřív vyplň e-mail účetní." }); return; } uloz({ ucetni_zapnuto: v, ucetni_email: email.trim() }); }, "Posílat 1. den v měsíci v 7:00")}
+        <label style={label}>E-mail účetní</label>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ucetni@example.cz" style={{ ...selectS, flex: "1 1 240px" }} />
+          <button style={btnPrimary} disabled={email.trim() === (a.ucetni_email || "") || (email.trim() && !emailOk)} onClick={() => uloz({ ucetni_email: email.trim(), ...(email.trim() ? {} : { ucetni_zapnuto: false }) })}>Uložit</button>
+        </div>
+        <div style={{ marginTop: 10 }}>{prepinac(a.ucetni_kopie_adminum !== false, (v) => uloz({ ucetni_kopie_adminum: v }), "Kopii posílat i mně (adminům)")}</div>
+        <div style={{ fontSize: 12, color: "#64748b", marginTop: 6 }}>Za minulý měsíc: vydané faktury jako ISDOC (Pohoda, Money S3, ABRA…) a přijaté faktury, zálohy a účtenky jako PDF, vše v ZIPu. Bez e-mailu se nic neposílá, jen ti 1. v měsíci přijde upozornění.</div>
+        <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
+          <button style={btnGhost} disabled={!!busy} onClick={async () => { const r = await spust("ucnahled", "ucetni_nahled"); onInfo(r?.ok ? { ok: true, text: `Za ${r.mesic}: ${r.vydane} vydaných faktur, ${r.prijate} přijatých dokladů${r.bez_souboru ? ` (${r.bez_souboru} bez PDF)` : ""}.` } : { ok: false, text: r?.chyba || "Nepovedlo se." }); }}>{busy === "ucnahled" ? "Počítám…" : "Co by se poslalo"}</button>
+          <button style={btnGhost} disabled={!!busy || !emailOk || email.trim() !== (a.ucetni_email || "")} onClick={async () => {
+            if (!confirm(`Poslat podklady za minulý měsíc teď na ${a.ucetni_email}?`)) return;
+            const r = await spust("ucetni", "ucetni_odeslat");
+            onInfo(r?.stav === "odeslano" ? { ok: true, text: `Odesláno účetní: ${r.vydane} vydaných, ${r.prijate} přijatých.` } : { ok: false, text: r?.chyba || "Odeslání se nepovedlo." });
+            nacti();
+          }}>{busy === "ucetni" ? "Posílám…" : "Poslat účetní teď"}</button>
+        </div>
+      </div>
+
+      <div style={card}>
+        <div style={cardLabel}>Běží samo</div>
+        <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, color: "#475569", lineHeight: 1.6 }}>
+          <li>Docházka bez zakázky se každou hodinu doplní z kalendáře (nebo z Knihy jízd), když je zakázka toho dne jednoznačná. Schválenou docházku nemění.</li>
+          <li>Upozornění v aplikaci starší než 14 dní se v noci samy označí jako přečtená.</li>
+        </ul>
+        {beh.length > 0 && (
+          <div style={{ marginTop: 10, fontSize: 12, color: "#64748b" }}>
+            Poslední běhy: {beh.map((b) => `${b.klic.split(":rucne")[0]} (${fmtCas(b.created_at)})`).join(" · ")}
+          </div>
+        )}
+      </div>
+
+      {nahled && (
+        <div style={modalOverlay} onClick={() => setNahled(null)}>
+          <div style={{ ...modalBox, width: 700 }} onClick={(e) => e.stopPropagation()}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
+              <b>Náhled týdenního souhrnu</b>
+              <button style={btnGhost} onClick={() => setNahled(null)}>Zavřít</button>
+            </div>
+            <iframe title="Náhled souhrnu" srcDoc={nahled} sandbox="" style={{ width: "100%", height: "70vh", border: "1px solid #e2e8f0", borderRadius: 8 }} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }
