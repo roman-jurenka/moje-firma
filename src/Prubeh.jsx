@@ -1208,6 +1208,10 @@ export default function Prubeh({
         text = `domluvena obhlídka na ${kratceD(data.datum)}`;
         ok = zak.faze === "poptavka" ? await posun("obhlidka", text, data.datum, ["poptavka.kontakt", "poptavka.pozadavek"]) : await krok(text, data.datum);
       }
+      if (akce === "bezObhlidky") {
+        text = "obhlídka se nedělá (stačí podklady / fotky od zákazníka), připravit nabídku";
+        ok = await posun("nabidka", text, zaPracDni(2), ["poptavka.kontakt", "poptavka.pozadavek"], { preskocene: [...new Set([...(zak.preskocene || []), "obhlidka"])] });
+      }
       if (akce === "obhlidkaHotova") { text = "obhlídka provedena, připravit nabídku"; ok = await posun("nabidka", text, zaPracDni(2), ["obhlidka.provedena"]); }
       if (akce === "odeslana") { text = "nabídka odeslána zákazníkovi"; ok = await posun("jednani", text, zaPracDni(3), ["nabidka.nacenena", "nabidka.odeslana"]); }
       if (akce === "pripomenout") { text = "zákazník se ještě rozhoduje — připomenout"; ok = await krok(text, zaPracDni(3)); }

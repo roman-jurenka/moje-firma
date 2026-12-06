@@ -714,8 +714,8 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
     const h2 = hodnotaObchodu(z, quotes);
     const A = [];
     const nacenit = ma ? null : ["Nacenit (nová nabídka)", () => akce.nacenit(z), z.faze === "nabidka"];
-    if (z.faze === "poptavka") A.push(["Domluvena obhlídka…", () => setDotaz({ id: z.id, typ: "obhlidka", datum: "" }), true], ["Nezvedá → zkusit zítra", () => akce.obchod(z, "nezvedá")], nacenit);
-    if (z.faze === "obhlidka") A.push(["Obhlídka hotová → nacenit", () => akce.obchod(z, "obhlidkaHotova"), true], ["Přesunout obhlídku…", () => setDotaz({ id: z.id, typ: "obhlidka", datum: "" })], nacenit);
+    if (z.faze === "poptavka") A.push(["Domluvena obhlídka…", () => setDotaz({ id: z.id, typ: "obhlidka", datum: "" }), true], ["Bez obhlídky → nacenit", () => akce.obchod(z, "bezObhlidky")], ["Nezvedá → zkusit zítra", () => akce.obchod(z, "nezvedá")], nacenit);
+    if (z.faze === "obhlidka") A.push(["Obhlídka hotová → nacenit", () => akce.obchod(z, "obhlidkaHotova"), true], ["Přesunout obhlídku…", () => setDotaz({ id: z.id, typ: "obhlidka", datum: "" })], ["Přeskočit obhlídku → nacenit", () => akce.obchod(z, "bezObhlidky")], nacenit);
     if (z.faze === "nabidka") A.push(ma ? ["Nabídka odeslána → jednání", () => akce.obchod(z, "odeslana"), true] : nacenit);
     if (z.faze === "jednani") A.push(["Souhlasí → vybrat variantu…", () => (h2?.varianty?.length > 1 ? setDotaz({ id: z.id, typ: "varianta" }) : akce.obchod(z, "souhlasi", { quoteId: h2?.varianty?.[0]?.id })), true],
       ["Připomenout se za 3 dny", () => akce.obchod(z, "pripomenout")], ["Nezvedá → zkusit zítra", () => akce.obchod(z, "nezvedá")]);
