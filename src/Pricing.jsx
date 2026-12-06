@@ -5,6 +5,7 @@ import ReaKalkulacka from "./ReaKalkulacka.jsx";
 import { vypocetRea, prevzitPravidla, REA_FIRMY_KEY } from "./reaVypocet.js";
 import { vychoziSluzba } from "./fvePresets.js";
 import NabidkaNahled from "./NabidkaNahled.jsx";
+import NabidkaZHovoru from "./NabidkaZHovoru.jsx";
 import { textyNabidky, seznamyPodleTypu } from "./nabidkaTexty.js";
 import { fazeById, terminFaze, planovaneMd } from "./prubehFaze.js";
 import { vypocetSlevy, textSlevy } from "./slevaNabidky.js";
@@ -550,7 +551,7 @@ function NahledSekcove({ type, data, setData, cilovaCena, dphPct, sleva, custome
   );
 }
 
-export default function Pricing({ customers, currentUser, onConvertToDeal, initialQuoteId, onClearInitial, navrhZObchodu, onClearNavrh, onZpetDoObchodu }) {
+export default function Pricing({ customers, currentUser, onConvertToDeal, initialQuoteId, onClearInitial, navrhZObchodu, onClearNavrh, onZpetDoObchodu, onNovyZakaznik, onOtevritPostu }) {
   const [quotes, setQuotes] = useState([]);
   const [search, setSearch] = useState("");
   const [activeId, setActiveId] = useState(null);
@@ -1097,6 +1098,50 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
     setSaving(false);
   };
 
+  // ── Nabídka z hovoru: zákazník → kalkulace spočítá cenu → uložit → náhled → e-mail do Rozepsaných ──
+  const [hovor, setHovor] = useState(false);       // otevřené okno zadání
+  const [hovorKrok, setHovorKrok] = useState(null); // "cena" | "ukladam" | "nahled"
+  const vytvoritZHovoru = async (n) => {
+    let zak = n.zakaznikId ? customers.find((c) => String(c.id) === n.zakaznikId) : null;
+    if (!zak) {
+      const { data: novy, error } = await supabase.from("customers").insert({
+        name: n.zakaznik.name.trim(), company: "", email: n.zakaznik.email.trim(), phone: n.zakaznik.phone.trim(), address: n.zakaznik.address.trim(), tag: "Nový", customer_type: "Koncový zákazník",
+      }).select().single();
+      if (error) throw new Error("Zákazníka se nepodařilo založit: " + error.message);
+      zak = novy;
+      onNovyZakaznik?.(novy);
+    }
+    const okruhy = n.okruhy ?? (/FullBack/.test(n.cfg.backup.name) ? "celý dům" : "");
+    const fresh = PRAZDNA_NABIDKA();
+    fresh.fve = { ...n.cfg, ...(okruhy ? { nahled: { zalohaOkruhy: okruhy } } : {}) };
+    fresh.zakaznik.adresa = n.zakaznik.address.trim();
+    fresh.notes = `${new Date().toLocaleDateString("cs-CZ")} – z hovoru (${currentUser?.name || ""}):\n${n.text.trim()}`;
+    prubehRef.current = null; setNavrhInfo(null);
+    setActiveId(null);
+    setName(`${n.typ} ${zak.name}`);
+    setCustomerId(String(zak.id));
+    setStatus("Návrh");
+    setType(n.typ);
+    setVolbaTypu(false); setNahledOtevren(false); setUZakaznika(false);
+    savedSnapshotRef.current = JSON.stringify({ name: "", customerId: "", status: "Návrh", type: "", data: PRAZDNA_NABIDKA() });
+    setData(fresh);
+    setHovor(false);
+    setHovorKrok(n.sEmailem ? "cena" : null);
+    window.scrollTo({ top: 0 });
+  };
+  const hovorCena = hovorKrok === "cena" && Number(data?.zakaznik?.cilovaCena) > 0;
+  useEffect(() => {
+    if (!hovorCena) return;
+    setHovorKrok("ukladam");
+    save();
+  }, [hovorCena]); // eslint-disable-line react-hooks/exhaustive-deps
+  const hovorUlozeno = hovorKrok === "ukladam" && !!activeId && !saving;
+  useEffect(() => {
+    if (!hovorUlozeno) return;
+    setHovorKrok("nahled");
+    setFveNahled((x) => x + 1);
+  }, [hovorUlozeno]);
+
   const deleteQuote = async (id) => {
     if (!confirm("Smazat tuto nabídku?")) return;
     const { error } = await supabase.from("quotes").delete().eq("id", id);
@@ -1339,13 +1384,15 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
       <div style={S.app}>
         {hlaskaEl}
         {vykresliOdCeka(odCeka)}
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 18 }}>
           <h1 style={{ fontSize: 22, fontWeight: 800, color: "#1A1A1A", margin: 0 }}>💰 Nacenění</h1>
-          <div style={{ display: "flex", gap: 8 }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
             {onZpetDoObchodu && <button style={S.btnGhost} onClick={onZpetDoObchodu}>← Zpět do Obchodu</button>}
+            <button style={S.btn("#0f766e")} onClick={() => setHovor(true)}>🎤 Nabídka z hovoru</button>
             <button style={S.btn()} onClick={newQuote}>+ Nová nabídka</button>
           </div>
         </div>
+        {hovor && <NabidkaZHovoru customers={customers} S={S} onZavrit={() => setHovor(false)} onVytvorit={vytvoritZHovoru} />}
         <p style={{ color: "#475569", fontSize: 13, marginBottom: 18 }}>Nabídky pro zákazníky: náklad práce (ve dnech práce), materiál, marže a cena. Uloženou nabídku připojíš k zakázce v Obchodě nebo v Průběhu zakázek.</p>
 
         {/* KPI */}
@@ -1635,6 +1682,9 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
       {(type === "FVE" || type === "FVR" || type === "FVO" || type === "SRV") && (
         <FveCalculator
           otevritNabidku={fveNahled}
+          autoKoncept={hovorKrok === "nahled"}
+          onAutoKoncept={() => setHovorKrok(null)}
+          onOtevritPostu={onOtevritPostu}
           value={data.fve || ((type === "FVR" || type === "SRV") ? vychoziSluzba(type) : null)}
           onChange={(fve) => setData({ ...data, fve })}
           poznamky={data.notes || ""}

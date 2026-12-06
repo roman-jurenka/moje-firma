@@ -809,7 +809,8 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
     if (window.history.state?.appTab) window.history.back();
     else krokZpet();
   };
-  const [postaOtevrit, setPostaOtevrit] = useState(null); // {id} — otevřít zprávu v Poště (z oznámení)
+  const [postaOtevrit, setPostaOtevrit] = useState(null); // {id} — otevřít zprávu v Poště (z oznámení), {slozka} — otevřít složku
+  useEffect(() => { if (tab !== "posta") setPostaOtevrit(null); }, [tab]);
   const [postaNeprectene, setPostaNeprectene] = useState(0);
   const [novaVPrubehu, setNovaVPrubehu] = useState(false);
   const [servisPrubehId, setServisPrubehId] = useState(null); // otevřít ticket servisní zakázky z Průběhu // z Ekonomiky „+ Nová zakázka“ → formulář nové poptávky v Průběhu
@@ -1670,6 +1671,8 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
           customers={customers} employees={zamestnanci} currentUser={currentUser}
           initialQuoteId={pricingInitialId} onClearInitial={() => setPricingInitialId(null)}
           navrhZObchodu={pricingNavrh} onClearNavrh={() => setPricingNavrh(null)}
+          onNovyZakaznik={(c) => setCustomers(prev => [...prev, c])}
+          onOtevritPostu={maPostu ? () => { setPostaOtevrit({ slozka: "rozepsane" }); setTab("posta"); } : null}
           onZpetDoObchodu={navratZNaceneni ? () => { const t = navratZNaceneni; setNavratZNaceneni(null); setTab(t); } : null}
           onConvertToDeal={(deal, cust, prubehId) => {
             if (deal) setDeals(prev => (prev.some(d => d.id === deal.id) ? prev : [deal, ...prev]));
@@ -1739,7 +1742,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
         {tab === "uctenky" && <ReceiptsModule currentUser={currentUser} contracts={contracts || []} customers={customers} />}
 
         {tab === "navrh3d" && allowedTabs.includes("navrh3d") && <Navrh3D currentUser={currentUser} />}
-        {tab === "posta" && sPostou.includes("posta") && <Posta key={postaOtevrit?.id || "posta"} customers={customers} currentUser={currentUser} otevritId={postaOtevrit?.id || null} />}
+        {tab === "posta" && sPostou.includes("posta") && <Posta key={postaOtevrit?.id || "posta"} customers={customers} currentUser={currentUser} otevritId={postaOtevrit?.id || null} slozkaStart={postaOtevrit?.slozka} />}
         {tab === "tkf" && sPostou.includes("tkf") && <TechnickeKontroly customers={customers} contracts={contracts} currentUser={currentUser}
           onZakazkaZalozena={(k) => setContracts(prev => [k, ...prev])} onOtevritPrubeh={(id) => { setPrubehInitialId(id); setTab("prubeh"); }} />}
         {tab === "statika" && allowedTabs.includes("statika") && <StatikaFve contracts={contracts} customers={customers} currentUser={currentUser} />}

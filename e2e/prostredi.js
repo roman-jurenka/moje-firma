@@ -2,6 +2,7 @@
 // na Supabase obslouží databáze v paměti, vše ostatní mimo localhost se zahodí —
 // testy se nikdy nedotknou ostrých dat ani nic neodešlou.
 import fs from "node:fs";
+import { CENIK } from "./cenik.js";
 
 const SCHEMA = Object.fromEntries(fs.readFileSync(new URL("./schema.txt", import.meta.url), "utf8").trim().split(/\r?\n/).map((l) => {
   const [t, c] = l.split(": ");
@@ -30,6 +31,7 @@ function data() {
     calendar_events: [{ id: 1, employee_id: 2, employee_name: lide[1], date: den(0), work_type: "Montáž", title: "Zkušební montáž", contract_id: 1 }],
     service_tickets: [{ id: 1, cislo: "S26001", contract_id: 1, customer_id: 1, nazev: "Zkušební servis", priorita: "normalni", stav: "novy", created_at: ted() }],
     quotes: [{ id: 1, name: "Stará nabídka", customer_id: 1, status: "Návrh", type: "ELK", data: {}, created_at: ted(), updated_at: ted() }],
+    fve_cenik_items: CENIK.map((x) => ({ ...x })),
     vehicles: [{ id: 1, name: "Zkušební auto", spz: "1T1 0001" }],
     sklad_mista: [{ id: 1, nazev: "Hlavní sklad", typ: "sklad", hlavni: true, aktivni: true }],
     sklad_zasoby: [{ product_id: 1, misto_id: 1, mnozstvi: 100 }],
@@ -58,7 +60,7 @@ const splnuje = (v, podm) => {
 export async function pripravit(context, role = "admin") {
   const db = data();
   db.profiles[0].role = role;
-  const log = { zapisy: [], chyby: [], funkce: [], zahozeno: [], nacteniNezname: new Set() };
+  const log = { zapisy: [], chyby: [], funkce: [], zahozeno: [], soubory: [], nacteniNezname: new Set() };
   let dalsiId = 1000;
   const hlavicky = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*", "access-control-expose-headers": "*" };
 
@@ -82,6 +84,7 @@ export async function pripravit(context, role = "admin") {
     if (p.startsWith("/auth/v1/user")) return posli({ id: UID, email: "test@example.test", aud: "authenticated" });
     if (p.startsWith("/auth/")) return posli({});
     if (p.startsWith("/functions/")) { log.funkce.push(`${metoda} ${p}`); return posli({ ok: true }); }
+    if (p.startsWith("/storage/v1/object/posta/")) log.soubory.push({ cesta: decodeURIComponent(p.slice(25)), telo: req.postDataBuffer() });
     if (p.startsWith("/storage/")) return posli(metoda === "POST" ? { Key: "test", signedURL: "/test" } : []);
     if (p.startsWith("/rest/v1/rpc/")) {
       const f = p.split("/").pop();

@@ -1,0 +1,74 @@
+// Nabídka z hovoru: text → kontrola → nabídka → rozepsaný e-mail s PDF a datasheety.
+import fs from "node:fs";
+import { test, expect } from "@playwright/test";
+import { pripravit, hlidat, otevrit, necitelne } from "./prostredi.js";
+import { podleKategorie } from "./cenik.js";
+import { rozeberHovor } from "../src/nabidkaZHovoru.js";
+
+const TEXT = "Volal pan Jan Zkušební, telefon 600 111 222, mail jan@example.test. Adresa Testov 12. Chce elektrárnu 10 kWp s baterií 11 kWh na šikmou střechu, záloha celého domu, wallbox a dotaci. Je to 40 km. Roční spotřeba 8000 kWh. Tajná poznámka: smlouvá o cenu.";
+
+test("rozbor textu z hovoru", () => {
+  const r = rozeberHovor(TEXT, podleKategorie);
+  expect(r.zakaznik).toEqual({ name: "Jan Zkušební", phone: "600 111 222", email: "jan@example.test", address: "Testov 12" });
+  expect([r.cfg.panel.qty, r.cfg.stridac.name, r.cfg.baterie.qty, r.cfg.svcDopravaKm, r.cfg.dotaceOn]).toEqual([22, "GW10K-ET", 3, 80, true]);
+  const voda = rozeberHovor("jen ohřev vody, osm panelů, stávající bojler, záloha 50 procent", podleKategorie);
+  expect([voda.typ, voda.cfg.panel.qty, voda.cfg.baterie.qty, voda.cfg.backup.qty, voda.cfg.bojler.qty, voda.cfg.regulace.qty]).toEqual(["FVO", 8, 0, 0, 0, 1]);
+  expect(rozeberHovor("deye 12 kW, 24 panelů, baterie, nechce wallbox", podleKategorie).cfg).toMatchObject({ stridac: { name: "Deye LV 12 kW hybrid" }, wallbox: { qty: 0 } });
+});
+
+test("hovor skončí v Rozepsaných a nic se neodešle", async ({ context, page }, info) => {
+  test.setTimeout(120000);
+  const { db, log } = await pripravit(context);
+  const chyby = hlidat(page);
+  await page.goto("/");
+  await page.locator(".sidebar-nav").waitFor({ state: "attached", timeout: 30000 });
+  await page.waitForTimeout(800);
+  await otevrit(page, "Nacenění");
+  await page.getByRole("button", { name: "Nabídka z hovoru" }).click();
+  await page.getByLabel("Co zákazník chce").fill(TEXT);
+  await page.getByRole("button", { name: "Připravit nabídku" }).click();
+  await page.screenshot({ path: info.outputPath("kontrola.png"), fullPage: true });
+  expect(await necitelne(page)).toEqual([]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
+  await page.getByRole("button", { name: /Vytvořit nabídku a e-mail/ }).click();
+  await expect(page.getByText("E-mail je v Poště v Rozepsaných")).toBeVisible({ timeout: 90000 });
+  await page.screenshot({ path: info.outputPath("nahled.png") });
+
+  expect(db.posta_koncepty).toHaveLength(1);
+  const k = db.posta_koncepty[0], q = db.quotes.find((x) => x.type === "FVE");
+  console.log(k.predmet, "\n", k.telo, "\n", k.prilohy.map((p) => `${p.nazev} ${Math.round(p.velikost / 1024)} kB`).join("\n "));
+  expect(k.komu).toBe("jan@example.test");
+  expect(k.telo).not.toContain("Tajná");
+  expect(q.data.notes).toContain("Tajná");
+  expect(q.cislo).toMatch(/^N-FVE-/);
+  expect(Number(q.data.zakaznik.cenaKonecna.s)).toBeGreaterThan(100000);
+  expect(k.prilohy.map((p) => p.nazev)).toEqual([`Nabidka_${q.cislo}.pdf`, "Datasheet_canadian-455.pdf", "Datasheet_goodwe-et-5-10.pdf", "Datasheet_titan-gs-hv.pdf", "Datasheet_azcharger-crystal.pdf"]);
+  expect(log.funkce.filter((f) => /functions.*posta/.test(f))).toEqual([]);
+  const telo = log.soubory.find((s) => s.cesta.includes("Nabidka_"))?.telo;
+  if (telo) { const b = telo.indexOf("%PDF"); fs.writeFileSync(info.outputPath("nabidka.pdf"), telo.subarray(b)); }
+  expect(JSON.stringify(q.data.fve.nahled)).not.toContain("Tajná");
+
+  // Opakované uložení přepíše původní koncept
+  await page.getByRole("button", { name: "E-mail zákazníkovi" }).click();
+  await page.getByRole("button", { name: /Uložit do Rozepsaných/ }).click();
+  await expect(page.getByText("Připravuji PDF")).toBeVisible();
+  await expect(page.getByText("E-mail je v Poště v Rozepsaných")).toBeVisible({ timeout: 60000 });
+  expect(db.posta_koncepty).toHaveLength(1);
+  await page.getByRole("button", { name: "Otevřít Rozepsané" }).click();
+  await expect(page.getByText("jan@example.test").first()).toBeVisible();
+  expect(log.chyby).toEqual([]);
+  expect(chyby).toEqual([]);
+});
+
+test("datasheet jde stáhnout u položky kalkulace", async ({ context, page }) => {
+  await pripravit(context);
+  await page.goto("/");
+  await page.locator(".sidebar-nav").waitFor({ state: "attached", timeout: 30000 });
+  await page.waitForTimeout(800);
+  await otevrit(page, "Nacenění");
+  await page.getByRole("button", { name: "+ Nová nabídka" }).click();
+  await page.locator(".main-content").getByRole("button", { name: /ohřev/i }).first().click();
+  const [d] = await Promise.all([page.waitForEvent("download"), page.getByRole("button", { name: /Stáhnout datasheet – Canadian/ }).click()]);
+  expect(d.suggestedFilename()).toBe("Datasheet_canadian-455.pdf");
+  expect(fs.readFileSync(await d.path()).subarray(0, 4).toString()).toBe("%PDF");
+});

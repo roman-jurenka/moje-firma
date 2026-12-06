@@ -6,6 +6,7 @@ import { PRAZDNA_FVE, applyPreset, POLOZKY_NOVE_INSTALACE, zapnutePolozkyNoveIns
 import { DRUHY_SERVISU, UKON_DOPRAVA, ZMENA_PRIPOJENI, textyNabidky, ukonyZCfg, cenaUkonu, soucetUkonu, ukonBezCeny, seznamyPodleTypu, maSeznamNoveFve, odhadVynosu } from "./nabidkaTexty.js";
 import NabidkaNahled from "./NabidkaNahled.jsx";
 import { vypocetSlevy } from "./slevaNabidky.js";
+import { useDatasheety, stahniDatasheet, bezDatasheetu } from "./datasheety.js";
 import { aktualniFirma, aktualizujOdkazy, upozorneniFirmy } from "./firmaDokumenty.js";
 
 // ─── FVE kalkulačka — přesně podle Excelu "Kalkulačka sestav" ──────────────
@@ -85,6 +86,9 @@ const IKONY_SEKCI = {
 
 const CAT_LABELS = { panely: "Panely", konstrukce: "Konstrukce", stridace: "Střídače", baterie: "Baterie", bms: "BMS", rozvadec_dc: "Rozvaděč DC", ostatni: "Ostatní materiál (Back-up, wallbox, drobný materiál)", regulace: "Regulace", bojlery: "Bojlery", prace: "Práce", sluzby: "Služby", elmr: "Úpravy ELMR", dotace_zaklad: "Základ dotace (podle typu střídače)", zaruky_stridac: "Záruka 10 let (podle střídače)" };
 
+// Kategorie, kde má smysl technický list výrobce
+const CAT_S_LISTY = ["panely", "stridace", "baterie", "bms", "ostatni", "regulace", "bojlery"];
+
 // Položka převzatá do ceníku bez nákupní ceny (např. ze seznamu SEFY) — náklad se musí doplnit.
 const bezCeny = (x) => !!x?.name && !(Number(x.cena) > 0) && !/^(Bez |Jin)/.test(x.name);
 
@@ -103,6 +107,17 @@ function popisBackupu(name) {
 // Pevná odrážka „Back-up kompletní záloha domu s přepínačem“ z výchozího seznamu
 // se nahrazuje automatickou podle vybraného back-upu (jinak by byla i u nabídek bez něj).
 const jeStaraBackupOdrazka = (it) => it?.id === "z8" || /^back-?up kompletn/i.test(String(it?.text || ""));
+
+// Stažení technického listu k položce; bez listu je to jasně napsané.
+function OdkazDatasheet({ name, ds }) {
+  if (bezDatasheetu(name)) return null;
+  if (!ds) return <span style={{ fontSize: 12, color: "#64748b" }}>bez datasheetu</span>;
+  return (
+    <button type="button" title={`Stáhnout datasheet – ${name}`} aria-label={`Stáhnout datasheet – ${name}`}
+      onClick={() => stahniDatasheet(ds).catch((e) => alert("Datasheet se nepodařilo stáhnout: " + (e?.message || e)))}
+      style={{ border: "1px solid #bae6fd", background: "#f0f9ff", color: "#075985", borderRadius: 8, padding: "6px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>📄 Datasheet</button>
+  );
+}
 
 function Sel({ list, value, onChange, style }) {
   return (
@@ -182,13 +197,19 @@ function SyncCilovaCena({ cenaBezDph, cenaSDph, dphPct, naklad, aktualni, onSync
   return null;
 }
 
-export default function FveCalculator({ value, onChange, currentUser, onUseAsTarget, S, customerName, quoteName, jobType, onSave, cenaVNabidce, slevaNabidky, cisloNabidky, vystaveno, customerAddress, customerEmail, odeslane, onOdeslano, uZakaznika, onUZakaznika, poznamky, onPoznamky, otevritNabidku }) {
+export default function FveCalculator({ value, onChange, currentUser, onUseAsTarget, S, customerName, quoteName, jobType, onSave, cenaVNabidce, slevaNabidky, cisloNabidky, vystaveno, customerAddress, customerEmail, odeslane, onOdeslano, uZakaznika, onUZakaznika, poznamky, onPoznamky, otevritNabidku, autoKoncept, onAutoKoncept, onOtevritPostu }) {
   const cfg = value || PRAZDNA_FVE();
   const set = (patch) => onChange({ ...cfg, ...patch });
   const setItem = (key, patch) => onChange({ ...cfg, [key]: { ...cfg[key], ...patch } });
   // Nová instalace — FVE i FVE na ohřev vody (FVO) se kalkulují a nabízejí stejně.
   const jeNovaFve = jobType === "FVE" || jobType === "FVO";
 
+  const listy = useDatasheety();
+  const [nahravamList, setNahravamList] = useState(null); // název položky, ke které se nahrává PDF
+  const zmenaListu = async (name, akce) => {
+    setNahravamList(name);
+    try { await akce(); } catch (e) { alert("Datasheet se nepodařilo uložit: " + (e?.message || e)); } finally { setNahravamList(null); }
+  };
   const [cenik, setCenik] = useState(null); // { panely: [...], ... }
   // Listy jako v konfigurátoru SEFY: Konfigurátor · Nabídka · Ceník (jen admin)
   const [list, setList] = useState("konfigurator");
@@ -568,6 +589,7 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
       polozka: (
         <span style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, minWidth: 0 }}>
           <Sel list={list} value={item.name} onChange={(name) => setItem(key, { name, cenaKs: "" })} style={{ ...S.select, marginBottom: 0, width: "100%", minWidth: 0, flex: "1 1 240px", fontSize: 15 }} />
+          <OdkazDatasheet name={item.name} ds={listy.najdi(item.name)} />
           {!uZak && (() => {
             const vlastni = c.cenaKs !== "" && c.cenaKs != null;
             const cenik1 = vlastni ? item.cenaCenik : item.cena;
@@ -747,6 +769,24 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
                       <td style={{ ...S.td, padding: "3px 6px", width: 120 }}>
                         <input disabled={!isAdmin} type="number" style={{ ...S.input, marginBottom: 0, ...(bezCeny(it) ? { borderColor: "#dc2626", background: "#fef2f2" } : {}) }} value={it.cena}
                           onChange={(e) => setCenik({ ...cenik, [cat]: cenik[cat].map((x) => x.id === it.id ? { ...x, cena: e.target.value } : x) })} />
+                      </td>
+                      <td style={{ ...S.td, padding: "3px 6px", whiteSpace: "nowrap" }}>
+                        {CAT_S_LISTY.includes(cat) && !bezDatasheetu(it.name) && (() => {
+                          const ds = listy.najdi(it.name);
+                          return nahravamList === it.name ? <span style={{ fontSize: 12, color: "#475569" }}>Ukládám…</span> : (
+                            <span style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                              <OdkazDatasheet name={it.name} ds={ds} />
+                              <label style={{ ...S.btnGhost, padding: "5px 9px", fontSize: 12, cursor: "pointer" }} title="Nahrát vlastní PDF (do 10 MB)">
+                                {ds ? "Vyměnit" : "Nahrát PDF"}
+                                <input type="file" accept="application/pdf" hidden aria-label={`Nahrát datasheet – ${it.name}`}
+                                  onChange={(e) => { const so = e.target.files?.[0]; e.target.value = ""; if (so) zmenaListu(it.name, () => listy.nahraj(it.name, so)); }} />
+                              </label>
+                              {ds && <button type="button" style={{ ...S.btnGhost, padding: "5px 9px", fontSize: 12 }} title="Datasheet u položky nepoužívat" aria-label={`Odebrat datasheet – ${it.name}`}
+                                onClick={() => { if (window.confirm(`Odebrat datasheet u položky „${it.name}“?`)) zmenaListu(it.name, () => listy.uprav(it.name, ds.cesta ? null : { skryto: true })); }}>✕</button>}
+                              {listy.vlastni[it.name]?.skryto && <button type="button" style={{ ...S.btnGhost, padding: "5px 9px", fontSize: 12 }} onClick={() => zmenaListu(it.name, () => listy.uprav(it.name, null))}>Vrátit původní</button>}
+                            </span>
+                          );
+                        })()}
                       </td>
                     </tr>
                   ))}
@@ -1051,6 +1091,11 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
           chybiPripojeni={jobType === "FVR" && !zmenaPripojeni}
           upravy={cfg.nahled}
           onUpravy={(nahled) => set({ nahled })}
+          datasheety={jobType === "SRV" ? [] : matRows.filter(([, , c]) => Number(c.qty) > 0).map(([, it]) => listy.najdi(it.name)).filter((d, i, a) => d && a.findIndex((x) => x?.klic === d.klic) === i)}
+          datasheetyNacteno={listy.nacteno}
+          autoKoncept={autoKoncept}
+          onAutoKoncept={onAutoKoncept}
+          onOtevritPostu={onOtevritPostu}
           typ={jobType}
           dotace={dotaceNabidky}
           vykonKwp={vykonFve}

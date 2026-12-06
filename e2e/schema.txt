@@ -45,3 +45,4 @@ sklad_mista: id nazev typ vehicle_id hlavni aktivni created_at kod
 sklad_zasoby: product_id misto_id mnozstvi updated_at umisteni
 signed_documents: id doc_type title employee_id contract_id data status employee_signature employee_signed_at employee_signed_name employer_signature employer_signed_at employer_signed_name created_by created_at
 user_permissions: profile_id nav_override can_edit_km updated_at
+posta_koncepty: id autor komu kopie predmet telo citace podpis_id prilohy odpoved_na_id created_at updated_at

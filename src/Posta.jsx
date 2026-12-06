@@ -422,8 +422,8 @@ function Sprava({ druh, polozky, onZmena, currentUser }) {
   );
 }
 
-export default function Posta({ customers = [], currentUser, otevritId = null }) {
-  const [slozka, setSlozka] = useState("prijate");
+export default function Posta({ customers = [], currentUser, otevritId = null, slozkaStart = "prijate" }) {
+  const [slozka, setSlozka] = useState(slozkaStart);
   const [zpravy, setZpravy] = useState([]);
   const [nacitam, setNacitam] = useState(true);
   const [stahuji, setStahuji] = useState(false);
