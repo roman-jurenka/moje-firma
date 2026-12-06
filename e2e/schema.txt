@@ -1,0 +1,47 @@
+attendance: id employee_id date! checkin checkout created_at project_id activity contract_id billing_rate popis_prace schvaleno schvaleno_at schvalil sdileno_od sdileno_z_id zakazka_auto
+calendar_events: id employee_id employee_name date! work_type title customer_name customer_company address contact_name contact_phone work_description contract_id created_at outlook_event_id na_starosti prubeh_id cas_od cas_do
+cashflow_entries: id entry_type! direction! amount! entry_date! description counterparty photo_url ocr_raw_text created_by created_at employee_id paid_by_employee reimbursed reimbursed_at contract_id
+communication: id type date note customer_id created_at
+contract_cost_entries: id contract_id! cost_type! is_extra date! description quantity unit unit_price_cost unit_price_client amount_cost amount_client employee_id attendance_id created_at approved approved_at billed billed_at ticket_id jizda_klic
+contracts: id deal_id customer_id name! status price notes budget_prace budget_material budget_doprava budget_vice_prace budget_vice_material budget_vice_doprava created_at address due_date milestones contacts_info code type datum_predani
+customers: id name company email phone tag created_at email_contact address archived customer_type payment_terms_days reliability_tag ico dic sidlo ares_at
+deals: id name value stage customer_id created_at assigned_to lost_reason is_repeat type site_address site_contact_name site_contact_phone
+delivery_notes: id contract_id supplier! code! margin notes created_by created_at
+employees: id name position department email salary status start_date created_at hourly_rate_cost hourly_rate_client role archived vacation_days vacation_used phone bio specialization notes_warning photo_url dovednosti bez_pauzy bez_pauzy_od
+invoices: id number customer_id amount tax status issued due created_at invoice_type variable_symbol discount_percent is_deposit order_ref contract_id customer_ico customer_dic items constant_symbol specific_symbol paid_amount updated_at promised_payment_date paid_date sent_at cislo_ucetni dilci pocitano_na_papire papir_rozpis prenesena_dph
+notifications: id user_name title message read link_type link_id created_at
+products: id name sku category price stock min_stock unit created_at price_sell image_url emas_code prirazka_pct
+profiles: id! employee_id name! role vacation_days vacation_used email
+quotes: id name! customer_id status data deal_id created_at updated_at type cislo vystaveno verze_od verze
+service_tickets: id cislo contract_id! customer_id nazev! popis priorita placeny stav technik_id termin adresa kontakt telefon reseni calendar_event_id zalozil vyreseno_at created_at updated_at quote_id invoice_id prubeh_id
+tasks: id title due priority done customer_id created_at deal_id contract_id created_by visible_to assigned_to photo_url photos description recurrence recurrence_until outlook_task_id
+vehicle_log: id employee_id employee_name date! vehicle! km_start! km_end! km_total contract_id contract_name note created_at drive_minutes
+vehicles: id name! spz created_at
+warehouse_movements: id product_name warehouse_id quantity unit movement_type from_location to_location contract_id vehicle created_by note created_at product_id z_misto_id do_misto_id attendance_material_id
+zakazky_poznamky: id prubeh_id! kdo duvod text! system created_at datum
+zakazky_prubeh: id nazev! customer_id typ hodnota deal_id contract_id quote_id faze faze_od stav hotove_ukoly preskocene potrebne dalsi_krok dalsi_krok_termin dalsi_krok_kdo vlastnik_obchod vlastnik_bo vlastnik_re duvod_cekani prohra_duvod created_at updated_at misto_adresa misto_kontakt misto_telefon udaje dokumenty misto_vztah material podklady naceneni_rea milniky platebni_plan oddeleni zdroj kampan cislo_leadu dalsi_krok_zapsano
+app_settings: key value updated_at
+attendance_change_requests: id employee_id target_attendance_id date checkin checkout contract_id activity reason status reviewed_by reviewed_at review_note created_at
+attendance_materials: id attendance_id employee_id contract_id item_name quantity unit created_at product_id zdroj_misto_id schvaleno movement_id cost_entry_id date
+cashflow_settings: id starting_balance starting_date updated_at
+contract_documents: id contract_id name description url storage_path file_type uploaded_by created_at
+contract_messages: id contract_id user_name message visible_to created_at
+contract_photos: id contract_id date storage_path url description uploaded_by created_at item_id category prubeh_id ticket_id invoice_id
+contract_prep_tasks: id contract_id title done done_date subtasks position created_at
+contract_tasks: id contract_id title done due assignee_id created_at created_by assigned_to_name photo_url
+costs: id date category description amount recurring created_at contract_id vehicle_id
+deal_messages: id deal_id user_name message visible_to created_at
+delivery_note_items: id delivery_note_id description quantity unit unit_price created_at
+fve_cenik_items: id category name cena wp kwh sort_order active created_at updated_at
+hlaseni_nastaveni: id zapnuto souhrn_casy klid_od klid_do posilat_prazdny_souhrn updated_at pushover webpush dochazka_zapnuto dochazka_interval_min ukoly_zapnuto zitra_zapnuto notifikace_push rano_zapnuto
+hlaseni_pravidla: id typ nazev zapnuto rezim priorita parametry opakovat_po_hodinach poradi created_at updated_at
+invoice_events: id invoice_id type amount note created_at promised_date
+invoice_queue_items: id invoice_queue_id line_no description quantity unit unit_price amount order_reference suggested_contract_id suggested_match_type suggested_candidates assigned_contract_id assigned_to_sklad status cost_entry_id warehouse_movement_id created_at warehouse_movement_out_id assigned_vehicle_id costs_id
+nabidky_historie: id quote_id kdo typ text created_at
+nabidky_odeslane: id quote_id cislo cena html odeslal created_at onedrive_url onedrive_chyba
+project_day_plan: id contract_id project_id date planned_people note created_at
+projects: id name customer_id status progress budget spent deadline created_at contract_id planned_md
+sklad_mista: id nazev typ vehicle_id hlavni aktivni created_at kod
+sklad_zasoby: product_id misto_id mnozstvi updated_at umisteni
+signed_documents: id doc_type title employee_id contract_id data status employee_signature employee_signed_at employee_signed_name employer_signature employer_signed_at employer_signed_name created_by created_at
+user_permissions: profile_id nav_override can_edit_km updated_at

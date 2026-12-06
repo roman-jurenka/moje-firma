@@ -36,6 +36,7 @@ import NaceneniRealizace from "./NaceneniRealizace.jsx";
 import SlozkaZakazky from "./SlozkaZakazky.jsx";
 import { ulozitDoDokumentu, odkazNaDokumenty, zalozitSlozkuDokumenty } from "./dokumentyOneDrive.js";
 import { bezDiakritiky } from "./hledani.js";
+import { spawnNextRecurrence } from "./opakovaniUkolu.js";
 import {
   SEKCE, sekceById, FAZE, fazeById, PRVNI_FAZE, TYPY, normalizujTyp, DUVODY_CEKANI, nazevDuvodu, naTahuMy, naTahuKratky,
   nazevFaze, ukolyPro, nazevCasti, CASTI_MONTAZE, fazeSekce, dalsiFaze, predchoziFaze, fazeKRozhodnuti, ukolHotovy, fazeHotova, prvniNehotovy,
@@ -1787,6 +1788,7 @@ export default function Prubeh({
     const { error } = await supabase.from("tasks").update({ done: !t.done }).eq("id", t.id);
     if (error) { alert("Úkol se nepodařilo změnit: " + error.message); return; }
     if (setTasks) setTasks((prev) => prev.map((x) => (x.id === t.id ? { ...x, done: !t.done } : x)));
+    if (!t.done) spawnNextRecurrence(t, setTasks);
   };
 
   const zpravyZakazky = (zak) => [

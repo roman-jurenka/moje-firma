@@ -84,8 +84,7 @@ button, input, select, textarea {
 }
 
 /* ─── Hlášky (náhrada systémového alert, viz src/hlasky.js) ─── */
-.hlasky { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 2000; display: flex; flex-direction: column; gap: 8px; width: min(440px, calc(100vw - 24px)); pointer-events: none; }
-@media (max-width: 768px) { .hlasky { bottom: calc(76px + env(safe-area-inset-bottom)); } }
+.hlasky { position: fixed; left: 50%; transform: translateX(-50%); top: calc(60px + env(safe-area-inset-top)); z-index: 2000; display: flex; flex-direction: column; gap: 8px; width: min(440px, calc(100vw - 24px)); pointer-events: none; }
 .hlaska { pointer-events: auto; display: flex; align-items: flex-start; gap: 10px; padding: 12px 12px 12px 14px; border-radius: 10px; background: #0E3B5E; color: #fff; font-size: 14px; line-height: 1.4; box-shadow: 0 6px 24px #0000002e; cursor: pointer; animation: hlaska-prichod .18s ease-out; }
 .hlaska-chyba { background: #fff; color: #7f1d1d; border: 1px solid #fecaca; border-left: 4px solid #dc2626; }
 .hlaska > i { font-size: 18px; margin-top: 1px; flex-shrink: 0; }

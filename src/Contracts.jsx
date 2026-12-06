@@ -143,7 +143,7 @@ function DatePicker({ value, onChange, placeholder = "Vyberte datum", style = {}
     <div ref={ref} style={{ position: "relative", ...style }}>
       <button type="button" onClick={() => setOpen(o => !o)}
         style={{ width: "100%", padding: "9px 12px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8,
-          color: value ? "#e2e8f0" : "#475569", fontSize: 13, cursor: "pointer", textAlign: "left",
+          color: value ? "#1A1A1A" : "#475569", fontSize: 13, cursor: "pointer", textAlign: "left",
           display: "flex", alignItems: "center", gap: 8 }}>
         <span>📅</span>
         <span>{value ? fmtDateCz(value) : placeholder}</span>
@@ -3215,7 +3215,7 @@ function DeliveryNoteRow({ dn, items, onDelete, onUpdateMargin, onAddItem, onDel
                       style={{ cursor: "pointer" }}
                       onMouseEnter={e => e.currentTarget.style.background = "#ffffff"}
                       onMouseLeave={e => e.currentTarget.style.background = "transparent"}>
-                      <td style={{ ...S.td, color: "#e2e8f0" }}>{item.description}</td>
+                      <td style={{ ...S.td, color: "#1A1A1A" }}>{item.description}</td>
                       <td style={S.td}>{item.quantity}</td>
                       <td style={S.td}>{item.unit}</td>
                       <td style={{ ...S.td, color: "#f87171" }}>{fmtKc(item.unit_price)}</td>

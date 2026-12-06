@@ -2,7 +2,7 @@
 // Appka má přes 200 volání alert(). V mobilní appce i v prohlížeči vyskočí
 // šedé systémové okno, které vypadá v každém prohlížeči jinak a blokuje
 // celou obrazovku. Tady se alert() jednou globálně přesměruje na hlášku
-// v barvách appky: dole nad spodní lištou, sama zmizí, chyby zůstanou
+// v barvách appky: nahoře pod lištou (dole zakrývala Uložit ve formulářích), sama zmizí, chyby zůstanou
 // déle a zavřou se klepnutím. Volání alert() v modulech se měnit nemusí.
 //
 // confirm() zůstává systémový: kód na něj čeká synchronně (if (!confirm())

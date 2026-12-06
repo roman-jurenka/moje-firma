@@ -1,6 +1,7 @@
 import { hlaska } from "./hlasky.js";
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { financniSouhrn } from "./financeSouhrn.js";
+import { datumMistni, spawnNextRecurrence } from "./opakovaniUkolu.js";
 import { supabase } from "./supabase.js";
 import Contracts from "./Contracts.jsx";
 import ZakazkaSheet from "./ZakazkaSheet.jsx";
@@ -136,7 +137,7 @@ function DatePicker({ value, onChange, placeholder = "Vyberte datum", style = {}
     <div ref={ref} style={{ position: "relative", ...style }}>
       <button type="button" onClick={() => setOpen(o => !o)}
         style={{ width: "100%", padding: "9px 12px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 8,
-          color: value ? "#e2e8f0" : "#475569", fontSize: 13, cursor: "pointer", textAlign: "left",
+          color: value ? "#1A1A1A" : "#475569", fontSize: 13, cursor: "pointer", textAlign: "left",
           display: "flex", alignItems: "center", gap: 8 }}>
         <span>📅</span>
         <span>{value ? fmtDateCz(value) : placeholder}</span>
@@ -276,32 +277,6 @@ const sortTasksByDue = (list) => {
 
 // ─── Opakující se úkoly ─────────────────────────────────────────────────────
 const RECURRENCE_LABELS = { denne: "Denně", tydne: "Týdně", mesicne: "Měsíčně" };
-function nextRecurrenceDate(dueStr, recurrence) {
-  if (!dueStr) return null;
-  const d = new Date(dueStr.length === 10 ? dueStr + "T00:00:00" : dueStr);
-  if (isNaN(d.getTime())) return null;
-  if (recurrence === "denne") d.setDate(d.getDate() + 1);
-  else if (recurrence === "tydne") d.setDate(d.getDate() + 7);
-  else if (recurrence === "mesicne") d.setMonth(d.getMonth() + 1);
-  else return null;
-  return d.toISOString().slice(0, 10);
-}
-// Při dokončení opakujícího se úkolu rovnou založí další instanci s posunutým
-// termínem — dokud nepřekročí recurrence_until (pokud je nastaveno).
-async function spawnNextRecurrence(task, setTasks) {
-  if (!task.recurrence) return;
-  const nextDue = nextRecurrenceDate(task.due, task.recurrence);
-  if (!nextDue) return;
-  if (task.recurrence_until && nextDue > task.recurrence_until) return;
-  const { data: row } = await supabase.from("tasks").insert({
-    title: task.title, due: nextDue, priority: task.priority, done: false,
-    customer_id: task.customer_id || null, contract_id: task.contract_id || null, deal_id: task.deal_id || null,
-    created_by: task.created_by || "", assigned_to: task.assigned_to || "",
-    visible_to: task.visible_to || [], recurrence: task.recurrence, recurrence_until: task.recurrence_until || null,
-  }).select().single();
-  if (row && setTasks) setTasks(prev => [...prev, { ...row, customerId: row.customer_id }]);
-}
-
 const initialAttendance = [
   // Markéta (emp 1)
   { id: 1, employeeId: 1, date: "2026-04-07", checkin: "08:02", checkout: "16:45" },
@@ -2243,8 +2218,8 @@ function Dashboard({ customers, deals, tasks, invoices, products, employees, pro
   // Tržby (zaplacené faktury) za posledních 6 měsíců pro mini graf
   const monthKeys = Array.from({ length: 6 }, (_, i) => {
     const d = new Date(todayStr + "T00:00:00");
-    d.setMonth(d.getMonth() - (5 - i));
-    return d.toISOString().slice(0, 7);
+    d.setDate(1); d.setMonth(d.getMonth() - (5 - i));
+    return datumMistni(d).slice(0, 7);
   });
   const revenueByMonth = monthKeys.map(mk =>
     invoices.filter(i => i.status === "Zaplacena" && (i.issued || "").startsWith(mk)).reduce((s, i) => s + i.amount, 0)
@@ -2765,14 +2740,14 @@ function Customers({ customers, setCustomers, invoices, deals, communication, se
                     <span>{m.label}{m.author ? " · " + m.author : ""}</span>
                     <span>{m.kind === "log" ? (fmtDateCz ? fmtDateCz(m.date) : m.date) : new Date(m.date).toLocaleString("cs")}</span>
                   </div>
-                  <div style={{ color: "#e2e8f0", fontSize: 13 }}>{m.text}</div>
+                  <div style={{ color: "#1A1A1A", fontSize: 13 }}>{m.text}</div>
                 </div>
               ))}
 
               <SectionTitle style={{ marginTop: 16 }}>✅ Otevřené úkoly ({custOpenTasks.length})</SectionTitle>
               {custOpenTasks.length === 0 ? <Empty /> : custOpenTasks.map(t => (
                 <div key={t.id} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: "1px solid #e2e8f0" }}>
-                  <span style={{ color: "#e2e8f0", fontSize: 13 }}>{t.title}</span>
+                  <span style={{ color: "#1A1A1A", fontSize: 13 }}>{t.title}</span>
                   <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
                     <span style={{ color: "#64748b", fontSize: 12 }}>{t.due ? (fmtDateCz ? fmtDateCz(t.due) : t.due) : "—"}</span>
                     <span style={S.tag(PRIO_COLORS[t.priority] || "#475569")}>{t.priority}</span>
@@ -2794,7 +2769,7 @@ function Customers({ customers, setCustomers, invoices, deals, communication, se
               <SectionTitle style={{ marginTop: 16 }}>💼 Poptávky ({custDeals.length})</SectionTitle>
               {custDeals.length === 0 ? <Empty /> : custDeals.map(d => (
                 <div key={d.id} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: "1px solid #e2e8f0" }}>
-                  <span style={{ color: "#e2e8f0", fontSize: 13 }}>{d.name}</span>
+                  <span style={{ color: "#1A1A1A", fontSize: 13 }}>{d.name}</span>
                   <span style={S.tag(STAGE_COLORS[d.stage])}>{d.stage}</span>
                 </div>
               ))}
@@ -2802,7 +2777,7 @@ function Customers({ customers, setCustomers, invoices, deals, communication, se
               <SectionTitle style={{ marginTop: 16 }}>🧾 Faktury ({custInv.length})</SectionTitle>
               {custInv.length === 0 ? <Empty /> : custInv.map(inv => (
                 <div key={inv.id} style={{ display: "flex", justifyContent: "space-between", padding: "8px 0", borderBottom: "1px solid #e2e8f0" }}>
-                  <span style={{ color: "#e2e8f0", fontSize: 13 }}>{cisloFaktury(inv)}</span>
+                  <span style={{ color: "#1A1A1A", fontSize: 13 }}>{cisloFaktury(inv)}</span>
                   <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
                     <span style={{ color: "#1A1A1A", fontWeight: 700, fontSize: 13 }}>{fmtKc(inv.amount)}</span>
                     <span style={S.tag(INV_COLORS[inv.status])}>{inv.status}</span>
@@ -2997,7 +2972,9 @@ function Tasks({ tasks, setTasks, customers, employees, deals, contracts, curren
     const ids = [...selectedIds];
     if (ids.length === 0) return;
     await supabase.from("tasks").update({ done }).in("id", ids);
+    const opakovane = done ? tasks.filter(t => ids.includes(t.id) && !t.done && t.recurrence) : [];
     setTasks(prev => prev.map(t => ids.includes(t.id) ? { ...t, done } : t));
+    opakovane.forEach(t => spawnNextRecurrence(t, setTasks));
     setSelectedIds(new Set());
   };
 
@@ -3204,7 +3181,7 @@ function Tasks({ tasks, setTasks, customers, employees, deals, contracts, curren
 
       <div style={S.card}>
         <table style={S.table}>
-          <thead><tr>{["", "", "Úkol", "Zákazník", "Zakázka / Deal", "Termín", "Zadal", "Priorita"].map((h, i) => <th key={i} style={S.th}>{h}</th>)}</tr></thead>
+          <thead><tr>{["Výběr", "Hotovo", "Úkol", "Zákazník", "Zakázka / Deal", "Termín", "Zadal", "Priorita"].map((h, i) => <th key={i} style={S.th}>{h}</th>)}</tr></thead>
           <tbody>
             {filtered.map(t => {
               const cust = customers.find(c => c.id === (t.customerId || t.customer_id));
@@ -3352,7 +3329,7 @@ function Tasks({ tasks, setTasks, customers, employees, deals, contracts, curren
                 return (
                   <label key={e.id} style={{ display: "flex", alignItems: "center", gap: 8, cursor: "pointer" }}>
                     <input type="checkbox" checked={checked} onChange={toggle} style={{ accentColor: "#0369a1" }} />
-                    <span style={{ fontSize: 13, color: checked ? "#e2e8f0" : "#475569" }}>{e.name}</span>
+                    <span style={{ fontSize: 13, color: checked ? "#1A1A1A" : "#475569" }}>{e.name}</span>
                   </label>
                 );
               })}
@@ -4339,7 +4316,7 @@ function Warehouse({ products, setProducts, contracts, currentUser }) {
           </div>
           <div style={S.card}>
             <table style={S.table}>
-              <thead><tr>{["", "Produkt", "SKU", "Kat.", "Nákupní", "Přirážka", "Prodejní", "Skladem", "Min.", ""].map(h => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+              <thead><tr>{["", "Produkt", "SKU", "Kat.", "Nákupní", "Přirážka", "Prodejní", "Skladem", "Min.", ""].map((h, i) => <th key={i} style={S.th}>{h}</th>)}</tr></thead>
               <tbody>
                 {visibleProducts.length === 0 && (
                   <tr><td colSpan={10} style={{ ...S.td, textAlign: "center", color: "#64748b" }}>Žádný produkt neodpovídá hledání.</td></tr>
@@ -4798,12 +4775,13 @@ function HR({ currentUser, employees, setEmployees, modal, setModal, closeModal,
                       onChange={async () => {
                         await supabase.from("tasks").update({ done: !t.done }).eq("id", t.id);
                         setTasks(tasks.map(x => x.id === t.id ? { ...x, done: !x.done } : x));
+                        if (!t.done) spawnNextRecurrence(t, setTasks);
                       }} />
                     <div style={{ flex: 1 }}>
-                      <div style={{ fontWeight: 600, color: t.done ? "#475569" : "#fff", textDecoration: t.done ? "line-through" : "none", fontSize: 14 }}>{t.title}</div>
+                      <div style={{ fontWeight: 600, color: t.done ? "#475569" : "#1A1A1A", textDecoration: t.done ? "line-through" : "none", fontSize: 14 }}>{t.title}</div>
                       {t.description && <div style={{ fontSize: 12, color: "#475569", marginTop: 3 }}>{t.description}</div>}
                       <div style={{ display: "flex", gap: 10, marginTop: 6, flexWrap: "wrap" }}>
-                        {t.due_date && <span style={{ ...S.tag("#f59e0b"), fontSize: 11 }}>📅 {t.due_date}</span>}
+                        {t.due && <span style={{ ...S.tag("#f59e0b"), fontSize: 11 }}>📅 {fmtDateCz(t.due)}</span>}
                         {t.priority  && <span style={{ ...S.tag(t.priority === "Vysoká" ? "#f87171" : "#a78bfa"), fontSize: 11 }}>{t.priority}</span>}
                         {t.done && <span style={{ ...S.tag("#34d399"), fontSize: 11 }}>✓ Hotovo</span>}
                       </div>
@@ -5670,7 +5648,7 @@ function Reports({ customers, deals, invoices, costs, employees, projects, contr
           {contractsWithCosts.map(r => (
             <div key={r.contract.id} style={{ marginBottom: 12, paddingBottom: 12, borderBottom: "1px solid #e2e8f0" }}>
               <div style={{ display: "flex", justifyContent: "space-between", marginBottom: 4 }}>
-                <span style={{ fontSize: 13, color: "#e2e8f0", fontWeight: 600 }}>{r.contract.name}</span>
+                <span style={{ fontSize: 13, color: "#1A1A1A", fontWeight: 600 }}>{r.contract.name}</span>
                 <span style={{ fontSize: 13, fontWeight: 800, color: "#1A1A1A" }}>{fmtKc(r.total)}</span>
               </div>
               <div style={{ display: "flex", gap: 10, fontSize: 11, color: "#475569" }}>
@@ -5768,8 +5746,8 @@ function parseShorthandDate(rawLowerNoDia, todayDate) {
   if (m) {
     const day = Number(m[1]), month = Number(m[2]), year = m[3] ? Number(m[3]) : today.getFullYear();
     const d = new Date(year, month - 1, day);
-    if (!m[3] && d < today) d.setFullYear(d.getFullYear() + 1);
-    return fmt(d);
+    if (!m[3] && datumMistni(d) < datumMistni(today)) d.setFullYear(d.getFullYear() + 1);
+    return datumMistni(d);
   }
   return fmt(today);
 }
@@ -7467,8 +7445,8 @@ function Attendance({ currentUser, attendance, setAttendance, employees, contrac
             <select style={{ ...S.select, marginBottom: 0, width: 150 }} value={viewMonth} onChange={e => setViewMonth(e.target.value)}>
               <option value="all">Vše</option>
               {Array.from({ length: 12 }, (_, i) => {
-                const d = new Date(); d.setMonth(d.getMonth() - i);
-                const val = d.toISOString().slice(0, 7);
+                const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - i);
+                const val = datumMistni(d).slice(0, 7);
                 const label = d.toLocaleString("cs-CZ", { month: "long", year: "numeric" });
                 return <option key={val} value={val}>{label}</option>;
               })}

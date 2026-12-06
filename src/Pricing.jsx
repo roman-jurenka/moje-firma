@@ -1542,7 +1542,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
         </div>
         <div>
           <label style={S.label}>Zákazník</label>
-          <select style={{ ...S.select, ...(customerId ? {} : { borderColor: "#f59e0b", background: "#fffbeb" }) }} value={customerId} onChange={e => setCustomerId(e.target.value)}>
+          <select style={{ ...S.select, ...(customerId ? {} : { border: "1px solid #f59e0b", background: "#fffbeb" }) }} value={customerId} onChange={e => setCustomerId(e.target.value)}>
             <option value="">— bez zákazníka —</option>
             {customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
