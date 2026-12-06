@@ -799,6 +799,7 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
                   {akceFaze(z).filter(([l]) => l !== "Vygenerovat smlouvu").map(([l, fn, hl]) => <button key={l} type="button" style={btnS(!!hl)} onClick={fn}>{l}</button>)}
                 </div>
               </div>
+              {pravidlo(fazeById.smlouva, z.typ) !== "-" && ( /* REA, TKF, PRJ bez smlouvy */
               <div style={{ borderLeft: `1px solid ${C.line}`, paddingLeft: 10 }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: C.mu, textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 5 }}>Dokumenty</div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -813,6 +814,7 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
                   })}
                 </div>
               </div>
+              )}
               <div style={{ borderLeft: `1px solid ${C.line}`, paddingLeft: 10 }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: C.mu, textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 5 }}>Ostatní</div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>

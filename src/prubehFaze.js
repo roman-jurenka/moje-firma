@@ -122,7 +122,7 @@ const ZAKLAD_FAZI = [
   { id: "revize", sekce: "re", nazev: "Revize", typy: { SRV: "o", REA: "o", TKF: "o", PRJ: "-" }, ukoly: [
     { id: "zprava", text: "Revizní zpráva hotová", brana: true, auto: "m_revize" },
   ] },
-  { id: "predani", sekce: "re", nazev: "Předání", typy: { TKF: "-", PRJ: "-" }, ukoly: [
+  { id: "predani", sekce: "re", nazev: "Předání", typy: { TKF: "-", PRJ: "-", REA: "-" }, ukoly: [ // REA: předává se objednateli (fáze Odeslání objednateli), ne zákazníkovi
     { id: "protokol", text: "Předávací protokol podepsaný", brana: true },
     { id: "zaskoleni", text: "Zákazník seznámený s obsluhou" },
   ] },
