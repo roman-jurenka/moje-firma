@@ -304,8 +304,9 @@ Deno.serve(async (req) => {
       if (!t?.stazeni_token || !t.stazeni_do || Date.parse(t.stazeni_do) < Date.now()) {
         return new Response("Odkaz vypršel nebo už byl použitý. Vytvoř nový v ProudOS (Hlášení → Automatizace).", { status: 410, headers: { "Content-Type": "text/plain; charset=utf-8" } });
       }
+      // Odkaz jde použít opakovaně až do vypršení: iPhone ho při naskenování QR / povolení stažení
+      // načítá víckrát (náhled + stažení), jednorázový odkaz se tím „spotřeboval“ dřív, než se profil stáhl.
       const { data: p } = await db.from("profiles").select("name").eq("id", t.profile_id).maybeSingle();
-      await db.from("carddav_tokeny").update({ stazeni_token: null, stazeni_kod_hash: null, stazeni_do: null }).eq("id", t.id);
       return new Response(mobileconfig(t.stazeni_token, p?.name || ""), {
         headers: { "Content-Type": "application/x-apple-aspen-config", "Content-Disposition": 'attachment; filename="ProudOS-kontakty.mobileconfig"', "Cache-Control": "no-store" },
       });
@@ -316,6 +317,7 @@ Deno.serve(async (req) => {
       const admin = await adminZJwt(req);
       if (!admin) return json({ chyba: "Jen pro přihlášeného admina." }, 401);
       const body = await req.json().catch(() => ({}));
+      await db.from("carddav_tokeny").update({ stazeni_token: null, stazeni_kod_hash: null }).lt("stazeni_do", new Date().toISOString());
       if (body.akce === "stav") {
         const { data } = await db.from("carddav_tokeny").select("created_at, posledni_pouziti").eq("profile_id", admin.id).eq("zruseno", false).order("created_at", { ascending: false }).limit(1);
         return json({ ok: true, aktivni: data?.[0] || null, pocet: (await karty()).length });

@@ -746,7 +746,7 @@ function KontaktyIphone({ onInfo }) {
             <li>Otevři <b>Nastavení</b> → nahoře „Profil stažen“ → <b>Instalovat</b> (zadáš kód telefonu).</li>
             <li>Hotovo. Kontakty se načtou během pár minut; v aplikaci Kontakty → Seznamy uvidíš „ProudOS“.</li>
           </ol>
-          <div style={{ fontSize: 12, color: "#64748b", marginTop: 6 }}>Odkaz platí 15 minut a jde použít jen jednou. Když nevyjde, vytvoř nový.</div>
+          <div style={{ fontSize: 12, color: "#64748b", marginTop: 6 }}>Odkaz platí 15 minut. Když nevyjde, vytvoř nový.</div>
         </div>
       )}
     </div>
