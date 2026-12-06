@@ -125,7 +125,11 @@ async function karty(): Promise<Karta[]> {
 
     // Krátký text vedle jména — to uvidíš při zvonění
     const typFaze = hlavni ? [hlavni.typ, hlavni.stav === "otevrena" ? FAZE[hlavni.faze || ""] : STAV[hlavni.stav || ""] || hlavni.stav].filter(Boolean).join(" ") : "";
-    const kratce = posledni ? zkrat(String(posledni.text).replace(/\s+/g, " ").trim(), 38) : hlavni?.dalsi_krok ? zkrat(hlavni.dalsi_krok, 38) : typFaze;
+    // Poslední ruční poznámka i s datem; bez ní další krok (ne výchozí „Kontakt a adresa zapsané“), jinak typ a fáze.
+    const krok = hlavni?.dalsi_krok && !/^kontakt a adresa zapsan/i.test(hlavni.dalsi_krok.trim()) ? hlavni.dalsi_krok : "";
+    const kratce = posledni
+      ? `${datumCz(posledni.datum || posledni.created_at)} ${zkrat(String(posledni.text).replace(/\s+/g, " ").trim(), 34)}`
+      : krok ? zkrat(krok, 38) : typFaze;
     const mistoInstalace = moje.map((z) => z.misto_adresa).find((a) => a && a.trim() && !stejnaAdresa(a, adresa)) || null;
     const odkud = obec(adresa) || obec(mistoInstalace);
     const zobrazene = [`${jmeno.trim()}${odkud ? ` (${odkud})` : ""}`, kratce].filter(Boolean).join(" · ");
