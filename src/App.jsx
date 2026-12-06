@@ -1017,7 +1017,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
         supabase.from("costs").select("*").order("id"),
         supabase.rpc("get_attendance_full"),
         supabase.from("contracts").select("id, name, status, customer_id, code, type, address, datum_predani, deal_id, budget_prace, budget_material, budget_doprava, budget_vice_prace, budget_vice_material, budget_vice_doprava").order("name"),
-        supabase.from("contract_cost_entries").select("id, employee_id, amount_cost, amount_client, contract_id, attendance_id, cost_type, is_extra, approved, billed").order("id"),
+        supabase.from("contract_cost_entries").select("id, employee_id, amount_cost, amount_client, contract_id, attendance_id, cost_type, is_extra, approved, billed, date").order("id"),
         supabase.from("notifications").select("*").order("created_at", { ascending: false }).limit(50),
         supabase.from("calendar_events").select("*").order("date"),
         supabase.from("deal_messages").select("*").order("created_at", { ascending: false }),
