@@ -1518,7 +1518,7 @@ export default function Contracts({ customers, employees, currentUser, initialDe
       {/* SEZNAM ZAKÁZEK */}
       {contracts.length === 0 && (
         <div style={{ ...S.card, color: "#475569", textAlign: "center", padding: 40 }}>
-          Žádné zakázky. Klikněte "+ Nová zakázka" nebo převeďte obchodní případ.
+          Žádné zakázky. Novou zakázku založíš přes „+ Nová zakázka“ (otevře se jako poptávka v Průběhu zakázek).
         </div>
       )}
       {contracts.length > 0 && visibleContracts.length === 0 && (

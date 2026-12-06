@@ -1211,6 +1211,19 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
 
   const todayStr = fmt(new Date());
   const myEmpId = currentUser.employeeId;
+  // Úvodní stránka podle oddělení: kancelář → Back office, obchod → Obchod (jednou po přihlášení;
+  // technici a vedení zůstávají na Přehledu / Můj den).
+  const uvodniNastavena = useRef(false);
+  const smiBO = sPostou.includes("backoffice"), smiObchod = sPostou.includes("obchod");
+  useEffect(() => {
+    if (uvodniNastavena.current || !employees.length) return;
+    uvodniNastavena.current = true;
+    if (tabRef.current !== "dashboard") return;
+    const ja = employees.find((e) => e.id === myEmpId);
+    const o = `${ja?.department || ""} ${ja?.position || ""}`;
+    const cil = /back ?office|kancel|kancl/i.test(o) ? "backoffice" : /obchod/i.test(o) ? "obchod" : null;
+    if ((cil === "backoffice" && smiBO) || (cil === "obchod" && smiObchod)) setTimeout(() => { if (tabRef.current === "dashboard") { tabRef.current = cil; setTabStav(cil); } }, 0);
+  }, [employees, myEmpId, smiBO, smiObchod]);
   // Den může mít víc bloků (Přepnout zakázku) — „dnešní záznam“ = běžící blok, jinak poslední.
   const todayRecord = aktualniBlok(blokyDne(attendance, myEmpId, todayStr));
 
@@ -2246,7 +2259,7 @@ function Dashboard({ customers, deals, tasks, invoices, products, employees, pro
   return (
     <>
       <div style={S.header}>
-        <h1 style={S.h1}>Dashboard</h1>
+        <h1 style={S.h1}>Přehled firmy</h1>
         <button style={{ ...S.btnGhost, fontSize: 12, padding: "7px 14px" }} onClick={() => setEditMode(!editMode)}>
           {editMode ? <><i className="ti ti-check" aria-hidden="true" style={{ marginRight: 6 }}></i>Hotovo</> : <><i className="ti ti-layout-grid-add" aria-hidden="true" style={{ marginRight: 6 }}></i>Přizpůsobit rozvržení</>}
         </button>
@@ -3729,10 +3742,10 @@ function Invoices({ invoices, setInvoices, customers, contracts, costEntries, se
 
       <div style={S.card}>
         <table style={S.table}>
-          <thead><tr><th style={S.th}><div>Číslo</div><div style={{ borderTop: "1px solid #e2e8f0", marginTop: 4, paddingTop: 4 }}>Zakázka</div></th>{["Částka", "DPH", "Splatnost", "Uhrazeno", "Datum úhrady", "Stav", "", ""].map(h => <th key={h} style={S.th}>{h}</th>)}</tr></thead>
+          <thead><tr><th style={S.th}><div>Číslo</div><div style={{ borderTop: "1px solid #e2e8f0", marginTop: 4, paddingTop: 4 }}>Zakázka</div></th>{["Částka", "DPH", "Splatnost", "Uhrazeno", "Datum úhrady", "Stav", ""].map((h, i) => <th key={i} style={S.th}>{h}</th>)}</tr></thead>
           <tbody>
             {visibleInvoices.length === 0 && (
-              <tr><td colSpan={9} style={{ ...S.td, textAlign: "center", color: "#64748b", padding: "24px 0" }}>Žádné faktury neodpovídají filtru.</td></tr>
+              <tr><td colSpan={8} style={{ ...S.td, textAlign: "center", color: "#64748b", padding: "24px 0" }}>Žádné faktury neodpovídají filtru.</td></tr>
             )}
             {visibleInvoices.map(inv => {
               const cust = customers.find(c => c.id === inv.customerId);
@@ -3741,7 +3754,10 @@ function Invoices({ invoices, setInvoices, customers, contracts, costEntries, se
               return (
                 <tr key={inv.id}>
                   <td style={{ ...S.td, color: "#1e293b", fontWeight: 600 }}>{cisloFaktury(inv)}{inv.cislo_ucetni && <div style={{ fontSize: 11, color: "#94a3b8", fontWeight: 400 }} title="Interní číslo v appce">({inv.number})</div>}<div style={{ fontSize: 11, color: "#64748b", fontWeight: 400 }}>{cust?.name || "—"}</div>
-                    <div style={{ borderTop: "1px solid #e2e8f0", marginTop: 4, paddingTop: 4, fontWeight: 400, color: "#475569" }}>{linkedContract ? (linkedContract.code || linkedContract.name) : <span style={{ color: "#cbd5e1" }}>—</span>}</div></td>
+                    <div style={{ borderTop: "1px solid #e2e8f0", marginTop: 4, paddingTop: 4, fontWeight: 400, color: "#475569" }}>{linkedContract ? (linkedContract.code || linkedContract.name) : (inv.invoice_type || "vydaná") === "vydaná" && inv.status !== "Storno"
+                      ? <button type="button" onClick={() => setModal({ type: "editInvoiceFlow", invoice: inv })} title="Faktura není přiřazená k zakázce — nepočítá se do ekonomiky zakázky. Klikni a přiřaď ji v úpravě faktury."
+                          style={{ background: "#fff7ed", color: "#c2410c", border: "1px solid #fed7aa", borderRadius: 6, padding: "1px 7px", fontSize: 11, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>⚠ přiřadit zakázku</button>
+                      : <span style={{ color: "#cbd5e1" }}>—</span>}</div></td>
                   <td style={{ ...S.td, color: "#1e293b", fontWeight: 700 }}>{fmtKc(inv.amount)}</td>
                   <td style={S.td}>{fmtKc(inv.tax)}</td>
                   <td style={S.td}>
@@ -3758,31 +3774,32 @@ function Invoices({ invoices, setInvoices, customers, contracts, costEntries, se
                     <input type="date" style={{ ...S.select, marginBottom: 0, width: 130, padding: "5px 8px", fontSize: 12 }}
                       value={inv.paid_date || ""} onChange={e => savePaidDate(inv.id, e.target.value)} />
                   </td>
-                  <td style={S.td}><span style={S.tag(INV_COLORS[inv.status])}>{inv.status}</span></td>
                   <td style={S.td}>
-                    <select style={{ ...S.select, marginBottom: 0, width: 130, padding: "5px 8px", fontSize: 12 }}
-                      value={inv.status} onChange={e => changeStatus(inv.id, e.target.value)}>
+                    {/* Stav = jeden barevný štítek, kterým se dá rovnou přepnout */}
+                    <select aria-label={`Stav faktury ${inv.number}`} value={inv.status}
+                      onChange={e => { const v = e.target.value; if (v === "Storno" && !window.confirm(`Stornovat fakturu ${cisloFaktury(inv)}?`)) return; changeStatus(inv.id, v); }}
+                      style={{ ...S.tag(INV_COLORS[inv.status]), border: "none", cursor: "pointer", fontFamily: "inherit", fontWeight: 700, appearance: "auto", padding: "4px 8px" }}>
                       {["Čeká", "Zaplacena", "Po splatnosti", "Storno"].map(s => <option key={s}>{s}</option>)}
                     </select>
                   </td>
-                  <td style={{ ...S.td, display: "flex", gap: 6 }}>
-                    <button onClick={() => setModal({ type: "editInvoiceFlow", invoice: inv })}
-                      style={{ ...S.btn("#475569"), padding: "5px 12px", fontSize: 12 }}>
-                      ✏️ Upravit
-                    </button>
-                    <button onClick={() => setPreviewInv(inv)}
-                      style={{ ...S.btn("#475569"), padding: "5px 12px", fontSize: 12 }}>
-                      👁️ Náhled
-                    </button>
-                    <button disabled={pdfBusyId === inv.id} onClick={() => handlePdf(inv)}
-                      style={{ ...S.btn("#475569"), padding: "5px 12px", fontSize: 12 }}>
-                      {pdfBusyId === inv.id ? "…" : "📄 PDF"}
-                    </button>
-                    <button onClick={() => setMazani({ inv, potvrzeni: "", pracuji: false, chyba: null })} title="Smazat fakturu"
-                      aria-label={`Smazat fakturu ${inv.number}`}
-                      style={{ ...S.btn("#fff"), color: "#b91c1c", border: "1px solid #fecaca", padding: "5px 10px", fontSize: 12 }}>
-                      🗑 Smazat
-                    </button>
+                  <td style={{ ...S.td, whiteSpace: "nowrap" }}>
+                    <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                      <button onClick={() => setPreviewInv(inv)} style={{ ...S.btn("#475569"), padding: "5px 12px", fontSize: 12 }}>👁️ Náhled</button>
+                      <details className="fa-menu" style={{ position: "relative" }}>
+                        <summary aria-label={`Další akce s fakturou ${inv.number}`} style={{ ...S.btnGhost, padding: "5px 10px", fontSize: 14, listStyle: "none", cursor: "pointer", lineHeight: 1 }}>⋯</summary>
+                        <div style={{ position: "absolute", right: 0, top: "calc(100% + 4px)", zIndex: 20, background: "#fff", border: "1px solid #e2e8f0", borderRadius: 10, boxShadow: "0 8px 24px rgba(15,23,42,.12)", padding: 4, minWidth: 170, display: "flex", flexDirection: "column" }}
+                          onClick={(e) => { const d = e.currentTarget.closest("details"); if (e.target.closest("button") && d) d.open = false; }}>
+                          <button className="fa-menu-p" onClick={() => setModal({ type: "editInvoiceFlow", invoice: inv })}>✏️ Upravit</button>
+                          <button className="fa-menu-p" disabled={pdfBusyId === inv.id} onClick={() => handlePdf(inv)}>{pdfBusyId === inv.id ? "…" : "📄 Stáhnout PDF"}</button>
+                          {(inv.invoice_type || "vydaná") === "vydaná" ? (
+                            inv.status !== "Storno" && <button className="fa-menu-p" style={{ color: "#b91c1c" }}
+                              onClick={() => { if (window.confirm(`Stornovat fakturu ${cisloFaktury(inv)}? Vydaná faktura se nemaže, jen stornuje (zůstane v evidenci).`)) changeStatus(inv.id, "Storno"); }}>⛔ Stornovat</button>
+                          ) : (
+                            <button className="fa-menu-p" style={{ color: "#b91c1c" }} onClick={() => setMazani({ inv, potvrzeni: "", pracuji: false, chyba: null })}>🗑 Smazat</button>
+                          )}
+                        </div>
+                      </details>
+                    </div>
                   </td>
                 </tr>
               );

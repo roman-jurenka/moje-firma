@@ -23,7 +23,7 @@ import { isConnected, connectSharedAccount, odkazNaSlozku } from "./onedrive.js"
 import { STAVY_MATERIALU, JEDNOTKY_MATERIALU, stavMaterialu, VZTAHY_KONTAKTU, ROZPAD_KEY, polozkyZNabidky, prazdnaPolozka, souhrnMaterialu, stavSkladu, predvyplnitZeSkladu } from "./materialZakazky.js";
 import { OneDriveThumb, StorageLink } from "./storageUrl.jsx";
 import { NA_STAROSTI, naStarosti, umi, dovednost, seraditPodleDovednosti } from "./dovednosti.js";
-import { pocetVyplnenych, predvyplnitZNabidky, slozitAdresu, sSlozenymi } from "./podkladyZakazky.js";
+import { pocetVyplnenych, predvyplnitZNabidky, slozitAdresu, sSlozenymi, slozitNazev } from "./podkladyZakazky.js";
 import { vykonKwp } from "./porovnaniNabidek.js";
 import DokumentyZakazky from "./DokumentyZakazky.jsx";
 import VyrobniCisla from "./VyrobniCisla.jsx";
@@ -1258,6 +1258,9 @@ export default function Prubeh({
     onNacenit?.({ prubehId: zak.id, customerId: zak.customer_id || null, typ: zak.typ || "", nazev: `${zak.typ ? zak.typ + " " : ""}${c?.name || zak.nazev}`.trim(), info, zakazka: zak.nazev, adresa: String(zak.misto_adresa || c?.address || "").trim() });
   };
   // Údaje pro složený název ve specifikaci („Příjmení | Město | FVE 8,1 kWp | číslo“)
+  // Zobrazovaný název: automaticky založené názvy („Jméno · FVE — Fotovoltaika“) se ukazují
+  // ve stejném formátu jako v Obchodě („Příjmení | Město | FVE 8,1 kWp | číslo“); ručně dané názvy zůstávají.
+  const zobrazNazev = (zak) => (/ · [A-Z]{3}( — .*)?$/.test(zak.nazev || "") || !zak.nazev ? slozitNazev(zak.podklady || {}, kontextNazvu(zak)) || zak.nazev : zak.nazev);
   const kontextNazvu = (zak) => {
     const c = zakaznik(zak.customer_id) || {};
     const q = zak.quote_id ? quoteById(zak.quote_id) : null;
@@ -1365,7 +1368,7 @@ export default function Prubeh({
       } finally { setPracuji(false); }
     },
     posunOdd: (zak, odd) => { const real = rows.find((r) => r.id === zak.id) || zak; return posunDal(pohledOdd(real, odd)); },
-    naplanovat: (zak) => otevritPlan(zak),
+    naplanovat: (zak, datum) => otevritPlan(zak, undefined, datum),
     ulozitZakaznika: async (zak, e) => { const ok = await ulozZakaznikaAMisto(zak, e); if (ok) ukazHlasku("✓ Údaje zákazníka uložené"); return ok; },
   };
 
@@ -1415,11 +1418,11 @@ export default function Prubeh({
   // Akce v kalendáři patří k zakázce přes prubeh_id (nebo contract_id u starších).
   const [planForm, setPlanForm] = useState(null); // { zakId, na_starosti, date, date_to, vikendy, lide: [id], poznamka }
   const akceZakazky = (zak) => calendarEvents.filter((e) => e.prubeh_id === zak.id || (zak.contract_id && e.contract_id === zak.contract_id));
-  const otevritPlan = (zak, naStarostiId) => {
+  const otevritPlan = (zak, naStarostiId, datum) => {
     const aktivni = employees.filter((e) => !e.archived);
     const prvni = seraditPodleDovednosti(aktivni, naStarostiId)[0];
     const zitra = new Date(Date.now() + 86400000).toLocaleDateString("sv-SE");
-    setPlanForm({ zakId: zak.id, na_starosti: naStarostiId || "cela", date: zitra, date_to: "", vikendy: false, lide: prvni ? [String(prvni.id)] : [], poznamka: "" });
+    setPlanForm({ zakId: zak.id, na_starosti: naStarostiId || "cela", date: datum || zitra, date_to: "", vikendy: false, lide: prvni ? [String(prvni.id)] : [], poznamka: "" });
   };
   // Dny rozsahu od–do (víkendy jen když jsou zaškrtnuté; jednodenní akce platí vždy)
   const dnyPlanu = (od, doDne, vikendy) => {
@@ -1814,8 +1817,9 @@ export default function Prubeh({
     }
     // Název zakázky se doplní sám ze zákazníka a typu, když ho nikdo nevyplní.
     const jmenoZak = novyZak?.name || zakaznik(Number(nova.customer_id))?.name || "";
-    const typLabel = TYPY.find((t) => t.id === nova.typ)?.label || nova.typ;
-    const nazev = nova.nazev.trim() || [jmenoZak, typLabel].filter(Boolean).join(" · ");
+    // stejný formát jako v Obchodě: „Příjmení | Město | Typ“
+    const mestoZak = String(nova.misto_adresa || "").split(",").map((x) => x.trim()).filter(Boolean).pop() || "";
+    const nazev = nova.nazev.trim() || slozitNazev({}, { jmeno: jmenoZak, mesto: String(nova.misto_adresa || "").includes(",") ? mestoZak : "", typ: nova.typ }) || jmenoZak || nova.typ;
     setPracuji(true);
     let customerId = nova.customer_id ? Number(nova.customer_id) : null;
     if (novyZak) {
@@ -2643,9 +2647,18 @@ export default function Prubeh({
             {frontaBtn("vse", "Vše")}
             {frontaBtn("moje", "Moje")}
           </div>
-          {smiNastavit && <button type="button" style={btnGhost} onClick={() => setNastaveniForm(Object.fromEntries(FAZE.map((f) => [f.id, { dny: f.dny, typy: Object.fromEntries(TYPY.map((t) => [t.id, pravidlo(f, t.id)])), ukoly: f.ukoly.map((u) => ({ ...u })) }])))}>⚙️ Nastavení fází</button>}
-          {smiNastavit && <button type="button" style={btnGhost} onClick={otevritRozpad} title="Šablony rozpadu materiálu (konstrukce na 1 panel)">🧩 Rozpad materiálu</button>}
-          {smiNastavit && <button type="button" style={btnGhost} onClick={() => setKnihovna(true)} title="Certifikáty, návody, prohlášení — automaticky v Dokumentech každé zakázky daného typu">📚 Dokumenty dle typu</button>}
+          {/* Nastavení (jen vedení) — schované v jednom menu, ať nepřekáží každodenní práci */}
+          {smiNastavit && (
+            <details className="fa-menu" style={{ position: "relative" }}>
+              <summary style={{ ...btnGhost, listStyle: "none", cursor: "pointer" }} title="Nastavení fází, rozpadu materiálu a dokumentů">⚙️ Nastavení ▾</summary>
+              <div style={{ position: "absolute", left: 0, top: "calc(100% + 4px)", zIndex: 30, background: "#fff", border: "1px solid #e2e8f0", borderRadius: 10, boxShadow: "0 8px 24px rgba(15,23,42,.12)", padding: 4, minWidth: 240, display: "flex", flexDirection: "column" }}
+                onClick={(e) => { const d = e.currentTarget.closest("details"); if (e.target.closest("button") && d) d.open = false; }}>
+                <button type="button" className="fa-menu-p" onClick={() => setNastaveniForm(Object.fromEntries(FAZE.map((f) => [f.id, { dny: f.dny, typy: Object.fromEntries(TYPY.map((t) => [t.id, pravidlo(f, t.id)])), ukoly: f.ukoly.map((u) => ({ ...u })) }])))}>⚙️ Fáze zakázek (doby, úkoly, typy)</button>
+                <button type="button" className="fa-menu-p" onClick={otevritRozpad}>🧩 Rozpad materiálu (konstrukce na 1 panel)</button>
+                <button type="button" className="fa-menu-p" onClick={() => setKnihovna(true)}>📚 Dokumenty dle typu zakázky</button>
+              </div>
+            </details>
+          )}
           {knihovna && <KnihovnaTypu currentUser={currentUser} onZavrit={() => setKnihovna(false)} />}
           <button type="button" style={btn("#0369a1")} onClick={() => setNova({ nazev: "", customer_id: "", typ: "", hodnota: "", obchodnik: ja, termin: "", adresa: "", zakRezim: null, zakHledat: "", novyZak: { name: "", phone: "", email: "", adresa: "" }, telefonZak: null, kontakt: { jmeno: "", telefon: "", vztah: "" } })}>+ Nová poptávka</button>
         </div>
@@ -2729,7 +2742,7 @@ export default function Prubeh({
                 onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); otevritOkno(r.id); } }}
                 style={{ background: sel ? "#fffbeb" : po ? "#fef2f2" : "#fff", boxShadow: sel ? "inset 4px 0 0 #b45309" : po ? "inset 4px 0 0 #dc2626" : "none" }}>
                 <div style={{ padding: "11px 16px", minWidth: 0 }}>
-                  <div style={{ fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.nazev}</div>
+                  <div style={{ fontWeight: 800, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{zobrazNazev(r)}</div>
                   <div style={{ fontSize: 12, color: "#64748b" }}>{[k?.code, zakaznik(r.customer_id)?.name, r.typ].filter(Boolean).join(" · ")}
                     {!r.typ && r.stav === "otevrena" && <span style={{ marginLeft: 6, color: "#b45309", fontWeight: 700 }}>⚠ doplnit typ</span>}</div>
                 </div>
@@ -2795,7 +2808,7 @@ export default function Prubeh({
                     <button key={r.id} type="button" onClick={() => vyber(r.id)}
                       style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "10px 14px", border: "none", borderTop: i ? "1px solid #f1f5f9" : "none", background: r.id === jednaId ? "#eff6ff" : "#fff", cursor: "pointer", textAlign: "left", fontFamily: "inherit", color: "#0f172a" }}>
                       <span style={{ minWidth: 0 }}>
-                        <span style={{ display: "block", fontWeight: 800, fontSize: 14 }}>{r.nazev}</span>
+                        <span style={{ display: "block", fontWeight: 800, fontSize: 14 }}>{zobrazNazev(r)}</span>
                         <span style={{ display: "block", fontSize: 12, color: "#64748b" }}>{[contractById(r.contract_id)?.code, zakaznik(r.customer_id)?.name, r.typ].filter(Boolean).join(" · ")}</span>
                       </span>
                       <span style={{ flexShrink: 0, fontSize: 12, fontWeight: 700, borderRadius: 999, padding: "3px 9px", ...(r.stav === "otevrena" ? { background: sr.svetla, color: sr.tmava } : r.stav === "prohrana" ? { background: "#f1f5f9", color: "#64748b" } : { background: "#dcfce7", color: "#166534" }) }}>
@@ -3085,7 +3098,7 @@ export default function Prubeh({
 
     const kHlavicka = <div style={{ ...karta, padding: "14px 18px", display: "flex", flexDirection: "column", gap: 4 }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
-            <div style={{ fontSize: 17, fontWeight: 800 }}>{z.nazev}</div>
+            <div style={{ fontSize: 17, fontWeight: 800 }}>{zobrazNazev(z)}</div>
             <span style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
               {(() => {
                 const pocet = pocetVeSlozce(z, fotkyZ[z.id]);

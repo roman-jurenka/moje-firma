@@ -99,3 +99,9 @@ button, input, select, textarea {
 /* Menu: nadpis skupiny jako tlačítko pro sbalení */
 .menu-skupina:hover { color: #374151 !important; }
 .menu-skupina:focus-visible { outline: 2px solid #0369a1; outline-offset: -2px; border-radius: 6px; }
+
+/* Fakturace: menu „⋯“ u faktury */
+.fa-menu > summary::-webkit-details-marker { display: none; }
+.fa-menu-p { text-align: left; background: none; border: none; padding: 8px 10px; border-radius: 6px; font: inherit; font-size: 13px; cursor: pointer; color: #1e293b; }
+.fa-menu-p:hover { background: #f1f5f9; }
+.fa-menu-p:disabled { opacity: .5; cursor: wait; }

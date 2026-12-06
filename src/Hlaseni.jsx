@@ -24,7 +24,7 @@ const TYPY = {
   prikazy_cekaji:        { label: "Příkazy čekající na schválení", popis: "Příkazy (hlas/text) zapsané do systému a čekající na tvé schválení.", params: [] },
   prikazy_chyby:         { label: "Příkazy skončené chybou", popis: "Příkazy, které za posledních 24 h selhaly.", params: [] },
   ukoly_po_terminu:      { label: "Úkoly po termínu", popis: "Nedokončené úkoly, kterým uplynul termín.", params: [] },
-  nove_obchodni_pripady: { label: "Nové obchodní případy", popis: "Obchodní případy založené v posledních hodinách.", params: [{ k: "hodin", label: "Za posledních (hodin)", def: 24, min: 1, max: 168 }] },
+  nove_obchodni_pripady: { label: "Nové poptávky", popis: "Poptávky (leady) založené v posledních hodinách.", params: [{ k: "hodin", label: "Za posledních (hodin)", def: 24, min: 1, max: 168 }] },
   ucetenky_k_proplaceni: { label: "Účtenky k proplacení", popis: "Účtenky placené zaměstnancem z vlastního, které ještě nebyly proplaceny.", params: [] },
   vlastni_pripominka:    { label: "Vlastní připomínka", popis: "Tvůj vlastní text, který přijde v zadaný čas ve vybrané dny.", params: [], vlastni: true },
 };

@@ -1095,8 +1095,9 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
 const pondeli = (iso) => { const d = new Date(iso + "T00:00:00"); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d; };
 const isoD = (d) => d.toLocaleDateString("sv-SE");
 
-function TydenRealizace({ zakazky, calendarEvents, dnes, onOtevrit }) {
+function TydenRealizace({ zakazky, calendarEvents, dnes, onOtevrit, onNaplanovat }) {
   const [posun, setPosun] = useState(0);
+  const [nadDnem, setNadDnem] = useState(null); // zvýraznění dne při přetahování
   const start = pondeli(dnes); start.setDate(start.getDate() + posun * 7);
   const dny = Array.from({ length: 7 }, (_, i) => { const d = new Date(start); d.setDate(d.getDate() + i); return isoD(d); });
   const podleId = Object.fromEntries(zakazky.map((z) => [z.id, z]));
@@ -1124,13 +1125,37 @@ function TydenRealizace({ zakazky, calendarEvents, dnes, onOtevrit }) {
         <span style={{ flex: 1 }} />
         <span style={{ fontSize: 12, color: C.sub }}>{zakazky.filter((z) => !naplanovane.has(z.id)).length} zakázek bez naplánované práce</span>
       </div>
+      {onNaplanovat && zakazky.some((z) => !naplanovane.has(z.id)) && (
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center", marginBottom: 8, padding: "6px 8px", background: C.bg, borderRadius: 10 }}>
+          <span style={{ fontSize: 12, color: C.sub, fontWeight: 600 }}>Nenaplánované — přetáhni na den:</span>
+          {zakazky.filter((z) => !naplanovane.has(z.id)).map((z) => (
+            <span key={z.id} draggable onDragStart={(e) => { e.dataTransfer.setData("text/plain", String(z.id)); e.dataTransfer.effectAllowed = "move"; }}
+              title={`${z.nazev} — přetáhni na den, nebo klikni na + u dne`}
+              style={{ background: "#fff", border: `1px dashed ${C.line}`, borderRadius: 7, padding: "3px 8px", fontSize: 12, fontWeight: 600, cursor: "grab", maxWidth: 220 }} className="po-ell">⠿ {z.nazev}</span>
+          ))}
+        </div>
+      )}
       <div className="po-tyden">
         {dny.map((den) => {
           const akce = vDen(den);
           const vikend = [0, 6].includes(new Date(den + "T00:00:00").getDay());
           return (
-            <div key={den} style={{ border: `1px solid ${den === dnes ? "#f97316" : C.line}`, borderRadius: 10, padding: 6, minHeight: 74, background: vikend ? C.bg : "#fff" }}>
-              <div style={{ fontSize: 11, fontWeight: 700, color: den === dnes ? C.org : C.sub, marginBottom: 4 }}>{sDnem(den)}{den === dnes ? " · dnes" : ""}</div>
+            <div key={den}
+              onDragOver={onNaplanovat ? (e) => { e.preventDefault(); if (nadDnem !== den) setNadDnem(den); } : undefined}
+              onDragLeave={onNaplanovat ? () => setNadDnem((d) => (d === den ? null : d)) : undefined}
+              onDrop={onNaplanovat ? (e) => { e.preventDefault(); setNadDnem(null); const z = podleId[e.dataTransfer.getData("text/plain")]; if (z) onNaplanovat(z, den); } : undefined}
+              style={{ border: `${nadDnem === den ? 2 : 1}px ${nadDnem === den ? "dashed" : "solid"} ${nadDnem === den ? "#16a34a" : den === dnes ? "#f97316" : C.line}`, borderRadius: 10, padding: 6, minHeight: 74, background: nadDnem === den ? "#f0fdf4" : vikend ? C.bg : "#fff" }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 4 }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: den === dnes ? C.org : C.sub, flex: 1 }}>{sDnem(den)}{den === dnes ? " · dnes" : ""}</div>
+                {onNaplanovat && den >= dnes && (
+                  <select aria-label={`Naplánovat zakázku na ${sDnem(den)}`} value="" title="Naplánovat zakázku na tento den"
+                    onChange={(e) => { const z = podleId[e.target.value]; if (z) onNaplanovat(z, den); }}
+                    style={{ width: 22, height: 22, padding: 0, border: `1px solid ${C.line}`, borderRadius: 6, background: "#fff", color: C.sub, fontSize: 13, cursor: "pointer", appearance: "none", textAlign: "center", textAlignLast: "center" }}>
+                    <option value="">+</option>
+                    {zakazky.map((z) => <option key={z.id} value={z.id}>{naplanovane.has(z.id) ? "" : "● "}{z.nazev}</option>)}
+                  </select>
+                )}
+              </div>
               {akce.map(({ z, lide }) => (
                 <button key={z.id} type="button" onClick={() => onOtevrit(z.id)} title={`${z.nazev}${lide.length ? " — " + lide.join(", ") : ""}`}
                   style={{ display: "block", width: "100%", textAlign: "left", border: "none", borderRadius: 6, background: "#dcfce7", color: "#166534", fontSize: 11, fontWeight: 600, padding: "3px 5px", marginBottom: 3, cursor: "pointer", fontFamily: "inherit" }}>
@@ -1204,8 +1229,9 @@ function StavOblastiChip({ s }) {
   if (s.stav === "hotovo") return <span style={{ color: "#166534", fontWeight: 700, fontSize: 13 }}>✓ hotovo</span>;
   const barva = s.zpozdeni ? { bg: C.redBg, fg: C.red } : s.stav === "ceka" ? { bg: "#fef3c7", fg: "#92400e" } : { bg: "#e0f2fe", fg: "#075985" };
   return (
-    <span title={s.text} className="po-ell" style={{ display: "inline-block", maxWidth: "100%", background: barva.bg, color: barva.fg, fontSize: 12, fontWeight: 600, borderRadius: 7, padding: "3px 8px" }}>
-      {s.zpozdeni ? "! " : s.stav === "ceka" ? "⏳ " : ""}{s.text}
+    <span title={`${s.stav === "ceka" ? "Čeká" : "Udělat"}: ${s.text}${s.ukoly?.length ? ` (hotovo ${s.hotovo}/${s.ukoly.length})` : ""}`} className="po-ell" style={{ display: "inline-block", maxWidth: "100%", background: barva.bg, color: barva.fg, fontSize: 12, fontWeight: 600, borderRadius: 7, padding: "3px 8px" }}>
+      {s.zpozdeni ? "! " : s.stav === "ceka" ? "⏳ " : "☐ "}{s.text}
+      {s.ukoly?.length > 1 && <span style={{ opacity: 0.7, fontWeight: 700, marginLeft: 4 }}>{s.hotovo}/{s.ukoly.length}</span>}
     </span>
   );
 }
@@ -1397,6 +1423,10 @@ function BackOffice({ rows, quotes = [], poznamky, zakaznik, ja, dnes, autoZ, ko
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <button type="button" style={chip(jen === "vse", o.barva)} onClick={() => setJen("vse")}>Všechny</button>
         <button type="button" style={chip(jen === "moje", o.barva)} onClick={() => setJen("moje")}>Moje</button>
+        <span style={{ fontSize: 12, color: C.sub, display: "flex", gap: 10, flexWrap: "wrap" }} aria-label="Legenda">
+          <span><b style={{ color: "#166534" }}>✓</b> hotovo</span><span><b style={{ color: "#075985" }}>☐</b> další krok k udělání</span>
+          <span><b style={{ color: "#92400e" }}>⏳</b> čeká na někoho</span><span><b style={{ color: C.red }}>!</b> po termínu</span><span>— netýká se</span>
+        </span>
         <span style={{ flex: 1 }} />
         <input type="search" aria-label="Hledat zakázku" placeholder="Hledat…" value={hledat} onChange={(e) => setHledat(e.target.value)} style={{ ...inpS, width: 190 }} />
       </div>
@@ -1533,7 +1563,7 @@ function PohledOddeleniRe({ odd, rows, poznamky, zakaznik, ja, dnes, autoZ, cale
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12, textAlign: "left" }}>
       <style>{CSS}</style>
-      {odd === "re" && <TydenRealizace zakazky={moje.map((x) => x.z)} calendarEvents={calendarEvents} dnes={dnes} onOtevrit={(id) => setOtevreno(id)} />}
+      {odd === "re" && <TydenRealizace zakazky={moje.map((x) => x.z)} calendarEvents={calendarEvents} dnes={dnes} onOtevrit={(id) => setOtevreno(id)} onNaplanovat={akce.naplanovat ? (z, den) => akce.naplanovat(z, den) : null} />}
       <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <button type="button" style={chip(jen === "vse", o.barva)} onClick={() => setJen("vse")}>Všechny ({moje.length})</button>
         <button type="button" style={chip(jen === "moje", o.barva)} onClick={() => setJen("moje")}>Moje ({moje.filter(({ z, st }) => kdoZ(z, st) === ja).length})</button>

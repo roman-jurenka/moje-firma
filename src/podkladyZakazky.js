@@ -259,9 +259,22 @@ export const sSlozenouAdresou = (p) => {
 
 // Název zakázky ve specifikaci: „Příjmení | Město | Typ | Číslo zakázky“.
 // ctx = { jmeno, mesto, typ, cislo } (dodá Průběh zakázek podle zákazníka a zakázky).
+// Firma (s.r.o., a.s., …) → název firmy bez právní formy; člověk → příjmení
+// (poslední slovo s písmeny, ne číslo). VELKÁ PÍSMENA → „Velká Písmena“.
+const PRAVNI_FORMA = /[,\s]*(spol\.\s?s\s?r\.\s?o\.?|s\.\s?r\.\s?o\.?|a\.\s?s\.?|k\.\s?s\.?|v\.\s?o\.\s?s\.?|z\.\s?s\.?|o\.\s?p\.\s?s\.?)\s*$/i;
+const pekne = (t) => (t && t === t.toUpperCase() && /\p{Lu}{2}/u.test(t) ? t.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()) : t);
+export const kratkeJmeno = (jmeno) => {
+  const t = String(jmeno || "").trim();
+  if (!t) return "";
+  if (PRAVNI_FORMA.test(t)) return pekne(t.replace(PRAVNI_FORMA, "").trim());
+  const slova = t.split(/\s+/).filter((w) => /\p{L}{2,}/u.test(w));
+  return pekne(slova.pop() || t);
+};
+// Město bez PSČ a teček na začátku („69501. HODONIN“ → „Hodonin“).
+export const cisteMesto = (m) => pekne(String(m || "").replace(/^[\d\s.,]+/, "").replace(/\s*\d{3}\s?\d{2}\s*/, " ").trim());
 export const slozitNazev = (p, ctx) => {
-  const prijmeni = String(ctx?.jmeno || "").trim().split(/\s+/).pop();
-  const mesto = String(p?.adresa?.mesto || ctx?.mesto || "").trim();
+  const prijmeni = kratkeJmeno(ctx?.jmeno);
+  const mesto = cisteMesto(p?.adresa?.mesto || ctx?.mesto || "");
   // u FVE i výkon elektrárny: „FVE 8,1 kWp“
   const kwp = String(p?.technicka?.vykon_kwp || ctx?.kwp || "").trim().replace(/\s*kWp$/i, "");
   const typ = /^FV/.test(ctx?.typ || "") && kwp ? `${ctx.typ} ${kwp} kWp` : ctx?.typ;

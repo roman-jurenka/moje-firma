@@ -1284,7 +1284,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
             <button style={S.btn()} onClick={newQuote}>+ Nová nabídka</button>
           </div>
         </div>
-        <p style={{ color: "#475569", fontSize: 13, marginBottom: 18 }}>Interní nacenění po MD (člověko-dnech) + rozvrh po dnech + volné sekce pro zákazníka. Následně překlop na obchodní případ.</p>
+        <p style={{ color: "#475569", fontSize: 13, marginBottom: 18 }}>Nabídky pro zákazníky: náklad práce (ve dnech práce), materiál, marže a cena. Uloženou nabídku připojíš k zakázce v Obchodě nebo v Průběhu zakázek.</p>
 
         {/* KPI */}
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 12, marginBottom: 18 }}>
