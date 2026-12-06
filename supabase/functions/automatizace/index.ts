@@ -379,7 +379,7 @@ export function kdyOzveme(prisloIso: string) {
   return { vikend: false, veta: "Ozveme se Vám do 24 hodin a domluvíme další postup." };
 }
 
-type Lead = { id: number; typ: string | null; zdroj?: string | null; faze: string; stav: string; created_at: string; customer_id: number | null; vlastnik_obchod: string | null };
+type Lead = { id: number; typ: string | null; zdroj?: string | null; jmeno_vzor?: string; faze: string; stav: string; created_at: string; customer_id: number | null; vlastnik_obchod: string | null };
 
 async function leadText(z: Lead) {
   const [{ data: c }, { data: obch }, { data: firma }, podpisPosta] = await Promise.all([
@@ -389,6 +389,7 @@ async function leadText(z: Lead) {
     podpisZPosty(z.vlastnik_obchod),
   ]);
   const f = (firma?.value || {}) as Record<string, string>;
+  const jmenoZak = String((c as { name?: string } | null)?.name || z.jmeno_vzor || "").replace(/\s+/g, " ").trim();
   const o = obch as { name: string | null; phone: string | null; email: string | null } | null;
   const telefon = String(o?.phone || f.mobil || f.tel || "").trim();
   const email = String(o?.email || f.email || Deno.env.get("SMTP_FROM")?.replace(/^.*<|>.*$/g, "") || "").trim();
@@ -411,7 +412,7 @@ async function leadText(z: Lead) {
       .split("\n").map((r) => r.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n")
     : "";
   const telo = [
-    "Dobrý den,", "",
+    jmenoZak ? `Dobrý den, ${jmenoZak},` : "Dobrý den,", "",
     `děkujeme za Váš zájem o ${co}. Vaši poptávku jsme přijali.`,
     veta, "",
     ...kontakt,
@@ -489,7 +490,7 @@ Deno.serve(async (req) => {
     if (akce === "lead") return json(await leadOdpoved(Number(body.id)));
     if (akce === "lead_nahled") {
       // ukázka textu: všední den a víkend (bez odeslání)
-      const vzor = (iso: string) => leadText({ id: 0, typ: "FVE", faze: "poptavka", stav: "otevrena", created_at: iso, customer_id: null, vlastnik_obchod: body.obchodnik || null });
+      const vzor = (iso: string) => leadText({ id: 0, typ: "FVE", faze: "poptavka", stav: "otevrena", created_at: iso, customer_id: null, vlastnik_obchod: body.obchodnik || null, jmeno_vzor: "Jan Novák" });
       const d = prahaTed().datum;
       const posun = (cil: number) => posunDny(d, ((cil - new Date(d + "T12:00:00Z").getUTCDay()) + 7) % 7);
       const [vsedni, vikend] = await Promise.all([vzor(posun(2) + "T10:00:00Z"), vzor(posun(5) + "T10:00:00Z")]);
