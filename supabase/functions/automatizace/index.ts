@@ -354,25 +354,41 @@ type Lead = { id: number; typ: string | null; zdroj?: string | null; faze: strin
 async function leadText(z: Lead) {
   const [{ data: c }, { data: obch }, { data: firma }] = await Promise.all([
     z.customer_id ? db.from("customers").select("name, email").eq("id", z.customer_id).maybeSingle() : Promise.resolve({ data: null }),
-    z.vlastnik_obchod ? db.from("employees").select("name, phone").eq("name", z.vlastnik_obchod).maybeSingle() : Promise.resolve({ data: null }),
+    z.vlastnik_obchod ? db.from("employees").select("name, phone, email").eq("name", z.vlastnik_obchod).maybeSingle() : Promise.resolve({ data: null }),
     db.from("app_settings").select("value").eq("key", "firma_udaje").maybeSingle(),
   ]);
   const f = (firma?.value || {}) as Record<string, string>;
-  const o = obch as { name: string | null; phone: string | null } | null;
-  const telefon = o?.phone || f.mobil || f.tel || "";
+  const o = obch as { name: string | null; phone: string | null; email: string | null } | null;
+  const telefon = String(o?.phone || f.mobil || f.tel || "").trim();
+  const email = String(o?.email || f.email || Deno.env.get("SMTP_FROM")?.replace(/^.*<|>.*$/g, "") || "").trim();
   const kdo = o?.name || "";
+  // WhatsApp na stejné číslo (wa.me chce číslo s předvolbou, bez + a mezer)
+  const cisla = telefon.replace(/\D/g, "");
+  const wa = cisla.length === 9 ? `420${cisla}` : cisla.replace(/^00/, "");
   // leady z Facebooku a Instagramu jsou na FVE (i když typ ještě není vyplněný)
   const co = TYP_TEXT[String(z.typ || "")] || (["facebook", "instagram"].includes(String(z.zdroj || "")) ? TYP_TEXT.FVE : "naše služby");
   const { veta } = kdyOzveme(z.created_at);
-  const podpis = [kdo, "Jurenka elektro s.r.o.", telefon ? `tel. ${telefon}` : "", f.www || ""].filter(Boolean);
+  const kontakt = [
+    telefon ? `Pokud spěcháte, zavolejte nám nebo napište přes WhatsApp na tel. ${telefon}${kdo ? ` (${kdo})` : ""}.` : "",
+    email ? `${telefon ? "Můžete také psát" : "Pokud spěcháte, napište nám"} na e-mail ${email}.` : "",
+  ].filter(Boolean);
+  const podpis = [kdo, "Jurenka elektro s.r.o.", telefon ? `tel. a WhatsApp: ${telefon}` : "", email ? `e-mail: ${email}` : "", f.www || ""].filter(Boolean);
   const text = [
     "Dobrý den,", "",
     `děkujeme za Váš zájem o ${co}. Vaši poptávku jsme přijali.`,
     veta, "",
-    telefon ? `Pokud spěcháte, volejte${kdo ? ` ${kdo}` : ""} na tel. ${telefon}.` : "",
+    ...kontakt,
     "", "S pozdravem", ...podpis,
   ].filter((r, i, a) => !(r === "" && a[i - 1] === "")).join("\n");
-  const html = `<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1F2937;line-height:1.5">${text.split("\n").map((r) => r ? esc(r) : "").join("<br>")}</div>`;
+  // HTML: telefon, WhatsApp a e-mail jako klikací odkazy
+  const odkazy = (r: string) => {
+    let h = esc(r);
+    if (telefon) h = h.replace(esc(`tel. ${telefon}`), `tel. <a href="tel:+${wa}">${esc(telefon)}</a>`).replace(esc(`tel. a WhatsApp: ${telefon}`), `tel. <a href="tel:+${wa}">${esc(telefon)}</a> · <a href="https://wa.me/${wa}">WhatsApp</a>`);
+    if (telefon && wa) h = h.replace("přes WhatsApp", `přes <a href="https://wa.me/${wa}">WhatsApp</a>`);
+    if (email) h = h.split(esc(email)).join(`<a href="mailto:${esc(email)}">${esc(email)}</a>`);
+    return h;
+  };
+  const html = `<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1F2937;line-height:1.5">${text.split("\n").map((r) => r ? odkazy(r) : "").join("<br>")}</div>`;
   return { email: String((c as { email?: string } | null)?.email || "").trim(), predmet: "Děkujeme za poptávku – Jurenka elektro", text, html };
 }
 
