@@ -21,6 +21,11 @@ export function sazbaRadku(r) {
   return sazba;
 }
 
+// Hodinová sazba podle druhu práce (např. Realizace 600 Kč/h, Servis 500 Kč/h)
+export const hodSazbaRea = (rea) => { const l = rea?.hodinoveSazby || []; return n((l.find((d) => d.id === rea?.druhId) || l[0])?.sazba); };
+// Koeficient pracnosti podle typu střechy — násobí hodiny řádků části Střecha
+export const koefStrechyRea = (rea) => { const s = (rea?.strechy || []).find((x) => x.id === rea?.strechaId); return s && String(s.koef ?? "") !== "" ? n(s.koef) : 1; };
+
 // Výpočet odměny: řádky podle pravidel firmy + individuální položky
 // (zapsané ručně u konkrétní zakázky). Příplatky v % a minimum se počítají
 // z práce; materiál se účtuje samostatně a přičte se až na konci.
@@ -28,6 +33,10 @@ export function vypocetRea(rea) {
   const radky = (rea?.radky || []).map((r) => {
     let castka = 0;
     if (r.typ === "jednotka") castka = n(r.mnozstvi) * sazbaRadku(r);
+    else if (r.typ === "hodiny") { // normohodiny: množství × hodin na jednotku (× koeficient střechy) × hodinová sazba
+      const hodiny = Math.round(n(r.mnozstvi) * sazbaRadku(r) * (r.cast === "strecha" ? koefStrechyRea(rea) : 1) * 100) / 100;
+      return { ...r, hodiny, castka: hodiny * hodSazbaRea(rea) };
+    }
     else if (r.typ === "pasmo") castka = n(r.mnozstvi) > 0 ? sazbaRadku(r) : 0; // pevná částka podle pásma množství
     else if (r.typ === "pausal") castka = r.zapnuto ? n(r.sazba) : 0;
     return { ...r, castka };
@@ -46,5 +55,6 @@ export function vypocetRea(rea) {
   vlastni.forEach((v) => pricti(v.cast, v.castka));
   pricti("ostatni", doMinima);
   pricti("material", material);
-  return { celkem: Math.round((prace + material) * 100) / 100, prace: Math.round(prace * 100) / 100, material, casti, radky, vlastni, doMinima };
+  const hodiny = Math.round(radky.reduce((s, r) => s + (r.hodiny || 0), 0) * 100) / 100;
+  return { hodiny, celkem: Math.round((prace + material) * 100) / 100, prace: Math.round(prace * 100) / 100, material, casti, radky, vlastni, doMinima };
 }
