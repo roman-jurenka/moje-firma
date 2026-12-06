@@ -1,0 +1,50 @@
+// Výpočet odměny realizace (REA) podle pravidel firmy — viz ReaKalkulacka.jsx
+
+export const REA_FIRMY_KEY = "rea_firmy";
+export const REA_CASTI = [
+  { id: "strecha", nazev: "Střecha" },
+  { id: "elektro", nazev: "Elektro" },
+  { id: "doprava", nazev: "Doprava" },
+  { id: "material", nazev: "Materiál" },
+  { id: "ostatni", nazev: "Ostatní" },
+];
+export const cisloRea = (v) => { const x = Number(String(v ?? "").replace(/\s/g, "").replace(",", ".")); return Number.isFinite(x) ? x : 0; };
+const n = cisloRea;
+
+// Cenové hladiny: sazba podle množství — platí hladina s nejvyšším „od“ ≤ množství
+// (celé množství se počítá touto sazbou). Bez hladin platí základní sazba.
+export function sazbaRadku(r) {
+  const m = n(r.mnozstvi);
+  const hl = (r.hladiny || []).filter((h) => String(h.od ?? "") !== "" && String(h.sazba ?? "") !== "").sort((a, b) => n(a.od) - n(b.od));
+  let sazba = n(r.sazba);
+  for (const h of hl) if (m >= n(h.od)) sazba = n(h.sazba);
+  return sazba;
+}
+
+// Výpočet odměny: řádky podle pravidel firmy + individuální položky
+// (zapsané ručně u konkrétní zakázky). Příplatky v % a minimum se počítají
+// z práce; materiál se účtuje samostatně a přičte se až na konci.
+export function vypocetRea(rea) {
+  const radky = (rea?.radky || []).map((r) => {
+    let castka = 0;
+    if (r.typ === "jednotka") castka = n(r.mnozstvi) * sazbaRadku(r);
+    else if (r.typ === "pasmo") castka = n(r.mnozstvi) > 0 ? sazbaRadku(r) : 0; // pevná částka podle pásma množství
+    else if (r.typ === "pausal") castka = r.zapnuto ? n(r.sazba) : 0;
+    return { ...r, castka };
+  });
+  const vlastni = (rea?.vlastni || []).filter((v) => String(v.nazev || "").trim() || n(v.castka)).map((v) => ({ ...v, castka: n(v.castka) }));
+  const zaklad = radky.reduce((s, r) => s + r.castka, 0) + vlastni.reduce((s, v) => s + v.castka, 0);
+  radky.forEach((r) => { if (r.typ === "procento" && r.zapnuto) r.castka = zaklad * n(r.sazba) / 100; });
+  let prace = radky.reduce((s, r) => s + r.castka, 0) + vlastni.reduce((s, v) => s + v.castka, 0);
+  const minimum = n(rea?.minimum);
+  const doMinima = minimum > 0 && prace > 0 && prace < minimum ? minimum - prace : 0;
+  prace += doMinima;
+  const material = n(rea?.material);
+  const casti = {};
+  const pricti = (cast, k) => { if (k) casti[cast || "ostatni"] = (casti[cast || "ostatni"] || 0) + k; };
+  radky.forEach((r) => pricti(r.cast, r.castka));
+  vlastni.forEach((v) => pricti(v.cast, v.castka));
+  pricti("ostatni", doMinima);
+  pricti("material", material);
+  return { celkem: Math.round((prace + material) * 100) / 100, prace: Math.round(prace * 100) / 100, material, casti, radky, vlastni, doMinima };
+}

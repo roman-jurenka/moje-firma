@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef, Fragment } from "react";
 import { supabase } from "./supabase.js";
 import FveCalculator from "./FveCalculator.jsx";
+import ReaKalkulacka from "./ReaKalkulacka.jsx";
+import { vypocetRea } from "./reaVypocet.js";
 import { vychoziSluzba } from "./fvePresets.js";
 import NabidkaNahled from "./NabidkaNahled.jsx";
 import { textyNabidky, seznamyPodleTypu } from "./nabidkaTexty.js";
@@ -103,7 +105,10 @@ function marzeNabidky(d, naklad) {
   if (z.cilovaCena !== "" && z.cilovaCena != null && naklad > 0) return Math.round((Number(z.cilovaCena) / naklad - 1) * 10000) / 100;
   return VYCHOZI_MARZE;
 }
+// REA s vybranou firmou: cena = odměna podle pravidel firmy (ReaKalkulacka)
+const reaSKalkulaci = (d, typ) => typ === "REA" && !!d?.rea?.firmaId;
 function cenaNabidkyBezDph(d, typ, naklad) {
+  if (reaSKalkulaci(d, typ)) return Math.round(vypocetRea(d.rea).celkem);
   if (KALKULACNI_TYPY.includes(typ)) return Math.round(Number(d?.zakaznik?.cilovaCena) || 0);
   return Math.round(naklad * (1 + marzeNabidky(d, naklad) / 100));
 }
@@ -932,14 +937,14 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
   // Náklad + marže = cena bez DPH, + DPH = cena s DPH (viz RetezecCeny).
   // U FVE/FVR je náklad z kalkulace (materiál, práce, služby), u ostatních
   // z interního nacenění níže.
-  const kalkulacni = KALKULACNI_TYPY.includes(type);
+  const kalkulacni = KALKULACNI_TYPY.includes(type) || reaSKalkulaci(data, type);
   const nakladZKalkulace = type === "FVE" || type === "FVR" || type === "FVO";
   const nakladNabidky = nakladZKalkulace ? Math.round(Number(data?.zakaznik?.nakladKalkulace) || 0) : celkemNaklad;
   const marzeZadana = kalkulacni ? null : marzeNabidky(data, celkemNaklad);
   const cilovaCena = data ? cenaNabidkyBezDph(data, type, celkemNaklad) : 0; // cena BEZ DPH
   const dphPct = data?.zakaznik?.dph ?? 21;
   // u kalkulace přesně její cena s DPH (FVE se zaokrouhluje na tisíce), jinak dopočet
-  const cenaSDph = kalkulacni && data?.zakaznik?.cenaSDph ? Math.round(Number(data.zakaznik.cenaSDph)) : Math.round(cilovaCena * (1 + dphPct / 100));
+  const cenaSDph = KALKULACNI_TYPY.includes(type) && data?.zakaznik?.cenaSDph ? Math.round(Number(data.zakaznik.cenaSDph)) : Math.round(cilovaCena * (1 + dphPct / 100));
   // Dodatečná sleva nad hotovou cenou → konečná cena, kterou zákazník platí.
   const slevaInfo = data ? vypocetSlevy(cilovaCena, cenaSDph, dphPct, data.zakaznik.sleva) : null;
   const cenaBezFinal = slevaInfo ? slevaInfo.poBez : cilovaCena;
@@ -1508,10 +1513,20 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
         />
       )}
 
+      {type === "REA" && (
+        <ReaKalkulacka value={data.rea || null} onChange={(rea) => setData((d) => ({ ...d, rea }))} currentUser={currentUser} S={S}
+          onDoSekci={(sekce) => setData((d) => ({ ...d, zakaznik: { ...d.zakaznik, sekce } }))} />
+      )}
+
       {/* INTERNÍ NACENĚNÍ — po MD (u FVE/FVR ne: práce, náklad i MD jsou v kalkulaci výše) */}
       {!nakladZKalkulace && (
       <div style={S.card}>
         <div style={{ fontWeight: 700, color: "#1A1A1A", marginBottom: 4 }}>🧮 Interní nacenění — po MD (člověko-dnech)</div>
+        {type === "REA" && kalkulacni && (
+          <div style={{ background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 8, padding: "6px 10px", fontSize: 12, color: "#1e3a8a", marginBottom: 10 }}>
+            U realizace pro firmu je tady náš náklad (lidé, dny, doprava, materiál) — cena je odměna z kalkulace výše, marže = odměna − tento náklad.
+          </div>
+        )}
         {type === "SRV" && (
           <div style={{ background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 8, padding: "6px 10px", fontSize: 12, color: "#1e3a8a", marginBottom: 10 }}>
             U servisu je tady náklad (lidé, dny, doprava, materiál) — cena je součet úkonů v kalkulaci výše, marže = cena − tento náklad.
@@ -1558,7 +1573,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
         <div style={{ fontSize: 12, color: "#475569", marginBottom: 14 }}>To, co uvidí zákazník: vlastní pojmenované sekce a jejich cena, bez vnitřního rozpisu hodin a nákladů.</div>
         {kalkulacni ? (
           <div style={{ fontSize: 12, color: "#1e3a8a", background: "#eff6ff", border: "1px solid #bfdbfe", borderRadius: 8, padding: "8px 12px", marginBottom: 14 }}>
-            Cenu počítá kalkulace výše ({type === "SRV" ? "součet úkonů" : "náklad + marže"}) a propisuje se sem sama:
+            Cenu počítá kalkulace výše ({type === "SRV" ? "součet úkonů" : type === "REA" ? "odměna podle pravidel firmy" : "náklad + marže"}) a propisuje se sem sama:
             {" "}<b>{fmtKc(cilovaCena)} bez DPH</b> · DPH {dphPct} % · <b>{fmtKc(cenaSDph)} s DPH</b>.
           </div>
         ) : (

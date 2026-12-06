@@ -2529,6 +2529,7 @@ export default function Prubeh({
         return id;
       }}
       ukazHlasku={ukazHlasku}
+      reaZNabidky={reaZak.quote_id ? quoteById(reaZak.quote_id)?.data?.rea || null : null}
     />
   );
   const hlaskaEl = hlaska && (

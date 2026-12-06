@@ -13,6 +13,8 @@ import { Fragment, useEffect, useState } from "react";
 import { supabase } from "./supabase.js";
 import { computeInvoiceTotals, nextInvNum } from "./invoicingUtils.js";
 import { ulozitDoDokumentu } from "./dokumentyOneDrive.js";
+import ReaKalkulacka from "./ReaKalkulacka.jsx";
+import { vypocetRea, sazbaRadku } from "./reaVypocet.js";
 
 export const CENIK_REA_KEY = "rea_cenik";
 const JEDNOTKY = ["ks", "m", "hod", "kpl", "m²", "kg", "km"];
@@ -64,9 +66,17 @@ async function castkyZExcelu(file) {
   return { casti, celkem };
 }
 
-export default function NaceneniRealizace({ zak, zakaznik, kodZakazky, slozka, smiNastavit, ja, onUlozit, onZavrit, zajistitZakazku, ukazHlasku }) {
+// Styly pro kalkulačku podle firmy (ReaKalkulacka čeká S z Nacenění)
+const S_KALK = {
+  card: { ...karta }, input: { ...inp, marginBottom: 0 }, select: { ...inp, marginBottom: 0 }, label: lbl,
+  btn: (bg) => ({ ...btn(bg), padding: "6px 12px", fontSize: 13 }), btnGhost,
+};
+
+export default function NaceneniRealizace({ zak, zakaznik, kodZakazky, slozka, smiNastavit, ja, onUlozit, onZavrit, zajistitZakazku, ukazHlasku, reaZNabidky }) {
   const ulozene = zak.naceneni_rea || {};
-  const [varianta, setVarianta] = useState(ulozene.varianta || "cenik");
+  const [varianta, setVarianta] = useState(ulozene.varianta || (reaZNabidky?.firmaId ? "firma" : "cenik"));
+  // 3. Podle pravidel firmy — předvyplní se z nabídky (Nacenění), po realizaci se jen doupraví
+  const [firmaKalk, setFirmaKalk] = useState(ulozene.firma || reaZNabidky || null);
   // Excel: částky po částech; starší uložená jedna částka → Elektro
   const [excel, setExcel] = useState(() => {
     const e = ulozene.excel || {};
@@ -94,6 +104,19 @@ export default function NaceneniRealizace({ zak, zakaznik, kodZakazky, slozka, s
 
   // Položky faktury podle zvolené varianty — seřazené po částech
   const polozkyFaktury = () => {
+    if (varianta === "firma") {
+      const v = vypocetRea(firmaKalk);
+      const cast = (c) => (castById[c] ? c : "elektro");
+      const radky = [
+        ...v.radky.filter((r) => r.castka).map((r) => (r.typ === "jednotka"
+          ? { desc: r.nazev, qty: Number(String(r.mnozstvi).replace(",", ".")) || 0, unit: r.jednotka || "ks", price: sazbaRadku(r), cast: cast(r.cast) }
+          : { desc: r.nazev, qty: 1, unit: "kpl", price: Math.round(r.castka * 100) / 100, cast: cast(r.cast) })),
+        ...v.vlastni.filter((x) => x.castka).map((x) => ({ desc: String(x.nazev || "").trim() || "Další práce", qty: 1, unit: "kpl", price: x.castka, cast: cast(x.cast) })),
+        ...(v.doMinima ? [{ desc: "Doplatek do minimální odměny", qty: 1, unit: "kpl", price: Math.round(v.doMinima * 100) / 100, cast: "elektro" }] : []),
+        ...(v.material ? [{ desc: "Materiál", qty: 1, unit: "kpl", price: v.material, cast: "material" }] : []),
+      ].map((r) => ({ ...r, vatRate: Number(dph) }));
+      return CASTI.flatMap((c) => radky.filter((r) => r.cast === c.id));
+    }
     if (varianta === "excel") {
       return CASTI.filter((c) => cislo(excel.castky?.[c.id]) > 0).map((c) => ({
         desc: `${c.nazev} — realizace dle kalkulace${zak.nazev ? ` (${zak.nazev})` : ""}`, qty: 1, unit: "kpl",
@@ -104,7 +127,7 @@ export default function NaceneniRealizace({ zak, zakaznik, kodZakazky, slozka, s
       .filter((p) => castPolozky(p) === c.id && String(p.nazev || "").trim() && cislo(p.mnozstvi) > 0)
       .map((p) => ({ desc: p.nazev.trim().toLowerCase().startsWith(c.nazev.toLowerCase()) ? p.nazev.trim() : `${c.nazev}: ${p.nazev.trim()}`, qty: cislo(p.mnozstvi), unit: p.jednotka || "ks", price: cislo(p.cena), vatRate: Number(dph), cast: c.id })));
   };
-  const spatnaCisla = varianta === "excel"
+  const spatnaCisla = varianta === "firma" ? false : varianta === "excel"
     ? CASTI.some((c) => Number.isNaN(cislo(excel.castky?.[c.id])))
     : (polozky || []).some((p) => Number.isNaN(cislo(p.mnozstvi)) || Number.isNaN(cislo(p.cena)));
   const radkyFaktury = polozkyFaktury();
@@ -112,7 +135,7 @@ export default function NaceneniRealizace({ zak, zakaznik, kodZakazky, slozka, s
   // Mezisoučty částí bez DPH
   const rozpis = Object.fromEntries(CASTI.map((c) => [c.id, radkyFaktury.filter((r) => r.cast === c.id).reduce((s, r) => s + r.qty * r.price, 0)]));
 
-  const stav = () => ({ ...ulozene, varianta, excel, polozky, dph: Number(dph), rozpis, upraveno: new Date().toISOString(), kdo: ja || null });
+  const stav = () => ({ ...ulozene, varianta, excel, polozky, firma: firmaKalk, dph: Number(dph), rozpis, upraveno: new Date().toISOString(), kdo: ja || null });
 
   const ulozit = async () => {
     setPracuji(true);
@@ -178,7 +201,7 @@ export default function NaceneniRealizace({ zak, zakaznik, kodZakazky, slozka, s
     const items = polozkyFaktury().map((r) => { const radek = { ...r }; delete radek.cast; return radek; });
     const { total, totalTax } = computeInvoiceTotals(items);
     if (spatnaCisla) { setZprava({ chyba: true, text: "Některé číslo není platné (např. 12 nebo 12,5)." }); return; }
-    if (!items.length || total <= 0) { setZprava({ chyba: true, text: varianta === "excel" ? "Zadej částky z kalkulace (aspoň jednu část)." : "Zapiš u položek ceníku skutečně provedené množství." }); return; }
+    if (!items.length || total <= 0) { setZprava({ chyba: true, text: varianta === "firma" ? "Vyber firmu a vyplň množství podle skutečnosti." : varianta === "excel" ? "Zadej částky z kalkulace (aspoň jednu část)." : "Zapiš u položek ceníku skutečně provedené množství." }); return; }
     if (!zak.customer_id) { setZprava({ chyba: true, text: "Zakázka nemá zákazníka (objednatele) — doplň ho, jinak fakturu nejde vystavit." }); return; }
     setPracuji(true);
     setZprava(null);
@@ -204,7 +227,7 @@ export default function NaceneniRealizace({ zak, zakaznik, kodZakazky, slozka, s
       naceneni_rea: { ...stav(), invoice_id: row.id, invoice_number: row.number, vyfakturovano: total - totalTax },
       hodnota: Math.round(total - totalTax),
       hotove_ukoly: { ...(zak.hotove_ukoly || {}), "vyuctovani.faktura": true },
-    }, `Konečná faktura ${row.number} vystavená z nacenění realizace (${varianta === "excel" ? "kalkulace v Excelu" : "ceník podle skutečnosti"}) — ${fmtKc(total - totalTax)} bez DPH (${textRozpisu}).`);
+    }, `Konečná faktura ${row.number} vystavená z nacenění realizace (${varianta === "firma" ? `pravidla firmy ${firmaKalk?.firmaNazev || ""}`.trim() : varianta === "excel" ? "kalkulace v Excelu" : "ceník podle skutečnosti"}) — ${fmtKc(total - totalTax)} bez DPH (${textRozpisu}).`);
     setPracuji(false);
     if (ok) { ukazHlasku(`✓ Faktura ${row.number} vystavená — najdeš ji ve Fakturaci`); onZavrit(); }
   };
@@ -247,9 +270,15 @@ export default function NaceneniRealizace({ zak, zakaznik, kodZakazky, slozka, s
         <div role="tablist" style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           {zalozka("excel", "📊 1. Kalkulace v Excelu")}
           {zalozka("cenik", "📋 2. Ceník podle skutečnosti")}
+          {zalozka("firma", "🧾 3. Podle pravidel firmy")}
         </div>
 
-        {varianta === "excel" ? (
+        {varianta === "firma" ? (
+          <div style={{ pointerEvents: faktura ? "none" : "auto", opacity: faktura ? 0.7 : 1 }}>
+            {reaZNabidky?.firmaId && !ulozene.firma && <div style={{ fontSize: 12, color: "#475569", marginBottom: 6 }}>Předvyplněno z nabídky — doceň podle skutečnosti (množství, individuální položky, materiál).</div>}
+            <ReaKalkulacka value={firmaKalk} onChange={setFirmaKalk} currentUser={{ role: smiNastavit ? "manager" : "" }} S={S_KALK} />
+          </div>
+        ) : varianta === "excel" ? (
           <div style={{ ...karta, display: "flex", flexDirection: "column", gap: 10 }}>
             <div style={{ fontSize: 13, color: "#475569" }}>Nahraj vyplněnou kalkulačku (.xlsx). Uloží se k zakázce do složky Dokumenty na OneDrivu a appka zkusí najít mezisoučty Střecha / Elektro / Doprava / Materiál.</div>
             <label style={{ ...btnGhost, alignSelf: "flex-start", display: "inline-flex", gap: 6, alignItems: "center", opacity: faktura ? 0.5 : 1 }}>
