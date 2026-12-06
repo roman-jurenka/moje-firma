@@ -16,6 +16,8 @@
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import nodemailer from "npm:nodemailer@6.9.16";
+import MailComposer from "npm:nodemailer@6.9.16/lib/mail-composer/index.js";
+import { Imap } from "./imap.ts";
 import { zipSync, strToU8 } from "npm:fflate@0.8.2";
 import { invoiceToIsdoc, nastavFirmu, cisloFaktury } from "./isdoc.js";
 
@@ -82,16 +84,44 @@ async function adminEmaily(): Promise<{ jmeno: string; email: string }[]> {
   return out;
 }
 
-async function odeslatEmail(komu: string[], predmet: string, html: string, text: string, prilohy: { filename: string; content: Uint8Array; contentType: string }[] = [], kopie: string[] = []) {
+// Odešle e-mail z firemní schránky (stejné SMTP jako Pošta) a kopii uloží do Odeslaných na serveru,
+// takže ji uvidíš v Pošte → Odeslané i ve webmailu WEDOS. Kopie je „best effort“ — její chyba odeslání nezruší.
+async function odeslatEmail(komu: string[], predmet: string, html: string, text: string, prilohy: { filename: string; content: Uint8Array; contentType: string }[] = [], kopie: string[] = [], doOdeslanych = true) {
   const host = Deno.env.get("SMTP_HOST"), user = Deno.env.get("SMTP_USER"), pass = Deno.env.get("SMTP_PASS");
   if (!host || !user || !pass) throw new Error("Chybí SMTP nastavení (SMTP_HOST / SMTP_USER / SMTP_PASS).");
   const port = Number(Deno.env.get("SMTP_PORT") || 465);
-  const t = nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass } });
-  await t.sendMail({
-    from: Deno.env.get("SMTP_FROM") || user, to: komu, cc: kopie.length ? kopie : undefined,
+  const mail = {
+    from: Deno.env.get("SMTP_FROM") || user, to: komu.join(", "), cc: kopie.length ? kopie.join(", ") : undefined,
     subject: predmet, html, text,
     attachments: prilohy.map((p) => ({ filename: p.filename, content: p.content, contentType: p.contentType })),
-  });
+  };
+  const raw: Uint8Array = await new Promise((ok, chyba) => new MailComposer(mail).compile().build((e: Error | null, m: Uint8Array) => (e ? chyba(e) : ok(m))));
+  const t = nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass } });
+  await t.sendMail({ envelope: { from: user, to: [...komu, ...kopie] }, raw });
+  if (!doOdeslanych) return;
+  let k: Imap | null = null;
+  try {
+    k = await Imap.pripojit(Deno.env.get("IMAP_HOST") || host.replace("smtp", "imap"), Number(Deno.env.get("IMAP_PORT") || 993),
+      Deno.env.get("IMAP_USER") || user, Deno.env.get("IMAP_PASS") || pass);
+    const list = await k.slozky();
+    const sent = list.find((m) => m.atributy.some((a) => a.toLowerCase() === "\\sent"))?.jmeno
+      || list.find((m) => ["sent", "sent items", "sent messages", "odeslané", "odeslana posta"].includes(m.jmeno.toLowerCase().split(/[./]/).pop() || ""))?.jmeno || "Sent";
+    await k.pridat(sent, raw);
+  } catch (e) {
+    console.error("Kopie do Odeslaných se nepovedla:", (e as Error).message);
+  } finally {
+    if (k) await k.odhlasit();
+  }
+}
+
+// Podpis z Pošty (Pošta → Podpisy): podpis obchodníka označený jako výchozí, jinak jakýkoli výchozí.
+async function podpisZPosty(jmeno: string | null) {
+  const { data: prof } = jmeno ? await db.from("profiles").select("id").eq("name", jmeno) : { data: [] };
+  const ids = ((prof || []) as { id: string }[]).map((x) => String(x.id));
+  const { data } = await db.from("posta_podpisy").select("autor, text, vychozi").order("vychozi", { ascending: false }).order("id");
+  const vse = (data || []) as { autor: string | null; text: string | null; vychozi: boolean | null }[];
+  const p = vse.find((x) => ids.includes(String(x.autor)) && x.vychozi) || vse.find((x) => ids.includes(String(x.autor))) || vse.find((x) => x.vychozi) || null;
+  return String(p?.text || "").trim();
 }
 
 // Rezervace běhu: vrátí true, pokud tento klíč ještě neběžel (a teď je zabraný).
@@ -211,7 +241,7 @@ async function souhrnOdeslat(rucne: boolean) {
     const komu = (n.souhrn_komu?.length ? n.souhrn_komu : (await adminEmaily()).map((a) => a.email)).filter(Boolean);
     if (!komu.length) { await zapsat(klic, { chyba: "Žádný admin nemá e-mail." }); return { stav: "chyba", chyba: "Žádný admin nemá vyplněný e-mail." }; }
     const d = await souhrnData(od, doo);
-    await odeslatEmail(komu, `Týdenní souhrn ${csDatum(od)} – ${csDatum(doo)}`, souhrnHtml(d, od, doo), souhrnText(d, od, doo));
+    await odeslatEmail(komu, `Týdenní souhrn ${csDatum(od)} – ${csDatum(doo)}`, souhrnHtml(d, od, doo), souhrnText(d, od, doo), [], [], false);
     await zapsat(klic, { komu: komu.length, leady: d.leady.length, zakazky: d.zakazky.length });
     return { stav: "odeslano", komu: komu.length };
   } catch (e) {
@@ -352,10 +382,11 @@ export function kdyOzveme(prisloIso: string) {
 type Lead = { id: number; typ: string | null; zdroj?: string | null; faze: string; stav: string; created_at: string; customer_id: number | null; vlastnik_obchod: string | null };
 
 async function leadText(z: Lead) {
-  const [{ data: c }, { data: obch }, { data: firma }] = await Promise.all([
+  const [{ data: c }, { data: obch }, { data: firma }, podpisPosta] = await Promise.all([
     z.customer_id ? db.from("customers").select("name, email").eq("id", z.customer_id).maybeSingle() : Promise.resolve({ data: null }),
     z.vlastnik_obchod ? db.from("employees").select("name, phone, email").eq("name", z.vlastnik_obchod).maybeSingle() : Promise.resolve({ data: null }),
     db.from("app_settings").select("value").eq("key", "firma_udaje").maybeSingle(),
+    podpisZPosty(z.vlastnik_obchod),
   ]);
   const f = (firma?.value || {}) as Record<string, string>;
   const o = obch as { name: string | null; phone: string | null; email: string | null } | null;
@@ -378,7 +409,8 @@ async function leadText(z: Lead) {
     `děkujeme za Váš zájem o ${co}. Vaši poptávku jsme přijali.`,
     veta, "",
     ...kontakt,
-    "", "S pozdravem", ...podpis,
+    // podpis z Pošty → Podpisy (stejný jako ve WEDOSu), jinak jednoduchý
+    "", ...(podpisPosta ? podpisPosta.split(/\r?\n/) : ["S pozdravem", ...podpis]),
   ].filter((r, i, a) => !(r === "" && a[i - 1] === "")).join("\n");
   // HTML: telefon, WhatsApp a e-mail jako klikací odkazy
   const odkazy = (r: string) => {
