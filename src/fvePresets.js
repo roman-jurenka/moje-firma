@@ -160,4 +160,4 @@ export function vychoziSluzba(jobType) {
 
 // S čím se otevře kalkulace nové nabídky, do které ještě nikdo nesáhl
 export const vychoziKalkulace = (jobType) => (jobType === "FVR" || jobType === "SRV" ? vychoziSluzba(jobType)
-  : jobType === "FVE" ? applyPreset(PRAZDNA_FVE(), "standard") : PRAZDNA_FVE());
+  : jobType === "FVE" ? { ...applyPreset(PRAZDNA_FVE(), "standard"), dotaceOn: false, svcDotace: 0 } : PRAZDNA_FVE());

@@ -833,7 +833,7 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
         <div>
           <label style={S.label}>Dotace NZÚ</label>
           <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 14, fontWeight: 600, height: 44, boxSizing: "border-box", background: cfg.dotaceOn ? "#ecfdf5" : "#f8fafc", border: `1px solid ${cfg.dotaceOn ? "#a7f3d0" : "#e2e8f0"}`, borderRadius: 8, padding: "0 12px", cursor: "pointer" }}>
-            <input type="checkbox" checked={cfg.dotaceOn} onChange={(e) => set({ dotaceOn: e.target.checked })} /> {cfg.dotaceOn ? "S dotací" : "Bez dotace"}
+            <input type="checkbox" checked={cfg.dotaceOn} onChange={(e) => set({ dotaceOn: e.target.checked, svcDotace: e.target.checked ? Number(cfg.svcDotace) || 1 : 0 })} /> {cfg.dotaceOn ? "S dotací" : "Bez dotace"}
           </label>
         </div>
         {cfg.dotaceOn && (

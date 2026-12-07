@@ -133,12 +133,12 @@ test("nová nabídka FVE se otevře se standardní sestavou", async ({ context, 
   await page.getByRole("button", { name: "+ Nová nabídka" }).click();
   await page.locator(".main-content").getByRole("button", { name: /^(?!.*(ohřev|rozšíř)).*FVE/i }).first().click();
   await page.getByPlaceholder("např. FVE Novák 9kWp").fill("Zkušební FVE");
-  await expect(page.getByText(/STANDARD · 6,86 kWp · 10,24 kWh/)).toBeVisible();
+  await expect(page.getByText(/STANDARD · 6,86 kWp · 10,24 kWh · bez dotace/)).toBeVisible();
   await page.screenshot({ path: info.outputPath("standard.png"), fullPage: true });
   await page.getByRole("button", { name: /Uložit/ }).first().click();
   await expect.poll(() => db.quotes.find((x) => x.name === "Zkušební FVE")?.data.fve?.stridac.name).toBe("GW10K-ET G2 - AFCI");
   const f = db.quotes.find((x) => x.name === "Zkušební FVE").data.fve;
-  expect(f.marze).toBe(0.3);
+  expect([f.marze, f.dotaceOn, f.svcDotace]).toEqual([0.3, false, 0]);
   expect([f.panel, f.baterie, f.bms, f.backup]).toEqual([{ name: "AIKO 490 Wp", qty: 14 }, { name: "pylontech -Force H3, 5,12kwh", qty: 2 }, { name: "BMS Pylotech force H3", qty: 1 }, { name: "Rozvaděč FullBack - automatický ()", qty: 1 }]);
   expect(log.chyby).toEqual([]);
   expect(chyby).toEqual([]);
