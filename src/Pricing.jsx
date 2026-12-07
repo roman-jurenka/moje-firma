@@ -481,7 +481,7 @@ function SeznamVCene({ nadpis, polozky, onChange }) {
 // Náhled nabídky pro hromosvody (HRM) a elektroinstalace (ELK): položky =
 // sekce (název, popis, cena bez DPH), specifikace = u HRM rozpis materiálu
 // z kusovníků, u ELK počet bodů / hodin. Úpravy textů jdou do data.zakaznik.nahled.
-function NahledSekcove({ type, data, setData, cilovaCena, dphPct, sleva, customer, obchodAdresa, quote, currentUser, odeslane, onOdeslano, onSave }) {
+function NahledSekcove({ type, data, setData, cilovaCena, dphPct, sleva, customer, obchodAdresa, quote, currentUser, odeslane, onOdeslano, onSave, onOtevritPostu }) {
   const sekce = data.zakaznik.sekce || [];
   const ukony = sekce
     .filter(s => (s.nazev || "").trim() || (s.popis || "").trim())
@@ -545,6 +545,7 @@ function NahledSekcove({ type, data, setData, cilovaCena, dphPct, sleva, custome
       onOdeslano={onOdeslano}
       isAdmin={currentUser?.role === "admin"}
       onSave={onSave}
+      onOtevritPostu={onOtevritPostu}
       typ={type}
       S={S}
     />
@@ -1019,7 +1020,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
   const planMd = data ? (nakladZKalkulace ? planovaneMd(data, type) : celkemMd) : 0;
 
   const save = async () => {
-    if (!name.trim()) { alert("Zadejte název nabídky."); return; }
+    if (!name.trim()) { alert("Zadejte název nabídky."); return false; }
     setSaving(true);
     // Servis a rozšíření dostanou při prvním uložení číslo nabídky a datum
     // vystavení; pak už se nemění. Při kolizi čísla (dva lidé ukládají
@@ -1092,7 +1093,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
       setSaving(false);
       ukazHlasku(row.cislo ? `✓ Nabídka uložena — přiděleno číslo ${row.cislo}` : "✓ Nabídka uložena");
       if (status === "Schváleno" && puvodni && puvodni.status !== "Schváleno") await poSchvaleniVerze(ulozena, cenaBezFinal);
-      return;
+      return true;
     }
     alert("Nabídku se nepodařilo uložit: nepodařilo se přidělit volné číslo nabídky. Zkus to prosím znovu.");
     setSaving(false);
@@ -1980,7 +1981,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
               type={type} data={data} setData={setData} cilovaCena={cilovaCena} dphPct={dphPct} sleva={slevaInfo}
               customer={customers.find(c => c.id === Number(customerId))}
               quote={quotes.find(q => q.id === activeId)} currentUser={currentUser}
-              odeslane={activeId ? odeslane : []} onOdeslano={oznacitOdeslano} onSave={save}
+              odeslane={activeId ? odeslane : []} onOdeslano={oznacitOdeslano} onSave={save} onOtevritPostu={onOtevritPostu}
             />
           </div>
         )}

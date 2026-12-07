@@ -60,6 +60,41 @@ test("hovor skončí v Rozepsaných a nic se neodešle", async ({ context, page 
   expect(chyby).toEqual([]);
 });
 
+test("tlačítko v náhledu uloží novou nabídku a vytvoří e-mail", async ({ context, page }, info) => {
+  test.setTimeout(120000);
+  const { db, log } = await pripravit(context);
+  const chyby = hlidat(page);
+  await page.goto("/");
+  await page.locator(".sidebar-nav").waitFor({ state: "attached", timeout: 30000 });
+  await page.waitForTimeout(800);
+  await otevrit(page, "Nacenění");
+  await page.getByRole("button", { name: "+ Nová nabídka" }).click();
+  await page.locator(".main-content").getByRole("button", { name: /ohřev/i }).first().click();
+  await page.getByPlaceholder("např. FVE Novák 9kWp").fill("Zkušební ohřev");
+  await page.getByRole("tab", { name: /Nabídka/ }).click();
+  const tl = page.getByRole("button", { name: "Vytvořit e-mail s přílohami" });
+  await tl.click();
+  await expect(page.getByText("E-mail je v Poště v Rozepsaných")).toBeVisible({ timeout: 60000 });
+  await page.screenshot({ path: info.outputPath("tlacitko.png") });
+  const q = db.quotes.find((x) => x.type === "FVO" && x.cislo);
+  expect(db.posta_koncepty).toHaveLength(1);
+  expect(db.posta_koncepty[0].prilohy[0].nazev).toBe(`Nabidka_${q.cislo}.pdf`);
+  expect(db.posta_koncepty[0].prilohy.length).toBeGreaterThan(1);
+  expect(db.posta_koncepty[0].predmet + db.posta_koncepty[0].telo).not.toContain("číslo se přidělí");
+  // Druhé kliknutí se zeptá; po odmítnutí zůstane původní e-mail
+  const pred = db.posta_koncepty[0].updated_at;
+  let dotaz = "";
+  page.removeAllListeners("dialog");
+  page.once("dialog", (d) => { dotaz = d.message(); d.dismiss(); });
+  await tl.click();
+  await expect.poll(() => dotaz).toContain("Přepsat");
+  await expect(tl).toBeEnabled();
+  expect(db.posta_koncepty[0].updated_at).toBe(pred);
+  expect(log.funkce.filter((f) => /functions.*posta/.test(f))).toEqual([]);
+  expect(log.chyby).toEqual([]);
+  expect(chyby).toEqual([]);
+});
+
 test("datasheet jde stáhnout u položky kalkulace", async ({ context, page }) => {
   await pripravit(context);
   await page.goto("/");

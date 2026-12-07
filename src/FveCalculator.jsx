@@ -35,8 +35,8 @@ function findItem(list, name) {
 // s cenou přilepená dole. Na mobilu je řádek dvouřádkový (název + položka,
 // pod tím množství a cena s DPH); lišta sedí nad spodní navigací.
 const FK_CSS = `
-.fk-listy { display: flex; gap: 4px; border-bottom: 2px solid #e2e8f0; margin: 0 0 16px; overflow-x: auto; }
-.fk-listy button { border: none; background: none; padding: 12px 18px; min-height: 46px; font-size: 15px; font-weight: 700; color: #64748b; cursor: pointer; font-family: inherit; border-bottom: 3px solid transparent; margin-bottom: -2px; white-space: nowrap; border-radius: 8px 8px 0 0; }
+.fk-listy { display: flex; gap: 4px; border-bottom: 2px solid #e2e8f0; margin: 0 0 16px; overflow-x: auto; overflow-y: hidden; }
+.fk-listy button { border: none; background: none; padding: 12px 18px; min-height: 46px; font-size: 15px; font-weight: 700; color: #64748b; cursor: pointer; font-family: inherit; border-bottom: 3px solid transparent; white-space: nowrap; border-radius: 8px 8px 0 0; }
 .fk-listy button:hover { background: #f8fafc; color: #334155; }
 .fk-listy button.on { color: #075985; border-bottom-color: #0369a1; background: #f0f9ff; }
 .fk-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 72px 100px 78px 112px 112px 36px; gap: 10px; align-items: center; padding: 5px 16px; border-bottom: 1px solid #f1f5f9; font-size: 14px; }

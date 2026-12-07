@@ -632,6 +632,7 @@ export default function NabidkaNahled({
   };
 
   // E-mail zákazníkovi: předvyplní se ze šablony, před odesláním jde upravit.
+  const BEZ_CISLA = "(číslo se přidělí při uložení)";
   const [email, setEmail] = useState(null); // { komu, predmet, text } — null = zavřeno
   const doplnitEmail = (sablona) => {
     const cenaText = (dotaceKc > 0
@@ -639,7 +640,7 @@ export default function NabidkaNahled({
       : `${fmtKc(cenaBezDph)} bez DPH, ${fmtKc(cenaSDph)} vč. DPH ${dphPct} %`)
       + (sleva ? ` (po slevě ${fmtKc(sleva.s)} vč. DPH)` : "");
     const hodnoty = {
-      cislo: cisloNabidky || "(číslo se přidělí při uložení)",
+      cislo: cisloNabidky || BEZ_CISLA,
       popis: String(u.podnadpis ?? texty.podnadpis ?? "").trim(),
       zakaznik: customerName || "",
       cena: cenaText,
@@ -683,12 +684,14 @@ export default function NabidkaNahled({
       // Neúplná nabídka se pozná už z předmětu, ať neodejde omylem
       const predmet = chybejici.length ? `[DOPLNIT NABÍDKU] ${e.predmet}` : e.predmet;
       const v = await ulozKonceptNabidky({
-        konceptId: localStorage.getItem(klicKonceptu), komu: e.komu.trim(), predmet, text: e.text, html,
+        konceptId: localStorage.getItem(klicKonceptu), komu: e.komu.trim(), html,
+        // text otevřený ještě před prvním uložením nemá číslo nabídky
+        predmet: predmet.replace(BEZ_CISLA, cisloNabidky), text: e.text.replaceAll(BEZ_CISLA, cisloNabidky),
         nazevPdf: `Nabidka_${cisloNabidky}.pdf`, datasheety: datasheety.filter((d) => !bezListu.includes(d.klic)),
       });
       localStorage.setItem(klicKonceptu, String(v.id));
       setKoncept({ stav: "hotovo", text: [
-        `E-mail je v Poště v Rozepsaných: nabídka v PDF a datasheety (${v.pripojeno}).`,
+        `E-mail je v Poště v Rozepsaných: nabídka v PDF${v.pripojeno ? ` a datasheety (${v.pripojeno})` : ""}.`,
         !e.komu.trim() && "Chybí e-mail zákazníka, doplň ho v konceptu.",
         chybejici.length > 0 && `V nabídce chybí: ${chybejici.join(", ")}. Doplň to a ulož e-mail do Rozepsaných znovu, starý se přepíše.`,
         v.vynechano.length > 0 && `Nepřiložilo se: ${v.vynechano.join(", ")}.`,
@@ -697,8 +700,26 @@ export default function NabidkaNahled({
       setKoncept({ stav: "chyba", text: err?.message || String(err) });
     }
   };
+  const podkladyNacteny = nastaveniNacteno && emailNacteno && datasheetyNacteno && !!cisloNabidky && (!oz.employeeId || kontaktOz !== null);
+  // Tlačítko v liště: uloží nabídku (i kvůli číslu) a po překreslení vytvoří e-mail s přílohami.
+  const [zadostOEmail, setZadostOEmail] = useState(false);
+  const vytvoritEmail = async () => {
+    const stary = cisloNabidky && localStorage.getItem(klicKonceptu);
+    setKoncept({ stav: "pracuji" });
+    if (stary) {
+      const { data } = await supabase.from("posta_koncepty").select("id").eq("id", stary).maybeSingle();
+      if (data && !window.confirm("E-mail k této nabídce už v Rozepsaných je. Přepsat ho novým? Úpravy, které jsi v něm udělal v Poště, se ztratí.")) { setKoncept(null); return; }
+    }
+    if (onSave && !(await onSave())) { setKoncept(null); return; } // důvod už ohlásilo ukládání
+    setZadostOEmail(true);
+  };
+  useEffect(() => {
+    if (!zadostOEmail || !podkladyNacteny) return;
+    setZadostOEmail(false);
+    doRozepsanych(email || novyEmail());
+  }, [zadostOEmail, podkladyNacteny]); // eslint-disable-line react-hooks/exhaustive-deps
   const autoSpusteno = useRef(false);
-  const pripraveno = autoKoncept && nastaveniNacteno && emailNacteno && datasheetyNacteno && !!cisloNabidky && (!oz.employeeId || kontaktOz !== null);
+  const pripraveno = autoKoncept && podkladyNacteny;
   useEffect(() => {
     if (!pripraveno || autoSpusteno.current) return;
     autoSpusteno.current = true;
@@ -790,6 +811,12 @@ export default function NabidkaNahled({
             {onSave && <button style={S.btn("#34d399")} onClick={onSave}>💾 Uložit</button>}
             <button style={S.btn("#0369a1")} onClick={tisk}>🖨️ Tisk / PDF</button>
             <button style={S.btn("#0f766e")} onClick={() => (email ? setEmail(null) : otevritEmail())}>✉️ E-mail zákazníkovi</button>
+            {onOtevritPostu && (
+              <button style={S.btn("#b45309")} disabled={koncept?.stav === "pracuji"} onClick={vytvoritEmail}
+                title="Uloží nabídku a do Pošty → Rozepsané připraví e-mail s textem a přílohami. Nic se neodešle.">
+                {koncept?.stav === "pracuji" ? "Připravuji…" : "📎 Vytvořit e-mail s přílohami"}
+              </button>
+            )}
             {onOdeslano && (
               <button style={S.btn("#7c3aed")} disabled={odesilam} onClick={oznacitOdeslano}
                 title="Uloží přesnou kopii nabídky tak, jak ji zákazník dostal, a přepne stav na Odesláno">
