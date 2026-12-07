@@ -494,8 +494,8 @@ export default function NabidkaNahled({
       .then(({ data }) => { if (!zruseno) setKontaktOz(data || {}); });
     return () => { zruseno = true; };
   }, [oz.employeeId]);
-  // Předdefinovaný e-mail z nastavení má přednost před e-mailem z karty zaměstnance.
-  const ozEmailVychozi = (emailNastaveni.email || kontaktOz?.email || oz.email || FIRMA_EMAIL).trim();
+  // V nabídkách je vždy firemní e-mail (jiný jde nastavit ve výchozích hodnotách nebo u nabídky).
+  const ozEmailVychozi = (emailNastaveni.email || FIRMA_EMAIL).trim();
   const ozTelefonVychozi = (kontaktOz?.phone || oz.telefon || FIRMA_TELEFON).trim();
   // U konkrétní nabídky jde kontakt přepsat (např. nabídka za kolegu);
   // prázdné pole = kontakt z karty zaměstnance, případně firemní.
@@ -715,7 +715,7 @@ export default function NabidkaNahled({
   };
   useEffect(() => {
     if (!zadostOEmail || !podkladyNacteny) return;
-    setZadostOEmail(false);
+    setZadostOEmail(false); // eslint-disable-line react-hooks/set-state-in-effect
     doRozepsanych(email || novyEmail());
   }, [zadostOEmail, podkladyNacteny]); // eslint-disable-line react-hooks/exhaustive-deps
   const autoSpusteno = useRef(false);
@@ -783,6 +783,18 @@ export default function NabidkaNahled({
         </tbody>
       </table>
       <div className="nb-specB-pata">Vše výše uvedené je zahrnuto v ceně <b>{fmtKc(cenaSDph)}</b> vč. DPH {dphPct} %.</div>
+    </div>
+  );
+
+  // U FVE hned za rozpisem sestavy (druhá strana nabídky), jinde až za platbami
+  const blokVCene = (zahrnuto.length > 0 || nezahrnuto.length > 0) && (
+    <div className="nb-sekce nb-drzet">
+      <div className="nb-h">{nezahrnuto.length > 0 ? "Co je a co není v ceně" : "Co je v ceně"}</div>
+      <div className="nb-dva">
+        {zahrnuto.length > 0 && <div className="nb-zahr"><b>Cena ZAHRNUJE</b><ul>{zahrnuto.map((t, i) => <li key={i}>{t}</li>)}</ul></div>}
+        {nezahrnuto.length > 0 && <div className="nb-nezahr"><b>Cena NEZAHRNUJE</b><ul>{nezahrnuto.map((t, i) => <li key={i}>{t}</li>)}</ul></div>}
+      </div>
+      <p className="nb-drobne">Případné práce mimo tento rozsah Vám vždy předem naceníme a bez Vašeho souhlasu je neprovedeme.</p>
     </div>
   );
 
@@ -1006,7 +1018,7 @@ export default function NabidkaNahled({
             <div style={{ display: "grid", gridTemplateColumns: "1fr 2fr", gap: 10 }}>
               <div>
                 <label style={S.label}>E-mail do všech nabídek</label>
-                <input style={inp} disabled={!isAdmin} type="email" value={emailForm.email ?? ""} placeholder={`prázdné = z karty zaměstnance (jinak ${FIRMA_EMAIL})`}
+                <input style={inp} disabled={!isAdmin} type="email" value={emailForm.email ?? ""} placeholder={`prázdné = ${FIRMA_EMAIL}`}
                   onChange={(e) => setEmailForm({ ...emailForm, email: e.target.value })} />
               </div>
               <div>
@@ -1117,6 +1129,7 @@ export default function NabidkaNahled({
             </div>
           )}
           {specPodCenou && blokSpecifikace}
+          {specPodCenou && blokVCene}
           {ekoVNabidce && <BlokEkonomiky eko={eko} p={ekoP} dotaceKc={dotaceKc} />}
 
           <div className="nb-duvera">
@@ -1183,16 +1196,7 @@ export default function NabidkaNahled({
             )}
           </div>
 
-          {(zahrnuto.length > 0 || nezahrnuto.length > 0) && (
-            <div className="nb-sekce">
-              <div className="nb-h">Co je a co není v ceně</div>
-              <div className="nb-dva">
-                <div className="nb-zahr"><b>Cena ZAHRNUJE</b><ul>{zahrnuto.map((t, i) => <li key={i}>{t}</li>)}</ul></div>
-                <div className="nb-nezahr"><b>Cena NEZAHRNUJE</b><ul>{nezahrnuto.map((t, i) => <li key={i}>{t}</li>)}</ul></div>
-              </div>
-              <p className="nb-drobne">Případné práce mimo tento rozsah Vám vždy předem naceníme a bez Vašeho souhlasu je neprovedeme.</p>
-            </div>
-          )}
+          {!specPodCenou && blokVCene}
 
           <div className="nb-sekce nb-drzet">
             <div className="nb-h">Záruční podmínky</div>

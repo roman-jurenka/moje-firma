@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { supabase } from "./supabase.js";
 import PizZip from "pizzip";
 import Docxtemplater from "docxtemplater";
-import { PRAZDNA_FVE, applyPreset, POLOZKY_NOVE_INSTALACE, zapnutePolozkyNoveInstalace } from "./fvePresets.js";
+import { vychoziKalkulace, applyPreset, srovnejElmr, zmenBaterii, POLOZKY_NOVE_INSTALACE, zapnutePolozkyNoveInstalace } from "./fvePresets.js";
 import { DRUHY_SERVISU, UKON_DOPRAVA, ZMENA_PRIPOJENI, textyNabidky, ukonyZCfg, cenaUkonu, soucetUkonu, ukonBezCeny, seznamyPodleTypu, maSeznamNoveFve, odhadVynosu } from "./nabidkaTexty.js";
 import NabidkaNahled from "./NabidkaNahled.jsx";
 import { vypocetSlevy } from "./slevaNabidky.js";
@@ -70,7 +70,7 @@ const FK_CSS = `
   .fk-lista .fk-dph { padding: 0 9px !important; white-space: nowrap; }
 }
 `;
-const PRESET_NAZVY = { light: "LIGHT", basic: "BASIC", optimal: "OPTIMAL", premium: "PREMIUM", emobilita: "E-MOBILITA", servis: "SERVIS", custom: "Vlastní sestava" };
+const PRESET_NAZVY = { standard: "STANDARD", light: "LIGHT", basic: "BASIC", optimal: "OPTIMAL", premium: "PREMIUM", emobilita: "E-MOBILITA", servis: "SERVIS", custom: "Vlastní sestava" };
 const MIN_MARZE = 0.35; // pod touhle marží je potřeba schválení (dosavadní pravidlo)
 const SEKCE_VZHLED = {
   material: { nazev: "Materiál", popis: "Panely, konstrukce, střídač, baterie a řízení", bd: "#bae6fd", bg: "#e0f2fe", ik: "#0369a1", barva: "#075985", text: "#0c4a6e", pridat: "+ Přidat vlastní položku materiálu" },
@@ -198,9 +198,11 @@ function SyncCilovaCena({ cenaBezDph, cenaSDph, dphPct, naklad, aktualni, onSync
 }
 
 export default function FveCalculator({ value, onChange, currentUser, onUseAsTarget, S, customerName, quoteName, jobType, onSave, cenaVNabidce, slevaNabidky, cisloNabidky, vystaveno, customerAddress, customerEmail, odeslane, onOdeslano, uZakaznika, onUZakaznika, poznamky, onPoznamky, otevritNabidku, autoKoncept, onAutoKoncept, onOtevritPostu }) {
-  const cfg = value || PRAZDNA_FVE();
-  const set = (patch) => onChange({ ...cfg, ...patch });
-  const setItem = (key, patch) => onChange({ ...cfg, [key]: { ...cfg[key], ...patch } });
+  const cfg = value || vychoziKalkulace(jobType);
+  const set = (patch) => onChange("elmr" in patch ? srovnejElmr({ ...cfg, ...patch }) : { ...cfg, ...patch });
+  const setItem = (key, patch) => onChange(key === "baterie" && ("name" in patch || "qty" in patch)
+    ? zmenBaterii(cfg, patch, cenik?.bms, jobType)
+    : { ...cfg, [key]: { ...cfg[key], ...patch } });
   // Nová instalace — FVE i FVE na ohřev vody (FVO) se kalkulují a nabízejí stejně.
   const jeNovaFve = jobType === "FVE" || jobType === "FVO";
 
@@ -819,6 +821,7 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
         <label style={S.label}>Sestava</label>
         <select style={{ ...S.select, width: "100%", marginBottom: 0 }} value={cfg.preset} onChange={(e) => onChange(applyPreset(cfg, e.target.value))}>
           <option value="custom">Vlastní sestava</option>
+          <option value="standard">STANDARD (14× AIKO 490, 2× Force H3)</option>
           <option value="light">LIGHT</option>
           <option value="basic">BASIC</option>
           <option value="optimal">OPTIMAL</option>

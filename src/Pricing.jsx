@@ -3,7 +3,7 @@ import { supabase } from "./supabase.js";
 import FveCalculator from "./FveCalculator.jsx";
 import ReaKalkulacka from "./ReaKalkulacka.jsx";
 import { vypocetRea, prevzitPravidla, REA_FIRMY_KEY } from "./reaVypocet.js";
-import { vychoziSluzba } from "./fvePresets.js";
+import { vychoziKalkulace } from "./fvePresets.js";
 import NabidkaNahled from "./NabidkaNahled.jsx";
 import NabidkaZHovoru from "./NabidkaZHovoru.jsx";
 import { textyNabidky, seznamyPodleTypu } from "./nabidkaTexty.js";
@@ -1029,7 +1029,8 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
     const potrebaCislo = CISLOVANE_TYPY.includes(type) && !puvodni?.cislo;
     // Konečná cena (po slevě) se ukládá s nabídkou — odtud ji bere Průběh, dokumenty i faktury.
     // U pravidel firmy a pevné ceny se nepoužívá cilovaCena — případný zbytek z jiné kalkulace smazat.
-    const dataUloz = { ...data, zakaznik: { ...data.zakaznik, ...(pevna || reaSKalkulaci(data, type) ? { cilovaCena: "", cenaSDph: "" } : {}), cenaKonecna: { bez: cenaBezFinal, s: cenaSFinal } } };
+    // Nedotčená výchozí sestava se uloží taky, ať se nabídka nezmění s příští změnou výchozích hodnot.
+    const dataUloz = { ...data, ...(!data.fve && (type === "FVE" || type === "FVO") ? { fve: vychoziKalkulace(type) } : {}), zakaznik: { ...data.zakaznik, ...(pevna || reaSKalkulaci(data, type) ? { cilovaCena: "", cenaSDph: "" } : {}), cenaKonecna: { bez: cenaBezFinal, s: cenaSFinal } } };
     for (let pokus = 0; pokus < 5; pokus++) {
       const row = {
         name: name.trim(),
@@ -1686,7 +1687,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
           autoKoncept={hovorKrok === "nahled"}
           onAutoKoncept={() => setHovorKrok(null)}
           onOtevritPostu={onOtevritPostu}
-          value={data.fve || ((type === "FVR" || type === "SRV") ? vychoziSluzba(type) : null)}
+          value={data.fve}
           onChange={(fve) => setData({ ...data, fve })}
           poznamky={data.notes || ""}
           onPoznamky={(notes) => setData((d) => ({ ...d, notes }))}

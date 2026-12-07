@@ -58,7 +58,7 @@ const VYCHOZI_SEZNAMY = {
   },
   FVR: {
     zahrnuto: ["Dodávka komponent uvedených v nabídce", "Montáž a zapojení", "Nastavení a zprovoznění rozšířené elektrárny", "Předání a vysvětlení obsluhy"],
-    nezahrnuto: ["Úpravy stávající instalace, které nejsou uvedeny v nabídce"],
+    nezahrnuto: ["Úpravy stávající instalace, které nejsou uvedeny v nabídce", "Výkopové práce", "Zasekání kabelů do stěn — kabely vedeme v lištách"],
   },
   HRM: {
     zahrnuto: ["Dodávka materiálu uvedeného v nabídce", "Montáž hromosvodu — jímací soustava, svody a uzemnění", "Doprava", "Výchozí revize hromosvodu a revizní zpráva"],

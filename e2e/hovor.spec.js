@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { test, expect } from "@playwright/test";
 import { pripravit, hlidat, otevrit, necitelne } from "./prostredi.js";
 import { podleKategorie } from "./cenik.js";
+import { zmenBaterii } from "../src/fvePresets.js";
 import { rozeberHovor } from "../src/nabidkaZHovoru.js";
 
 const TEXT = "Volal pan Jan Zkušební, telefon 600 111 222, mail jan@example.test. Adresa Testov 12. Chce elektrárnu 10 kWp s baterií 11 kWh na šikmou střechu, záloha celého domu, wallbox a dotaci. Je to 40 km. Roční spotřeba 8000 kWh. Tajná poznámka: smlouvá o cenu.";
@@ -14,6 +15,18 @@ test("rozbor textu z hovoru", () => {
   const voda = rozeberHovor("jen ohřev vody, osm panelů, stávající bojler, záloha 50 procent", podleKategorie);
   expect([voda.typ, voda.cfg.panel.qty, voda.cfg.baterie.qty, voda.cfg.backup.qty, voda.cfg.bojler.qty, voda.cfg.regulace.qty]).toEqual(["FVO", 8, 0, 0, 0, 1]);
   expect(rozeberHovor("deye 12 kW, 24 panelů, baterie, nechce wallbox", podleKategorie).cfg).toMatchObject({ stridac: { name: "Deye LV 12 kW hybrid" }, wallbox: { qty: 0 } });
+});
+
+test("baterie si vybere svoje BMS", () => {
+  const bms = podleKategorie.bms;
+  const start = { baterie: { name: "HV Energy Storage System - Titan GS-HV-3.74", qty: 3 }, bms: { name: "BMS - Energy Storage System - Titan", qty: 1, cenaKs: "9" } };
+  const h3 = zmenBaterii(start, { name: "pylontech -Force H3, 5,12kwh" }, bms, "FVE");
+  expect(h3.bms).toMatchObject({ name: "BMS Pylotech force H3", qty: 1, cenaKs: "" });
+  expect(zmenBaterii(h3, { qty: 4 }, bms, "FVE").bms).toEqual(h3.bms);
+  const nula = zmenBaterii(h3, { qty: 0 }, bms, "FVE");
+  expect(nula.bms.qty).toBe(0);
+  expect(zmenBaterii(nula, { qty: 2 }, bms, "FVE").bms).toMatchObject({ name: "BMS Pylotech force H3", qty: 1 });
+  expect(zmenBaterii(h3, { name: "LV Pylontech - US3000C" }, bms, "FVE").bms).toMatchObject({ name: "Bez BMS", qty: 0 });
 });
 
 test("hovor skončí v Rozepsaných a nic se neodešle", async ({ context, page }, info) => {
@@ -72,6 +85,17 @@ test("tlačítko v náhledu uloží novou nabídku a vytvoří e-mail", async ({
   await page.locator(".main-content").getByRole("button", { name: /ohřev/i }).first().click();
   await page.getByPlaceholder("např. FVE Novák 9kWp").fill("Zkušební ohřev");
   await page.getByRole("tab", { name: /Nabídka/ }).click();
+  // Úprava odběrného místa je na straně podle kalkulace
+  const misto = /Úprava odběrného místa/;
+  await expect(page.locator(".nb-zahr").getByText(misto)).toBeVisible();
+  await expect(page.locator(".nb-nezahr")).toContainText("Výkopové práce");
+  await expect(page.locator(".nb-nezahr")).not.toContainText("Úprava odběrného");
+  await expect(page.locator(".nb-oz-kontakt")).toContainText("info@jurenkaelektro.cz");
+  await page.getByRole("tab", { name: /Konfigurátor/ }).click();
+  await page.getByLabel("Úprava ELMR").selectOption("Bez úpravy");
+  await page.getByRole("tab", { name: /Nabídka/ }).click();
+  await expect(page.locator(".nb-nezahr").getByText(misto)).toBeVisible();
+  await expect(page.locator(".nb-zahr").getByText(misto)).toHaveCount(0);
   const tl = page.getByRole("button", { name: "Vytvořit e-mail s přílohami" });
   await tl.click();
   await expect(page.getByText("E-mail je v Poště v Rozepsaných")).toBeVisible({ timeout: 60000 });
@@ -91,6 +115,26 @@ test("tlačítko v náhledu uloží novou nabídku a vytvoří e-mail", async ({
   await expect(tl).toBeEnabled();
   expect(db.posta_koncepty[0].updated_at).toBe(pred);
   expect(log.funkce.filter((f) => /functions.*posta/.test(f))).toEqual([]);
+  expect(log.chyby).toEqual([]);
+  expect(chyby).toEqual([]);
+});
+
+test("nová nabídka FVE se otevře se standardní sestavou", async ({ context, page }, info) => {
+  const { db, log } = await pripravit(context);
+  const chyby = hlidat(page);
+  await page.goto("/");
+  await page.locator(".sidebar-nav").waitFor({ state: "attached", timeout: 30000 });
+  await page.waitForTimeout(800);
+  await otevrit(page, "Nacenění");
+  await page.getByRole("button", { name: "+ Nová nabídka" }).click();
+  await page.locator(".main-content").getByRole("button", { name: /^(?!.*(ohřev|rozšíř)).*FVE/i }).first().click();
+  await page.getByPlaceholder("např. FVE Novák 9kWp").fill("Zkušební FVE");
+  await expect(page.getByText(/STANDARD · 6,86 kWp · 10,24 kWh/)).toBeVisible();
+  await page.screenshot({ path: info.outputPath("standard.png"), fullPage: true });
+  await page.getByRole("button", { name: /Uložit/ }).first().click();
+  await expect.poll(() => db.quotes.find((x) => x.name === "Zkušební FVE")?.data.fve?.stridac.name).toBe("GW10K-ET G2 - AFCI");
+  const f = db.quotes.find((x) => x.name === "Zkušební FVE").data.fve;
+  expect([f.panel, f.baterie, f.bms, f.backup]).toEqual([{ name: "AIKO 490 Wp", qty: 14 }, { name: "pylontech -Force H3, 5,12kwh", qty: 2 }, { name: "BMS Pylotech force H3", qty: 1 }, { name: "Rozvaděč FullBack - automatický ()", qty: 1 }]);
   expect(log.chyby).toEqual([]);
   expect(chyby).toEqual([]);
 });

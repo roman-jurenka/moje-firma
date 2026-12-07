@@ -43,15 +43,62 @@ export const PRAZDNA_FVE = () => ({
     { id: "z6", text: "Vyřízení připojení k distribuční síti", checked: true },
     { id: "z7", text: "Konečné zprovoznění a předání FVE", checked: true },
     { id: "z8", text: "Back-up kompletní záloha domu s přepínačem", checked: true },
+    { id: "elmr", text: "Úprava odběrného místa (elektroměrový sloupek) dle požadavků distribuční společnosti", checked: true },
   ],
   nezahrnutoItems: [
-    { id: "n1", text: "Úprava odběrného místa (elektroměrový sloupek) dle požadavků distribuční společnosti", checked: true },
+    { id: "n2", text: "Výkopové práce", checked: true },
+    { id: "n3", text: "Zasekání kabelů do stěn — kabely vedeme v lištách", checked: true },
   ],
 });
+
+// BMS ke zvolené baterii (názvy podle ceníku). Baterie bez záznamu BMS v ceníku nemá.
+const BMS_K_BATERII = [
+  [/Titan GS-HV/i, /Storage System - Titan/i],
+  [/Force H3/i, /Force H3/i],
+  [/Force H2/i, /Force H2/i],
+  [/Pylontech - H48050/i, /BMS - Pylontech H48050/i],
+  [/HV SYL/i, /SYL - HV BMS/i],
+  [/Solax T-BAT-SYS-HV-S3[.]6/i, /Solax SYS-HV-S3[.]6/i],
+  [/Solax Triple.*5,8/i, /Solax T58/i],
+  [/Dyness Tower S3/i, /Dyness Tower S3/i],
+  [/Dyness Tower PRO/i, /Dyness Tower PRO/i],
+  [/Dyness Stack/i, /Dyness Stack/i],
+  [/Deye HV BOS/i, /Deye HV BOS/i],
+  [/Growatt APX 14/i, /APX 1000140/i],
+];
+// Po změně baterie (patch = { name } nebo { qty }) srovná i BMS. Ručně zvolené
+// BMS zůstává, dokud se nezmění typ baterie. Rozšíření o modul „Slave“ BMS nepotřebuje.
+export function zmenBaterii(cfg, patch, seznamBms, jobType) {
+  const baterie = { ...cfg.baterie, ...patch };
+  const ma = Number(baterie.qty) > 0;
+  const bms = cfg.bms || { name: "Bez BMS", qty: 0 };
+  const vyber = () => {
+    const par = jobType === "FVR" && /Slave/i.test(baterie.name) ? null : BMS_K_BATERII.find(([b]) => b.test(baterie.name));
+    const vhodne = par ? (seznamBms || []).filter((x) => par[1].test(x.name)) : [];
+    const x = vhodne.find((y) => Number(y.cena) > 0) || vhodne[0];
+    if (x && x.name === bms.name) return { ...bms, qty: ma ? Number(bms.qty) || 1 : 0 };
+    return { ...bms, name: x?.name || "Bez BMS", cenaKs: "", qty: x && ma ? 1 : 0 };
+  };
+  if ("name" in patch) return { ...cfg, baterie, bms: vyber() };
+  if (ma === Number(cfg.baterie?.qty) > 0) return { ...cfg, baterie };
+  if (!ma) return { ...cfg, baterie, bms: { ...bms, qty: 0 } };
+  return { ...cfg, baterie, bms: /^Bez /.test(bms.name) ? vyber() : { ...bms, qty: Number(bms.qty) || 1 } };
+}
+
+// Odrážka o úpravě odběrného místa je na straně podle kalkulace: s úpravou
+// ELMR „v ceně“, s „Bez úpravy“ „není v ceně“. Starších nabídek se netýká.
+export function srovnejElmr(cfg) {
+  const vCene = !!cfg.elmr && !/^bez /i.test(cfg.elmr);
+  const [odkud, kam] = vCene ? ["nezahrnutoItems", "zahrnutoItems"] : ["zahrnutoItems", "nezahrnutoItems"];
+  const it = (cfg[odkud] || []).find((x) => x.id === "elmr");
+  return it ? { ...cfg, [odkud]: cfg[odkud].filter((x) => x !== it), [kam]: [...(cfg[kam] || []), it] } : cfg;
+}
 
 // Reálné výchozí kusovníky šablon — přesně podle listů LIGHT/BASIC/OPTIMAL/
 // PREMIUM/E-MOBILITA/SERVIS v Excelu.
 const PRESETY = {
+  // Nejčastější sestava firmy — s ní se otevře každá nová nabídka FVE
+  standard: { panel: ["AIKO 490 Wp", 14], konstrukce: ["Šikmá střecha", 14], stridac: ["GW10K-ET G2 - AFCI", 1], baterie: ["pylontech -Force H3, 5,12kwh", 2], bms: ["BMS Pylotech force H3", 1], rozvadecDc: ["Rozvaděč DC - 2 string (DC2 nebo A2)", 1], backup: ["Rozvaděč FullBack - automatický ()", 1], regulace: ["Bez regulace", 0], mdElektro: 3, mdStrecha: 2, marze: 0.45, dph: 0.12 },
   light: { panel: ["Canadian Solar 455 Wp", 8], konstrukce: ["Šikmá střecha", 8], stridac: ["GW3600D-NS", 1], baterie: ["Bez baterie", 0], bms: ["Bez BMS", 0], regulace: ["AZrouter - 1x slave", 1], mdElektro: 2, mdStrecha: 2, marze: 0.45, dph: 0.12 },
   basic: { panel: ["Canadian Solar 455 Wp", 8], konstrukce: ["Šikmá střecha", 8], stridac: ["GW3648D-ES", 1], baterie: ["LV Pylontech - US3000C", 2], bms: ["Bez BMS", 0], backup: ["Rozvaděč Back-up - okruhy (M5+P3F)", 1], regulace: ["Bez regulace", 0], mdElektro: 3, mdStrecha: 2, marze: 0.45, dph: 0.12 },
   optimal: { panel: ["Canadian Solar 455 Wp", 12], konstrukce: ["Šikmá střecha", 12], stridac: ["GW6,5K-ET", 1], baterie: ["HV Energy Storage System - Titan GS-HV-3.74", 3], bms: ["BMS - Energy Storage System - Titan", 1], backup: ["Rozvaděč Back-up - okruhy (M5+P3F)", 1], regulace: ["Bez regulace", 0], mdElektro: 3, mdStrecha: 2, marze: 0.45, dph: 0.12 },
@@ -110,3 +157,7 @@ export function vychoziSluzba(jobType) {
     ...seznamyPodleTypu(jobType),
   };
 }
+
+// S čím se otevře kalkulace nové nabídky, do které ještě nikdo nesáhl
+export const vychoziKalkulace = (jobType) => (jobType === "FVR" || jobType === "SRV" ? vychoziSluzba(jobType)
+  : jobType === "FVE" ? applyPreset(PRAZDNA_FVE(), "standard") : PRAZDNA_FVE());
