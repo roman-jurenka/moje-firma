@@ -11,7 +11,9 @@ const TEXT = "Volal pan Jan Zkušební, telefon 600 111 222, mail jan@example.te
 test("rozbor textu z hovoru", () => {
   const r = rozeberHovor(TEXT, podleKategorie);
   expect(r.zakaznik).toEqual({ name: "Jan Zkušební", phone: "600 111 222", email: "jan@example.test", address: "Testov 12" });
-  expect([r.cfg.panel.qty, r.cfg.stridac.name, r.cfg.baterie.qty, r.cfg.svcDopravaKm, r.cfg.dotaceOn]).toEqual([22, "GW10K-ET", 3, 80, true]);
+  expect([r.cfg.panel.qty, r.cfg.stridac.name, r.cfg.baterie.qty, r.cfg.svcDopravaKm, r.cfg.dotaceOn]).toEqual([21, "GW10K-ET G2 - AFCI", 2, 80, true]);
+  expect([r.cfg.panel.name, r.cfg.baterie.name, r.cfg.bms.name, r.cfg.marze]).toEqual(["AIKO 490 Wp", "pylontech -Force H3, 5,12kwh", "BMS Pylotech force H3", 0.3]);
+  expect(rozeberHovor("12 panelů canadian, baterie titan", podleKategorie).cfg).toMatchObject({ panel: { name: "Canadian Solar 455 Wp" }, baterie: { name: "HV Energy Storage System - Titan GS-HV-3.74" } });
   const voda = rozeberHovor("jen ohřev vody, osm panelů, stávající bojler, záloha 50 procent", podleKategorie);
   expect([voda.typ, voda.cfg.panel.qty, voda.cfg.baterie.qty, voda.cfg.backup.qty, voda.cfg.bojler.qty, voda.cfg.regulace.qty]).toEqual(["FVO", 8, 0, 0, 0, 1]);
   expect(rozeberHovor("deye 12 kW, 24 panelů, baterie, nechce wallbox", podleKategorie).cfg).toMatchObject({ stridac: { name: "Deye LV 12 kW hybrid" }, wallbox: { qty: 0 } });
@@ -47,6 +49,8 @@ test("hovor skončí v Rozepsaných a nic se neodešle", async ({ context, page 
   await expect(page.getByText("E-mail je v Poště v Rozepsaných")).toBeVisible({ timeout: 90000 });
   await page.screenshot({ path: info.outputPath("nahled.png") });
 
+  await expect(page.getByText("Prohlídka – domluvíme")).toBeVisible();
+  await expect(page.locator(".nb-krok-hotovo")).toHaveCount(0);
   expect(db.posta_koncepty).toHaveLength(1);
   const k = db.posta_koncepty[0], q = db.quotes.find((x) => x.type === "FVE");
   console.log(k.predmet, "\n", k.telo, "\n", k.prilohy.map((p) => `${p.nazev} ${Math.round(p.velikost / 1024)} kB`).join("\n "));
@@ -55,7 +59,7 @@ test("hovor skončí v Rozepsaných a nic se neodešle", async ({ context, page 
   expect(q.data.notes).toContain("Tajná");
   expect(q.cislo).toMatch(/^N-FVE-/);
   expect(Number(q.data.zakaznik.cenaKonecna.s)).toBeGreaterThan(100000);
-  expect(k.prilohy.map((p) => p.nazev)).toEqual([`Nabidka_${q.cislo}.pdf`, "Datasheet_canadian-455.pdf", "Datasheet_goodwe-et-5-10.pdf", "Datasheet_titan-gs-hv.pdf", "Datasheet_azcharger-crystal.pdf"]);
+  expect(k.prilohy.map((p) => p.nazev)).toEqual([`Nabidka_${q.cislo}.pdf`, "Datasheet_aiko-490.pdf", "Datasheet_goodwe-et-g2.pdf", "Datasheet_pylontech-force-h3.pdf", "Datasheet_azcharger-crystal.pdf"]);
   expect(log.funkce.filter((f) => /functions.*posta/.test(f))).toEqual([]);
   const telo = log.soubory.find((s) => s.cesta.includes("Nabidka_"))?.telo;
   if (telo) { const b = telo.indexOf("%PDF"); fs.writeFileSync(info.outputPath("nabidka.pdf"), telo.subarray(b)); }

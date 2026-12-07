@@ -71,7 +71,9 @@ export function rozeberHovor(puvodni, cenik, zakaznici = []) {
   const presne = wpM && panely.filter((x) => Number(x.wp) === Number(wpM[1]));
   if (wpM && !presne.length) pozor.push(`Panel ${wpM[1]} Wp v ceníku není — zkontroluj vybraný panel.`);
   if (presne?.length) panely = presne;
-  const panel = panely.find((x) => !znackaPanelu && !presne?.length && x.name === cfg.panel.name) || panely.find(maCenu) || panely[0];
+  // Bez značky (nebo jen „Aiko“) se u FVE nabízí firemní standard AIKO 490
+  const aiko490 = typ === "FVE" && !presne?.length && (!znackaPanelu || znackaPanelu[0] === "aiko") && panely.find((x) => /^AIKO 490/.test(x.name));
+  const panel = aiko490 || panely.find((x) => !znackaPanelu && !presne?.length && x.name === cfg.panel.name) || panely.find(maCenu) || panely[0];
   const ksM = new RegExp(`\\b(\\d{1,3}) ?(?:ks |kus\\w* )?(?:[a-z]+ ){0,2}panel`).exec(t) || /panelu? (?:asi |tak |cca )?(\d{1,3})\b(?! ?w)/.exec(t);
   const kwpM = new RegExp(`${N} ?(?:kwp|kw ?p\\b|kilowat\\w* ?(?:peak|pik|spic)\\w*)`).exec(t)
     || new RegExp(`${N} ?(?:kw|kilowat\\w*) (?:[a-z]+ )?(?:fotovolt|elektrarn|fve)`).exec(t)
@@ -104,7 +106,7 @@ export function rozeberHovor(puvodni, cenik, zakaznici = []) {
   const cil = kwStr ? cislo(kwStr[1]) : kwp * 0.95;
   const jednofaz = /(jedno|1) ?faz/.test(t);
   const stridace = c("stridace").map((x) => ({ x, i: infoStridace(x.name) })).filter((s) => s.i && s.i.znacka === znacka && s.i.hybrid === hybrid);
-  const vhodne = (s) => stridace.filter(({ i }) => i.kw >= cil - 0.05 && (s ? (i.faze === 1) === jednofaz : true)).sort((a, b) => maCenu(b.x) - maCenu(a.x) || a.i.kw - b.i.kw);
+  const vhodne = (s) => stridace.filter(({ i }) => i.kw >= cil - 0.05 && (s ? (i.faze === 1) === jednofaz : true)).sort((a, b) => maCenu(b.x) - maCenu(a.x) || a.i.kw - b.i.kw || /AFCI/.test(b.x.name) - /AFCI/.test(a.x.name));
   const str = /water inverter/.test(t) ? { x: prvni("stridace", /water inverter/i), i: null }
     : typ === "FVO" && znacka === "goodwe" && cil <= 3.6 && !kwStr ? { x: prvni("stridace", /3600D-NS/), i: { znacka, hybrid: false } }
       : vhodne(true)[0] || vhodne(false)[0] || null;
@@ -115,7 +117,7 @@ export function rozeberHovor(puvodni, cenik, zakaznici = []) {
   if (sBaterii) {
     const si = str?.i;
     const rec = Object.entries(BATERIE).filter(([k]) => k !== "us3000" || si?.napeti === "LV").find(([, b]) => b[0].test(t))?.[1]
-      || (si?.napeti === "LV" ? BATERIE.us3000 : { solax: BATERIE.solax, deye: BATERIE.deye, goodwe: /pylontech/.test(t) ? BATERIE.h2 : BATERIE.titan }[si?.znacka]);
+      || (si?.napeti === "LV" ? BATERIE.us3000 : { solax: BATERIE.solax, deye: BATERIE.deye, goodwe: BATERIE.h3 }[si?.znacka]);
     const bat = rec && prvni("baterie", rec[1]);
     if (bat) {
       const modul = kwhBaterie(bat) || 1;
@@ -161,8 +163,8 @@ export function rozeberHovor(puvodni, cenik, zakaznici = []) {
   // ── Rozvaděč, dny práce, marže (podle firemních sestav LIGHT až E-MOBILITA) ──
   if (ks > 12) dej("rozvadecDc", prvni("rozvadec_dc", /2 string/), 1, cfg.rozvadecDc.name);
   cfg.mdElektro = ks > 20 ? 4 + Math.ceil((ks - 20) / 10) : ks > 16 || wb ? 4 : sBaterii ? 3 : 2;
-  cfg.mdStrecha = ks > 20 ? Math.ceil(ks / 5) : ks > 12 ? 4 : 2;
-  cfg.marze = ks > 12 ? 0.4 : 0.45;
+  cfg.mdStrecha = ks > 20 ? Math.ceil(ks / 5) : ks > 14 ? 4 : 2;
+  cfg.marze = typ === "FVE" ? 0.3 : ks > 12 ? 0.4 : 0.45; // FVE stejně jako sestava STANDARD
   if (/\b(firm[aeuy]|hal[auye]|provozovn|s[.] ?r[.] ?o|podnikatel)/.test(t)) { cfg.dph = 0.21; pozor.push("V textu je firma nebo hala — DPH 21 %. U rodinného domu změň na 12 %."); }
 
   // ── Dotace, doprava, elektroměr ──

@@ -1115,7 +1115,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
     }
     const okruhy = n.okruhy ?? (/FullBack/.test(n.cfg.backup.name) ? "celý dům" : "");
     const fresh = PRAZDNA_NABIDKA();
-    fresh.fve = { ...n.cfg, ...(okruhy ? { nahled: { zalohaOkruhy: okruhy } } : {}) };
+    fresh.fve = { ...n.cfg, nahled: { prohlidkaCeka: true, ...(okruhy ? { zalohaOkruhy: okruhy } : {}) } };
     fresh.zakaznik.adresa = n.zakaznik.address.trim();
     fresh.notes = `${new Date().toLocaleDateString("cs-CZ")} – z hovoru (${currentUser?.name || ""}):\n${n.text.trim()}`;
     prubehRef.current = null; setNavrhInfo(null);

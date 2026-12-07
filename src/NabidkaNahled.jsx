@@ -553,6 +553,9 @@ export default function NabidkaNahled({
   const zarukaPrace = String(hodnota("zarukaPrace") ?? "").trim();
   const zalohaKc = zalohaPct != null ? Math.round((cenaSDph * zalohaPct) / 100) : 0;
   const doplatekKc = cenaSDph - zalohaKc;
+  // FullBack zálohuje celý dům, u ostatních back-upů se okruhy musí vypsat
+  const zalohaVychozi = (texty.specRadky || []).some((r) => /FullBack/.test(r.hodnota || "")) ? "celý dům" : "";
+  const zalohaOkruhy = String(u.zalohaOkruhy ?? "").trim() || zalohaVychozi;
 
   const chybejici = [
     !cisloNabidky && "číslo nabídky (přidělí se při uložení — klikni na Uložit)",
@@ -563,7 +566,7 @@ export default function NabidkaNahled({
     !termin && "termín provedení",
     maMaterial && !zarukaMaterial && "záruka na materiál",
     !zarukaPrace && "záruka na práci",
-    (texty.specRadky || []).some((r) => /back.?up|zálo/i.test(r.label)) && !String(u.zalohaOkruhy ?? "").trim() && "které okruhy back-up zálohuje (pole Zálohované okruhy)",
+    (texty.specRadky || []).some((r) => /back.?up|zálo/i.test(r.label)) && !zalohaOkruhy && "které okruhy back-up zálohuje (pole Zálohované okruhy)",
     texty.maUkony && !(ukony || []).some((x) => (x.nazev || "").trim()) && (texty.ukonyChybi || "úkony servisu"),
     texty.maUkony && (ukony || []).some(ukonBezCeny) && (texty.ukonBezCenyText || "cena u některého úkonu"),
     seznamNoveFve && "„Co je v ceně“ má položky pro novou instalaci FVE (oprav v kalkulaci)",
@@ -760,7 +763,6 @@ export default function NabidkaNahled({
   // (výkon, roční výnos) jsou v jednom proužku, delší seznam je hustší.
   const specInfo = specRadky.filter((r) => String(r.ks ?? "").trim() === "" && !/^Cena/.test(r.label) && r.hodnota !== "[doplnit]");
   const specTabulka = specRadky.filter((r) => !specInfo.includes(r));
-  const zalohaOkruhy = String(u.zalohaOkruhy ?? "").trim();
   const prinosRadku = (r) => (zalohaOkruhy && /back.?up|zálo/i.test(r.label) ? `Při výpadku sítě napájí: ${zalohaOkruhy}` : prinosPolozky(r.label, r.hodnota));
   const specMaPrinos = specMaPopis && specTabulka.some((r) => prinosRadku(r));
   const blokSpecifikace = specRadky.length > 0 && (
@@ -798,6 +800,7 @@ export default function NabidkaNahled({
     </div>
   );
 
+  const prohlidkaCeka = texty.krokHotovo === 1 && !!u.prohlidkaCeka; // nabídka z hovoru
   const inp = { ...S.input, marginBottom: 0 };
   // úvod navazuje na „Dobrý den,“ malým písmenem; po odstavci „co klient řeší“ je to nová věta
   const uvodVychozi = String(u.coResi ?? "").trim() && texty.uvod
@@ -974,13 +977,18 @@ export default function NabidkaNahled({
           {(texty.specRadky || []).some((r) => /back.?up|zálo/i.test(r.label)) && (
             <div>
               <label style={S.label}>Zálohované okruhy (back-up)</label>
-              <input style={inp} value={u.zalohaOkruhy ?? ""} placeholder="např. lednice, kotel, osvětlení, zásuvky v kuchyni" onChange={(e) => nastav({ zalohaOkruhy: e.target.value === "" ? undefined : e.target.value })} />
+              <input style={inp} value={u.zalohaOkruhy ?? ""} placeholder={zalohaVychozi || "např. lednice, kotel, osvětlení, zásuvky v kuchyni"} onChange={(e) => nastav({ zalohaOkruhy: e.target.value === "" ? undefined : e.target.value })} />
             </div>
           )}
           <div>
             <label style={S.label}>Domluvený hovor (jen když je opravdu domluvený)</label>
             <input style={inp} value={u.hovor ?? ""} placeholder="např. ve čtvrtek 5. 11. v 17:00" onChange={(e) => nastav({ hovor: e.target.value === "" ? undefined : e.target.value })} />
           </div>
+          {texty.krokHotovo === 1 && (
+            <label style={{ display: "flex", gap: 8, alignItems: "center", fontSize: 14, color: "#1A1A1A", minHeight: 44 }}>
+              <input type="checkbox" checked={!u.prohlidkaCeka} onChange={(e) => nastav({ prohlidkaCeka: e.target.checked ? undefined : true })} /> Prohlídka u zákazníka už proběhla
+            </label>
+          )}
         </div>
         <div style={{ fontSize: 11, fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: 0.4, margin: "12px 0 6px" }}>
           Kontakt obchodníka v této nabídce <span style={{ textTransform: "none", fontWeight: 400 }}>(prázdné = {emailNastaveni.email ? "e-mail z výchozích hodnot, telefon z karty zaměstnance" : "z karty zaměstnance, jinak firemní"})</span>
@@ -1250,8 +1258,8 @@ export default function NabidkaNahled({
                   <div className="nb-krok">
                     <img src={`/nabidka/krok${n}.png`} alt="" />
                     <div className="nb-krok-cislo">KROK {n}</div>
-                    <div>{texty[`krok${n}`]}</div>
-                    {n === (texty.krokHotovo || 0) && <div className="nb-krok-hotovo">HOTOVO</div>}
+                    <div>{n === 1 && prohlidkaCeka ? "Prohlídka – domluvíme" : texty[`krok${n}`]}</div>
+                    {n === (texty.krokHotovo || 0) && !prohlidkaCeka && <div className="nb-krok-hotovo">HOTOVO</div>}
                     {n === (texty.krokTed || 3) && <div className="nb-krok-ted">JSTE ZDE</div>}
                     {n === (texty.krokTed || 3) + 1 && <div className="nb-krok-dalsi">DALŠÍ KROK</div>}
                   </div>
