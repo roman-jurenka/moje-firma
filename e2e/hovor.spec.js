@@ -34,6 +34,7 @@ test("baterie si vybere svoje BMS", () => {
 test("hovor skončí v Rozepsaných a nic se neodešle", async ({ context, page }, info) => {
   test.setTimeout(120000);
   const { db, log } = await pripravit(context);
+  db.app_settings.push({ key: "automatizace", value: { podpis_html: "<p>Podpis s <b>logem</b> TEST</p>" } });
   const chyby = hlidat(page);
   await page.goto("/");
   await page.locator(".sidebar-nav").waitFor({ state: "attached", timeout: 30000 });
@@ -55,6 +56,8 @@ test("hovor skončí v Rozepsaných a nic se neodešle", async ({ context, page 
   const k = db.posta_koncepty[0], q = db.quotes.find((x) => x.type === "FVE");
   console.log(k.predmet, "\n", k.telo, "\n", k.prilohy.map((p) => `${p.nazev} ${Math.round(p.velikost / 1024)} kB`).join("\n "));
   expect(k.komu).toBe("jan@example.test");
+  expect(k.podpis_id).toBe(-1);
+  expect(k.telo).not.toMatch(/S pozdravem/);
   expect(k.telo).not.toContain("Tajná");
   expect(q.data.notes).toContain("Tajná");
   expect(q.cislo).toMatch(/^N-FVE-/);
@@ -73,6 +76,13 @@ test("hovor skončí v Rozepsaných a nic se neodešle", async ({ context, page 
   expect(db.posta_koncepty).toHaveLength(1);
   await page.getByRole("button", { name: "Otevřít Rozepsané" }).click();
   await expect(page.getByText("jan@example.test").first()).toBeVisible();
+  // Koncept se otevře s firemním podpisem a odešle se s ním
+  await page.getByText(/Cenová nabídka č./).first().click();
+  await expect(page.getByLabel("Podpis")).toHaveValue("-1");
+  await expect(page.frameLocator('iframe[title="Firemní podpis"]').getByText("TEST")).toBeVisible();
+  await page.getByRole("button", { name: "Odeslat" }).click();
+  await expect.poll(() => log.volani.find((v) => v.telo?.akce === "odeslat")?.telo).toMatchObject({ firemniPodpis: true, komu: "jan@example.test" });
+  expect(log.volani.find((v) => v.telo?.akce === "odeslat").telo.text).not.toMatch(/S pozdravem/);
   expect(log.chyby).toEqual([]);
   expect(chyby).toEqual([]);
 });

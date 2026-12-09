@@ -77,7 +77,11 @@ export async function ulozKonceptNabidky({ konceptId, komu, predmet, text, html,
   }
   const pripojeno = prilohy.length - 1;
   const telo = pripojeno ? text.replace(/\n\n(S pozdravem|S přátelským pozdravem|Děkuji|Hezký den)/i, "\n\nTechnické listy hlavních komponent posílám také v příloze.\n\n$1") : text;
-  const radek = { komu, kopie: "", predmet, telo, citace: "", podpis_id: null, prilohy, updated_at: new Date().toISOString() };
+  // Je-li nastavený firemní podpis s logem, použije se místo podpisu opsaného v šabloně
+  const { data: aut } = await supabase.from("app_settings").select("value").eq("key", "automatizace").maybeSingle();
+  const sLogem = !!String(aut?.value?.podpis_html || "").trim();
+  const teloBezPodpisu = sLogem ? telo.replace(/\n\n(S pozdravem|S přátelským pozdravem|S přáním)[\s\S]*$/i, "") : telo;
+  const radek = { komu, kopie: "", predmet, telo: teloBezPodpisu, citace: "", podpis_id: sLogem ? -1 : null, prilohy, updated_at: new Date().toISOString() };
   // Opakované vytvoření přepíše původní koncept, ať v Rozepsaných nezůstane stará cena.
   if (konceptId) {
     const { data } = await supabase.from("posta_koncepty").update(radek).eq("id", konceptId).select("id").maybeSingle();

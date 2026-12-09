@@ -197,8 +197,14 @@ const vyplnSablonu = (t, jmeno) => String(t || "")
 const jmenoZAdresy = (a) => { const m = String(a || "").split(",")[0].match(/^\s*"?([^"<]+?)"?\s*</); return m ? m[1].trim() : ""; };
 const sPodpisem = (telo, podpis, citace) => [telo.replace(/\s+$/, ""), podpis ? `\n\n-- \n${podpis.text}` : "", citace || ""].join("");
 
-function Psani({ predloha, sablony, podpisy, onZavrit, onOdeslano, onKoncept }) {
-  const vychozi = podpisy.find((p) => p.vychozi) || podpisy[0] || null;
+// Firemní HTML podpis (Hlášení → Automatizace) má v konceptu podpis_id = -1.
+export const FIREMNI_PODPIS = -1;
+function NahledPodpisu({ html }) {
+  return <iframe title="Firemní podpis" sandbox="" srcDoc={`<body style="margin:0">${html}</body>`} style={{ width: "100%", height: 190, border: "none", display: "block" }} />;
+}
+
+function Psani({ predloha, sablony, podpisy, podpisHtml, onZavrit, onOdeslano, onKoncept }) {
+  const vychozi = podpisy.find((p) => p.vychozi) || (podpisHtml ? { id: FIREMNI_PODPIS } : podpisy[0]) || null;
   const [komu, setKomu] = useState(predloha.komu || "");
   const [kopie, setKopie] = useState(predloha.kopie || "");
   const [predmet, setPredmet] = useState(predloha.predmet || "");
@@ -217,6 +223,7 @@ function Psani({ predloha, sablony, podpisy, onZavrit, onOdeslano, onKoncept }) 
   const zmenenoRef = useRef(false);
   const ukladaniRef = useRef(Promise.resolve());
   const podpis = podpisy.find((p) => String(p.id) === String(podpisId)) || null;
+  const firemni = String(podpisId) === String(FIREMNI_PODPIS) && !!podpisHtml;
 
   // Rozepsaný e-mail se sám ukládá do konceptů (1,5 s po poslední změně).
   const ulozKoncept = useCallback(() => {
@@ -272,7 +279,7 @@ function Psani({ predloha, sablony, podpisy, onZavrit, onOdeslano, onKoncept }) 
     setOdesilam(true); setChyba(null);
     try {
       await ukladaniRef.current;
-      const r = await volej("odeslat", { komu, kopie, predmet, text: sPodpisem(telo, podpis, citace), odpovedNaId: predloha.odpovedNaId || null, prilohy });
+      const r = await volej("odeslat", { komu, kopie, predmet, ...(firemni ? { text: telo, citace, firemniPodpis: true } : { text: sPodpisem(telo, podpis, citace) }), odpovedNaId: predloha.odpovedNaId || null, prilohy });
       if (konceptRef.current) await supabase.from("posta_koncepty").delete().eq("id", konceptRef.current);
       onOdeslano(r);
     } catch (e) { setChyba(e.message); setOdesilam(false); }
@@ -316,12 +323,14 @@ function Psani({ predloha, sablony, podpisy, onZavrit, onOdeslano, onKoncept }) 
           </select>
           <select style={vyber} value={podpisId} onChange={(e) => zmen(setPodpisId)(e.target.value)} aria-label="Podpis">
             <option value="">✍ Bez podpisu</option>
+            {podpisHtml && <option value={FIREMNI_PODPIS}>✍ Firemní s logem</option>}
             {podpisy.map((p) => <option key={p.id} value={p.id}>✍ {p.nazev}</option>)}
           </select>
         </div>
         <div style={{ flex: 1, overflowY: "auto", minHeight: 0, display: "flex", flexDirection: "column" }}>
           <textarea ref={textRef} value={telo} onChange={(e) => zmen(setTelo)(e.target.value)} autoFocus={!!predloha.komu} placeholder="Text e-mailu…"
             style={{ minHeight: 220, margin: "8px 16px 0", border: "none", outline: "none", resize: "vertical", fontFamily: pismo, fontSize: 14, lineHeight: 1.5, color: barvy.text }} />
+          {firemni && <div style={{ margin: "0 16px", borderTop: `1px dashed ${barvy.okraj}`, paddingTop: 6 }}><NahledPodpisu html={podpisHtml} /></div>}
           {podpis && <div style={{ margin: "0 16px", padding: "6px 0", whiteSpace: "pre-wrap", fontSize: 13.5, color: barvy.textMekky, borderTop: `1px dashed ${barvy.okraj}` }}>{podpis.text}</div>}
           {citace && (
             <div style={{ margin: "6px 16px" }}>
@@ -443,7 +452,10 @@ export default function Posta({ customers = [], currentUser, otevritId = null, s
   const [koncepty, setKoncepty] = useState([]);
   const [sablony, setSablony] = useState([]);
   const [podpisy, setPodpisy] = useState([]);
+  const [podpisHtml, setPodpisHtml] = useState("");
   const nactiDoplnky = useCallback(async () => {
+    supabase.from("app_settings").select("value").eq("key", "automatizace").maybeSingle()
+      .then(({ data }) => setPodpisHtml(String(data?.value?.podpis_html || "").trim()));
     const [k, sa, po] = await Promise.all([
       supabase.from("posta_koncepty").select("*").order("updated_at", { ascending: false }),
       supabase.from("posta_sablony").select("*").order("poradi").order("nazev"),
@@ -704,7 +716,7 @@ export default function Posta({ customers = [], currentUser, otevritId = null, s
             : <>{(!uzke || !detail) && seznam}{(!uzke || detail) && cteni}</>}
         </div>
       </div>
-      {psani && <Psani predloha={psani} sablony={sablony} podpisy={podpisy} onKoncept={nactiDoplnky} onZavrit={() => { setPsani(null); nactiDoplnky(); }} onOdeslano={() => { setPsani(null); nactiDoplnky(); if (slozka === "odeslane") nacti(); }} />}
+      {psani && <Psani predloha={psani} sablony={sablony} podpisy={podpisy} podpisHtml={podpisHtml} onKoncept={nactiDoplnky} onZavrit={() => { setPsani(null); nactiDoplnky(); }} onOdeslano={() => { setPsani(null); nactiDoplnky(); if (slozka === "odeslane") nacti(); }} />}
     </div>
   );
 }

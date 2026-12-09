@@ -60,11 +60,12 @@ const splnuje = (v, podm) => {
 export async function pripravit(context, role = "admin") {
   const db = data();
   db.profiles[0].role = role;
-  const log = { zapisy: [], chyby: [], funkce: [], zahozeno: [], soubory: [], nacteniNezname: new Set() };
+  const log = { zapisy: [], chyby: [], funkce: [], volani: [], zahozeno: [], soubory: [], nacteniNezname: new Set() };
   let dalsiId = 1000;
   const hlavicky = { "access-control-allow-origin": "*", "access-control-allow-headers": "*", "access-control-allow-methods": "*", "access-control-expose-headers": "*" };
 
   await context.addInitScript(([uid]) => {
+    if (window.top !== window) return; // jen hlavní stránka (ne náhledy v iframe)
     const exp = Math.floor(Date.now() / 1000) + 86400;
     const b = (o) => btoa(JSON.stringify(o)).replace(/=/g, "");
     const user = { id: uid, email: "test@example.test", aud: "authenticated", role: "authenticated", app_metadata: {}, user_metadata: {} };
@@ -83,7 +84,7 @@ export async function pripravit(context, role = "admin") {
     const p = url.pathname;
     if (p.startsWith("/auth/v1/user")) return posli({ id: UID, email: "test@example.test", aud: "authenticated" });
     if (p.startsWith("/auth/")) return posli({});
-    if (p.startsWith("/functions/")) { log.funkce.push(`${metoda} ${p}`); return posli({ ok: true }); }
+    if (p.startsWith("/functions/")) { log.funkce.push(`${metoda} ${p}`); try { log.volani.push({ p, telo: req.postDataJSON() }); } catch { /* bez těla */ } return posli({ ok: true }); }
     if (p.startsWith("/storage/v1/object/posta/")) log.soubory.push({ cesta: decodeURIComponent(p.slice(25)), telo: req.postDataBuffer() });
     if (p.startsWith("/storage/")) return posli(metoda === "POST" ? { Key: "test", signedURL: "/test" } : []);
     if (p.startsWith("/rest/v1/rpc/")) {

@@ -24,6 +24,16 @@ const CORS = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
 };
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...CORS } });
+// HTML podpis firmy (Hlášení → Automatizace, vložený z WEDOSu) a jeho textová podoba
+async function firemniPodpis(db: Db) {
+  const { data } = await db.from("app_settings").select("value").eq("key", "automatizace").maybeSingle();
+  const html = String((data?.value as { podpis_html?: string } | null)?.podpis_html || "").trim();
+  const ent: Record<string, string> = { nbsp: " ", amp: "&", lt: "<", gt: ">", quot: '"', aacute: "á", eacute: "é", iacute: "í", oacute: "ó", uacute: "ú", yacute: "ý", Aacute: "Á", Eacute: "É", Iacute: "Í", Oacute: "Ó", Uacute: "Ú", Yacute: "Ý" };
+  const text = html.replace(/<(br|\/p|\/div|\/tr|\/h\d)[^>]*>/gi, "\n").replace(/<[^>]+>/g, " ")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/&(\w+);/g, (m, k) => ent[k] ?? m)
+    .split("\n").map((r) => r.replace(/\s+/g, " ").trim()).filter(Boolean).join("\n");
+  return { html, text };
+}
 const esc = (t: unknown) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
 const stejne = (a: string, b: string) => { if (a.length !== b.length) return false; let x = 0; for (let i = 0; i < a.length; i++) x |= a.charCodeAt(i) ^ b.charCodeAt(i); return x === 0; };
 
@@ -262,14 +272,25 @@ Deno.serve(async (req: Request) => {
         if (error || !blob) return json({ error: "attachment", detail: `Přílohu ${p.nazev || p.cesta} se nepodařilo načíst.` }, 400);
         attachments.push({ filename: p.nazev || p.cesta.split("/").pop(), content: new Uint8Array(await blob.arrayBuffer()), contentType: p.typ || undefined });
       }
-      const text = String(body.text || "");
+      const radkyHtml = (s: string) => s.split("\n").map((r) => esc(r) || "&nbsp;").join("<br>");
+      let text = String(body.text || "");
+      let html = `<div style="font-family:Arial,sans-serif;font-size:14px">${radkyHtml(text)}</div>`;
+      // Firemní podpis: text e-mailu, podpis s logem, pod ním případná citace původní zprávy
+      if (body.firemniPodpis) {
+        const p = await firemniPodpis(db);
+        const citace = String(body.citace || "");
+        if (p.html) {
+          html = `<div style="font-family:Arial,sans-serif;font-size:14px">${radkyHtml(text.replace(/\s+$/, ""))}<br><br></div>${p.html}${citace ? `<div style="font-family:Arial,sans-serif;font-size:14px">${radkyHtml(citace)}</div>` : ""}`;
+          text = `${text.replace(/\s+$/, "")}\n\n-- \n${p.text}${citace}`;
+        } else text += citace;
+      }
       const mail: Record<string, unknown> = {
         from: cfg.smtp.from, to: komu,
         cc: String(body.kopie || "").trim() || undefined,
         bcc: String(body.skryta || "").trim() || undefined,
         subject: String(body.predmet || ""),
         text,
-        html: `<div style="font-family:Arial,sans-serif;font-size:14px">${text.split("\n").map((r) => esc(r) || "&nbsp;").join("<br>")}</div>`,
+        html,
         attachments,
       };
       if (puvodni?.message_id) {
