@@ -6,6 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./supabase.js";
 import { barvy, pismo } from "./ui.js";
 import { COMPANY } from "./invoicingUtils.js";
+import { textNaHtml, maFormatovani } from "../supabase/functions/posta/format.js";
 
 const SLOZKY = [
   { id: "prijate", nazev: "Doručená pošta", ikona: "ti-inbox" },
@@ -217,6 +218,7 @@ function Psani({ predloha, sablony, podpisy, podpisHtml, onZavrit, onOdeslano, o
   const [chyba, setChyba] = useState(null);
   const [ulozeno, setUlozeno] = useState(predloha.konceptId ? "Koncept" : null);
   const [ukazCitaci, setUkazCitaci] = useState(false);
+  const [nahled, setNahled] = useState(false); // formátovaný text (sleva, rámeček s cenou) jak ho uvidí zákazník
   const souborRef = useRef(null);
   const textRef = useRef(null);
   const konceptRef = useRef(predloha.konceptId || null);
@@ -328,8 +330,19 @@ function Psani({ predloha, sablony, podpisy, podpisHtml, onZavrit, onOdeslano, o
           </select>
         </div>
         <div style={{ flex: 1, overflowY: "auto", minHeight: 0, display: "flex", flexDirection: "column" }}>
-          <textarea ref={textRef} value={telo} onChange={(e) => zmen(setTelo)(e.target.value)} autoFocus={!!predloha.komu} placeholder="Text e-mailu…"
-            style={{ minHeight: 220, margin: "8px 16px 0", border: "none", outline: "none", resize: "vertical", fontFamily: pismo, fontSize: 14, lineHeight: 1.5, color: barvy.text }} />
+          {maFormatovani(telo) && (
+            <div style={{ display: "flex", justifyContent: "flex-end", padding: "6px 16px 0" }}>
+              <button type="button" onClick={() => setNahled((v) => !v)} aria-pressed={nahled}
+                style={{ border: `1px solid ${barvy.okraj}`, background: nahled ? "#e0f2fe" : "#fff", borderRadius: 6, padding: "3px 10px", cursor: "pointer", fontSize: 12.5, color: barvy.textMekky, fontFamily: pismo }}>
+                {nahled ? "✎ Upravit text" : "👁 Náhled, jak to uvidí zákazník"}
+              </button>
+            </div>
+          )}
+          {nahled && maFormatovani(telo) ? (
+            <iframe title="Náhled e-mailu" sandbox="" srcDoc={`<body style="margin:0;font-family:Arial,sans-serif;font-size:14px;color:#0f172a">${textNaHtml(telo)}</body>`}
+              style={{ minHeight: 360, margin: "8px 16px 0", border: `1px solid ${barvy.okrajJemny}`, borderRadius: 6, background: "#fff" }} />
+          ) : <textarea ref={textRef} value={telo} onChange={(e) => zmen(setTelo)(e.target.value)} autoFocus={!!predloha.komu} placeholder="Text e-mailu…"
+            style={{ minHeight: 220, margin: "8px 16px 0", border: "none", outline: "none", resize: "vertical", fontFamily: pismo, fontSize: 14, lineHeight: 1.5, color: barvy.text }} />}
           {firemni && <div style={{ margin: "0 16px", borderTop: `1px dashed ${barvy.okraj}`, paddingTop: 6 }}><NahledPodpisu html={podpisHtml} /></div>}
           {podpis && <div style={{ margin: "0 16px", padding: "6px 0", whiteSpace: "pre-wrap", fontSize: 13.5, color: barvy.textMekky, borderTop: `1px dashed ${barvy.okraj}` }}>{podpis.text}</div>}
           {citace && (

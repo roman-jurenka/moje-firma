@@ -58,6 +58,14 @@ test("hovor skončí v Rozepsaných a nic se neodešle", async ({ context, page 
   expect(k.komu).toBe("jan@example.test");
   expect(k.podpis_id).toBe(-1);
   expect(k.telo).not.toMatch(/S pozdravem/);
+  // E-mail podle pravidel JE (projekt email|JE)
+  expect(k.predmet).toMatch(/ – nabídka FVE [\d,]+ kWp/);
+  expect(k.telo).toMatch(/^Dobrý den, pane Zkušební,/);
+  expect(k.predmet).toContain("Jan Zkušební – Testov 12 – nabídka FVE");
+  expect(k.telo).toContain("**Navržené řešení:**");
+  expect(k.telo).toContain("**Platební podmínky:**");
+  expect(k.telo).toContain("+420 702 172 622");
+  expect(k.telo).toContain("Do 2 dnů se Vám sám ozvu");
   expect(k.telo).not.toContain("Tajná");
   expect(q.data.notes).toContain("Tajná");
   expect(q.cislo).toMatch(/^N-FVE-/);
@@ -77,9 +85,12 @@ test("hovor skončí v Rozepsaných a nic se neodešle", async ({ context, page 
   await page.getByRole("button", { name: "Otevřít Rozepsané" }).click();
   await expect(page.getByText("jan@example.test").first()).toBeVisible();
   // Koncept se otevře s firemním podpisem a odešle se s ním
-  await page.getByText(/Cenová nabídka č./).first().click();
+  await page.getByText(/nabídka FVE/).first().click();
   await expect(page.getByLabel("Podpis")).toHaveValue("-1");
   await expect(page.frameLocator('iframe[title="Firemní podpis"]').getByText("TEST")).toBeVisible();
+  await page.getByRole("button", { name: /Náhled, jak to uvidí zákazník/ }).click();
+  await expect(page.frameLocator('iframe[title="Náhled e-mailu"]').locator("strong", { hasText: "Platební podmínky:" })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("posta-nahled.png") });
   await page.getByRole("button", { name: "Odeslat" }).click();
   await expect.poll(() => log.volani.find((v) => v.telo?.akce === "odeslat")?.telo).toMatchObject({ firemniPodpis: true, komu: "jan@example.test" });
   expect(log.volani.find((v) => v.telo?.akce === "odeslat").telo.text).not.toMatch(/S pozdravem/);

@@ -4,6 +4,7 @@ import PostalMime from "npm:postal-mime@2.4.3";
 import nodemailer from "npm:nodemailer@6.9.16";
 import MailComposer from "npm:nodemailer@6.9.16/lib/mail-composer/index.js";
 import { Imap, imapDatum } from "./imap.ts";
+import { textNaHtml, textBezZnacek } from "./format.js";
 
 // posta — firemní schránka u WEDOSu v appce (modul Pošta).
 // Volá ji přihlášený uživatel appky se záložkou Pošta nebo Faktury (JWT), akce (POST { akce, … }):
@@ -275,14 +276,16 @@ Deno.serve(async (req: Request) => {
         attachments.push({ filename: p.nazev || p.cesta.split("/").pop(), content: new Uint8Array(await blob.arrayBuffer()), contentType: p.typ || undefined });
       }
       const radkyHtml = (s: string) => s.split("\n").map((r) => esc(r) || "&nbsp;").join("<br>");
-      let text = String(body.text || "");
-      let html = `<div style="font-family:Arial,sans-serif;font-size:14px">${radkyHtml(text)}</div>`;
+      // Text může mít jednoduché formátování (**tučně**, !!sleva!!, odrážky, [[rámeček]]) — format.js
+      const surovy = String(body.text || "");
+      let text = textBezZnacek(surovy);
+      let html = `<div style="font-family:Arial,sans-serif;font-size:14px">${textNaHtml(surovy)}</div>`;
       // Firemní podpis: text e-mailu, podpis s logem, pod ním případná citace původní zprávy
       if (body.firemniPodpis) {
         const p = await firemniPodpis(db);
         const citace = String(body.citace || "");
         if (p.html) {
-          html = `<div style="font-family:Arial,sans-serif;font-size:14px">${radkyHtml(text.replace(/\s+$/, ""))}<br><br></div>${p.html}${citace ? `<div style="font-family:Arial,sans-serif;font-size:14px">${radkyHtml(citace)}</div>` : ""}`;
+          html = `<div style="font-family:Arial,sans-serif;font-size:14px">${textNaHtml(surovy.replace(/\s+$/, ""))}<br><br></div>${p.html}${citace ? `<div style="font-family:Arial,sans-serif;font-size:14px">${radkyHtml(citace)}</div>` : ""}`;
           text = `${text.replace(/\s+$/, "")}\n\n-- \n${p.text}${citace}`;
         } else text += citace;
       }
