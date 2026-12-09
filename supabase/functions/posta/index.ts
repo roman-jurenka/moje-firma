@@ -47,6 +47,8 @@ const LIMIT_VOLANI_MS = 60_000;       // jedno volání skončí včas (limit 15
 const WEBMAIL = "https://webmail.wedos.net";
 
 type Db = SupabaseClient;
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
+const LIMIT_FUNKCE_MS = 145_000;      // celkový limit běhu funkce (150 s) s rezervou
 type Nova = { id: number; od: string; predmet: string };
 
 function nastaveni() {
@@ -301,14 +303,26 @@ Deno.serve(async (req: Request) => {
       const t = nodemailer.createTransport({ host: cfg.smtp.host, port: cfg.smtp.port, secure: cfg.smtp.port === 465, auth: { user: cfg.smtp.user, pass: cfg.smtp.pass } });
       const prijemci = [komu, mail.cc, mail.bcc].filter(Boolean).join(",");
       await t.sendMail({ envelope: { from: cfg.smtp.user, to: prijemci }, raw });
-      // kopie do Odeslaných na serveru (uvidí ji i webmail/Outlook) a hned stáhnout do appky
-      let ulozeno = true;
-      try {
-        await k.pridat(cesty.odeslane, new Uint8Array(raw));
-        await sync(db, k, schranka, "odeslane", cesty.odeslane, start);
-      } catch { ulozeno = false; }
       if (body.odpovedNaId) await db.from("posta_zpravy").update({ precteno: true }).eq("id", body.odpovedNaId);
-      return json({ ok: true, ulozenoDoOdeslanych: ulozeno });
+      // Kopie do Odeslaných (uvidí ji i webmail/Outlook) na pozadí a novým spojením: velká zpráva se
+      // odesílá i přes minutu, původní IMAP spojení mezitím zahálí a uložení by se nestihlo.
+      const kopie = (async () => {
+        let k2: Imap | null = null;
+        try {
+          k2 = await Imap.pripojit(cfg.imap.host, cfg.imap.port, cfg.imap.user, cfg.imap.pass);
+          await k2.pridat(cesty.odeslane, new Uint8Array(raw), "(\\Seen)", Math.max(20_000, LIMIT_FUNKCE_MS - (Date.now() - start) - 5_000));
+          await sync(db, k2, schranka, "odeslane", cesty.odeslane, Date.now());
+        } catch (e) {
+          console.error("Kopie do Odeslaných selhala:", (e as Error)?.message ?? e);
+          await db.from("posta_stav").update({ chyba: `E-mail „${String(body.predmet || "").slice(0, 60)}“ odešel, ale kopie do Odeslaných se neuložila.` })
+            .eq("schranka", schranka).eq("imap_slozka", cesty.odeslane).then(() => {}, () => {});
+        } finally {
+          if (k2) await k2.odhlasit();
+        }
+      })();
+      if (typeof EdgeRuntime !== "undefined") { EdgeRuntime.waitUntil(kopie); return json({ ok: true, odeslano: true, kopieNaPozadi: true }); }
+      await kopie;
+      return json({ ok: true, odeslano: true });
     }
 
     return json({ error: "bad_request", detail: "Neznámá akce." }, 400);

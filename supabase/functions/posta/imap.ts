@@ -164,8 +164,8 @@ export class Imap {
     await this.prikaz(`UID EXPUNGE ${uid}`).catch(() => this.prikaz("EXPUNGE"));
   }
 
-  async pridat(slozka: string, zprava: Uint8Array, priznaky = "(\\Seen)") {
-    const r = await this.prikaz(`APPEND ${uvozovky(slozka)} ${priznaky}`, 60_000, zprava);
+  async pridat(slozka: string, zprava: Uint8Array, priznaky = "(\\Seen)", limitMs = 60_000) {
+    const r = await this.prikaz(`APPEND ${uvozovky(slozka)} ${priznaky}`, limitMs, zprava);
     if (r.stav !== "OK") throw new Error("Uložení do Odeslaných selhalo: " + r.zbytek);
   }
 

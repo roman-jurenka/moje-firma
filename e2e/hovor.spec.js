@@ -83,6 +83,7 @@ test("hovor skončí v Rozepsaných a nic se neodešle", async ({ context, page 
   await page.getByRole("button", { name: "Odeslat" }).click();
   await expect.poll(() => log.volani.find((v) => v.telo?.akce === "odeslat")?.telo).toMatchObject({ firemniPodpis: true, komu: "jan@example.test" });
   expect(log.volani.find((v) => v.telo?.akce === "odeslat").telo.text).not.toMatch(/S pozdravem/);
+  await expect(page.getByRole("status").filter({ hasText: "E-mail odeslán" })).toBeVisible();
   expect(log.chyby).toEqual([]);
   expect(chyby).toEqual([]);
 });

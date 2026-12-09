@@ -441,6 +441,8 @@ export default function Posta({ customers = [], currentUser, otevritId = null, s
   const [hledat, setHledat] = useState("");
   const [jenNeprectene, setJenNeprectene] = useState(false);
   const [psani, setPsani] = useState(null);
+  const [oznameni, setOznameni] = useState(null);
+  useEffect(() => { if (!oznameni) return; const t = setTimeout(() => setOznameni(null), 20000); return () => clearTimeout(t); }, [oznameni]);
   const [obrazky, setObrazky] = useState({});
   const [neprecteno, setNeprecteno] = useState(0);
   const [stav, setStav] = useState(null);
@@ -706,6 +708,7 @@ export default function Posta({ customers = [], currentUser, otevritId = null, s
   return (
     <div style={{ fontFamily: pismo, textAlign: "left", display: "flex", flexDirection: "column", gap: 10, height: uzke ? "auto" : "calc(100vh - 120px)", minHeight: 480 }}>
       <style>{"@keyframes spin{to{transform:rotate(360deg)}}" + POSTA_MOBIL}</style>
+      {oznameni && <div role="status" style={{ background: "#ECFDF3", color: "#067647", border: "1px solid #ABEFC6", borderRadius: 8, padding: "8px 12px", fontSize: 13, fontWeight: 600 }}>{oznameni}</div>}
       {chyba && <div style={{ background: "#FEF3F2", color: barvy.chyba, border: "1px solid #FECDCA", borderRadius: 8, padding: "8px 12px", fontSize: 13 }}>{chyba}</div>}
       <div style={{ display: "flex", flexDirection: uzke ? "column" : "row", gap: uzke ? 10 : 14, flex: 1, minHeight: 0 }}>
         {panelSlozek}
@@ -716,7 +719,11 @@ export default function Posta({ customers = [], currentUser, otevritId = null, s
             : <>{(!uzke || !detail) && seznam}{(!uzke || detail) && cteni}</>}
         </div>
       </div>
-      {psani && <Psani predloha={psani} sablony={sablony} podpisy={podpisy} podpisHtml={podpisHtml} onKoncept={nactiDoplnky} onZavrit={() => { setPsani(null); nactiDoplnky(); }} onOdeslano={() => { setPsani(null); nactiDoplnky(); if (slozka === "odeslane") nacti(); }} />}
+      {psani && <Psani predloha={psani} sablony={sablony} podpisy={podpisy} podpisHtml={podpisHtml} onKoncept={nactiDoplnky} onZavrit={() => { setPsani(null); nactiDoplnky(); }} onOdeslano={(r) => {
+        setPsani(null); nactiDoplnky();
+        setOznameni(r?.kopieNaPozadi ? "✓ E-mail odeslán. V Odeslaných se objeví do 2 minut (velké přílohy se ukládají déle)." : "✓ E-mail odeslán.");
+        if (slozka === "odeslane") { nacti(); setTimeout(() => volej("sync", { slozka: "odeslane" }).then(nacti, () => {}), 90000); }
+      }} />}
     </div>
   );
 }
