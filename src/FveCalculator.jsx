@@ -592,6 +592,14 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
         <span style={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 6, minWidth: 0 }}>
           <Sel list={list} value={item.name} onChange={(name) => setItem(key, { name, cenaKs: "" })} style={{ ...S.select, marginBottom: 0, width: "100%", minWidth: 0, flex: "1 1 240px", fontSize: 15 }} />
           <OdkazDatasheet name={item.name} ds={listy.najdi(item.name)} />
+          {/* výpočet přímo v řádku: kusy × výkon jednoho kusu = celkem na střeše / v baterii */}
+          {((key === "panel" && item.wp > 0) || (key === "baterie" && item.kwh > 0)) && cislo(c.qty) > 0 && (
+            <span data-testid={`vypocet-${key}`} style={{ flex: "1 1 100%", order: 9, fontSize: 13, color: "#0f766e" }}>
+              {key === "panel"
+                ? <>{cislo(c.qty)} × {fmtCz(item.wp)} Wp = <b>{fmtCz(Math.round(vykonFve * 100) / 100)} kWp</b> na střeše</>
+                : <>{cislo(c.qty)} × {fmtCz(item.kwh)} kWh = <b>{fmtCz(Math.round(bateriKwh * 100) / 100)} kWh</b> kapacita baterie</>}
+            </span>
+          )}
           {!uZak && (() => {
             const vlastni = c.cenaKs !== "" && c.cenaKs != null;
             const cenik1 = vlastni ? item.cenaCenik : item.cena;

@@ -156,6 +156,8 @@ test("nová nabídka FVE se otevře se standardní sestavou", async ({ context, 
   await page.locator(".main-content").getByRole("button", { name: /^(?!.*(ohřev|rozšíř)).*FVE/i }).first().click();
   await page.getByPlaceholder("např. FVE Novák 9kWp").fill("Zkušební FVE");
   await expect(page.getByText(/STANDARD · 6,86 kWp · 10,24 kWh · bez dotace/)).toBeVisible();
+  await expect(page.getByTestId("vypocet-panel")).toHaveText("14 × 490 Wp = 6,86 kWp na střeše");
+  await expect(page.getByTestId("vypocet-baterie")).toHaveText("2 × 5,12 kWh = 10,24 kWh kapacita baterie");
   await page.screenshot({ path: info.outputPath("standard.png"), fullPage: true });
   await page.getByRole("button", { name: /Uložit/ }).first().click();
   await expect.poll(() => db.quotes.find((x) => x.name === "Zkušební FVE")?.data.fve?.stridac.name).toBe("GW10K-ET G2 - AFCI");
