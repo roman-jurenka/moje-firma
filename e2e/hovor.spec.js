@@ -164,6 +164,12 @@ test("nová nabídka FVE se otevře se standardní sestavou", async ({ context, 
   const f = db.quotes.find((x) => x.name === "Zkušební FVE").data.fve;
   expect([f.marze, f.dotaceOn, f.svcDotace]).toEqual([0.3, false, 0]);
   expect([f.panel, f.baterie, f.bms, f.backup]).toEqual([{ name: "AIKO 490 Wp", qty: 14 }, { name: "pylontech -Force H3, 5,12kwh", qty: 2 }, { name: "BMS Pylotech force H3", qty: 1 }, { name: "Rozvaděč FullBack - automatický ()", qty: 1 }]);
+  // Smazání počtu panelů (při přepisování) nesmí řádek schovat — jinak se nedá vrátit.
+  const panely = page.getByLabel("Množství – Panely");
+  await panely.fill("");
+  await expect(panely).toBeVisible();
+  await panely.fill("11");
+  await expect(page.getByTestId("vypocet-panel")).toHaveText("11 × 490 Wp = 5,39 kWp na střeše");
   expect(log.chyby).toEqual([]);
   expect(chyby).toEqual([]);
 });

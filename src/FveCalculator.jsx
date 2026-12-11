@@ -533,8 +533,10 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
     ["wallbox", "Wallbox / regulace navíc", vyber(cenik.ostatni, (x) => !jeBackup(x) || /^Bez /.test(x.name), wallbox.name), wallbox], ["bojler", "Bojler", cenik.bojlery, bojler],
   ];
   // Back-up je vidět vždy (i když je „Bez Back-up“), ať ho obchodník nepřehlédne.
-  const VZDY_VIDET = new Set(["backup"]);
-  const skryta = ([key, , , item]) => !VZDY_VIDET.has(key) && nepouzita(item, cfg[key]);
+  // Panely taky vždy. Řádek s prázdným počtem (právě se přepisuje) se neskrývá — jinak by
+  // při smazání čísla zmizel i s políčkem a nešel by vrátit.
+  const VZDY_VIDET = new Set(["backup", "panel"]);
+  const skryta = ([key, , , item]) => !VZDY_VIDET.has(key) && String(cfg[key]?.qty ?? "") !== "" && nepouzita(item, cfg[key]);
   const vlastniRadky = (sekce) => (cfg.customRows || []).filter((r) => (r.sekce || "ostatni") === sekce);
   const nVlastni = (sekce) => vlastniRadky(sekce).reduce((sum, r) => sum + cislo(r.qty) * cislo(r.cena), 0);
   const nRadku = ([key, , , item]) => item.cena * cislo(cfg[key].qty);
@@ -945,7 +947,7 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
       {sekceBlok("material", (ukaz) => (
         <>
           {hlavickaSloupcu("ŘÁDEK", "POLOŽKA", "KS")}
-          {RADKY_MAT.filter(([key, , , item]) => ukaz || !nepouzita(item, cfg[key])).flatMap((rr) => [
+          {RADKY_MAT.filter((rr) => ukaz || !skryta(rr)).flatMap((rr) => [
             radekMat(rr),
             rr[0] === "stridac" && (ukaz || cfg.zaruka) ? radek({
               klic: "zaruka", nazev: "Záruka 10 let", n: zarukaCena, frac: marze, slabe: !cfg.zaruka,
@@ -960,8 +962,8 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
           ])}
           {vlastniRadky("material").map(radekVlastni)}
         </>
-      ), RADKY_MAT.filter(([key, , , item]) => nepouzita(item, cfg[key])).length + (cfg.zaruka ? 0 : 1),
-      RADKY_MAT.filter(([key, , , item]) => !nepouzita(item, cfg[key])).length + (cfg.zaruka ? 1 : 0) + vlastniRadky("material").length)}
+      ), RADKY_MAT.filter(skryta).length + (cfg.zaruka ? 0 : 1),
+      RADKY_MAT.filter((rr) => !skryta(rr)).length + (cfg.zaruka ? 1 : 0) + vlastniRadky("material").length)}
 
       {sekceBlok("sluzby", (ukaz) => (
         <>
