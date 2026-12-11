@@ -718,7 +718,14 @@ function UpravaZdroje({ z, onUlozit }) {
   );
 }
 
-export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kontextNazvu, ja, lide, dnes, currentUser, akce }) {
+// Návrat z Nacenění: při odchodu z detailu do kalkulace se zapamatuje otevřený případ
+// a po „← Zpět do Obchodu“ se znovu otevře (Pohled se mezitím odpojí a stav by zmizel).
+const NAVRAT_KLIC = "obchod_navrat_detail";
+const zapamatovatNavrat = (id) => { try { if (id != null) sessionStorage.setItem(NAVRAT_KLIC, String(id)); else sessionStorage.removeItem(NAVRAT_KLIC); } catch { /* bez úložiště */ } };
+// Případ se otevře jen po „← Zpět do Obchodu“ (App nastaví obchod_navrat_ok), ne při běžném přechodu z menu.
+const prectiNavrat = () => { try { const v = sessionStorage.getItem(NAVRAT_KLIC); return v && sessionStorage.getItem("obchod_navrat_ok") ? Number(v) || v : null; } catch { return null; } };
+
+export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kontextNazvu, ja, lide, dnes, currentUser, akce: akceVen }) {
   const vedeni = ["admin", "manager"].includes(currentUser?.role);
   const obchody = useMemo(() => rows.filter((z) => z.stav === "otevrena" && !soubezne(z) && fazeById[z.faze]?.sekce === "ob"), [rows]);
   const prohrane = useMemo(() => rows.filter((z) => z.stav === "prohrana" && !soubezne(z)), [rows]);
@@ -739,11 +746,19 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
   // Stav obchodu = fáze (Poptávka, Obhlídka, Nabídka, Jednání, Smlouva) nebo „po termínu“.
   const [stavF, setStavFS] = useState(() => ulozene("obchod_stav", "vse"));
   const setStavF = (v) => { setStavFS(v); ulozit("obchod_stav", v); };
-  const [otevreno, setOtevreno] = useState(null);
+  const [otevreno, setOtevreno] = useState(prectiNavrat);
+  useEffect(() => { try { if (sessionStorage.getItem("obchod_navrat_ok")) { sessionStorage.removeItem(NAVRAT_KLIC); sessionStorage.removeItem("obchod_navrat_ok"); } } catch { /* bez úložiště */ } }, []);
   const [zalozka, setZalozka] = useState("prehled");
   const [dotaz, setDotaz] = useState(null); // { id, typ: "obhlidka" | "varianta", datum }
   const otevritDetail = (id) => { setOtevreno(id); setZalozka("prehled"); setDotaz(null); window.scrollTo?.(0, 0); };
   const zavritDetail = () => { setOtevreno(null); setDotaz(null); };
+  // Akce, které vedou do Nacenění, si zapamatují případ, ze kterého se odchází.
+  const akce = {
+    ...akceVen,
+    nacenit: (z) => { zapamatovatNavrat(z.id); return akceVen.nacenit(z); },
+    otevritNabidku: (id) => { zapamatovatNavrat(otevreno ?? rows.find((z) => z.quote_id === id)?.id); return akceVen.otevritNabidku(id); },
+    ...(akceVen.novaVerzeNabidky ? { novaVerzeNabidky: (z, q) => { zapamatovatNavrat(z.id); return akceVen.novaVerzeNabidky(z, q); } } : {}),
+  };
 
   const poznZ = useMemo(() => {
     const m = {};

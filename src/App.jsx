@@ -1673,7 +1673,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
           navrhZObchodu={pricingNavrh} onClearNavrh={() => setPricingNavrh(null)}
           onNovyZakaznik={(c) => setCustomers(prev => [...prev, c])}
           onOtevritPostu={maPostu ? () => { setPostaOtevrit({ slozka: "rozepsane" }); setTab("posta"); } : null}
-          onZpetDoObchodu={navratZNaceneni ? () => { const t = navratZNaceneni; setNavratZNaceneni(null); setTab(t); } : null}
+          onZpetDoObchodu={navratZNaceneni ? () => { const t = navratZNaceneni; setNavratZNaceneni(null); try { sessionStorage.setItem("obchod_navrat_ok", "1"); } catch { /* bez úložiště */ } setTab(t); } : null}
           onConvertToDeal={(deal, cust, prubehId) => {
             if (deal) setDeals(prev => (prev.some(d => d.id === deal.id) ? prev : [deal, ...prev]));
             if (allowedTabs.includes("prubeh")) { setPrubehInitialId(prubehId || null); setTab("prubeh"); } else setTab("pricing");
