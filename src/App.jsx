@@ -40,6 +40,7 @@ import JizdyGps from "./JizdyGps.jsx";
 import ZasobyMist from "./ZasobyMist.jsx";
 import { handleOAuthCallback, isConnected, uploadFileObject, maybeAutoBackup } from "./onedrive.js";
 import * as outlookCal from "./outlookCalendar.js";
+import { zapsatFotkuTeren, zapsatUkolZakazky, zapsatHotovyUkol } from "./terenZapis.js";
 import { tryOrQueue, initOfflineSync, subscribeOfflineQueue, retryOfflineQueueNow } from "./offlineQueue.js";
 import { compressImage } from "./imageUtils.js";
 import { StorageImg } from "./storageUrl.jsx";
@@ -1155,6 +1156,9 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
         const { error } = await supabase.from("signed_documents").update(payload.patch).eq("id", payload.docId);
         if (error) throw error;
       },
+      teren_fotka: async (payload) => { await zapsatFotkuTeren(payload); },
+      teren_ukol_zakazky: async (payload) => { await zapsatUkolZakazky(payload); },
+      teren_ukol: async (payload) => { if (await zapsatHotovyUkol(payload) && payload.done) spawnNextRecurrence(payload.task, setTasks); },
       warehouse_movement: async (payload) => { await performWarehouseMovement(payload); },
       warehouse_movement_misto: async (payload) => { await performWarehouseMovementMisto(payload); },
     }, loadAllData);
@@ -1263,9 +1267,13 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
     const task = tasks.find(t => t.id === id);
     if (!task) return;
     const willBeDone = !task.done;
-    await supabase.from("tasks").update({ done: willBeDone }).eq("id", id);
+    // Bez signálu se odškrtnutí uloží v telefonu a odešle se později (terenZapis.js).
+    let res;
+    try {
+      res = await tryOrQueue("teren_ukol", `Úkol ${task.title}`, { id, done: willBeDone, task }, zapsatHotovyUkol);
+    } catch (e) { alert("Úkol se nepodařilo uložit: " + (e?.message || e)); return; }
     setTasks(prev => prev.map(t => t.id === id ? { ...t, done: willBeDone } : t));
-    if (willBeDone) spawnNextRecurrence(task, setTasks);
+    if (willBeDone && res.ok && res.result) spawnNextRecurrence(task, setTasks);
   };
 
   // Volitelný parametr: ID zakázky vybrané na rychlé obrazovce před zapsáním příchodu.

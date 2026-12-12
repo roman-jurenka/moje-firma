@@ -12,7 +12,9 @@ import { supabase } from "./supabase.js";
 import { fazeById, ukolyPro, ukolHotovy } from "./prubehFaze.js";
 import UkolyFazi from "./UkolyFazi.jsx";
 import { PodkladyNahled } from "./PodkladyZakazky.jsx";
-import { nahratFotkuZakazky } from "./fotkyZakazky.js";
+import { pripravitSoubor, pocetFotekText } from "./fotkyZakazky.js";
+import { zapsatFotkuTeren, zapsatUkolZakazky } from "./terenZapis.js";
+import { tryOrQueue, enqueueOfflineWrite, subscribeOfflineQueue, retryOfflineQueueNow } from "./offlineQueue.js";
 import { dovednost, naStarosti } from "./dovednosti.js";
 import JarvisNavrhy from "./JarvisNavrhy.jsx";
 
@@ -22,8 +24,28 @@ const inicialy = (j) => String(j || "?").trim().split(/\s+/).map((w) => w[0]).jo
 const POCASI = (k) => (k === 0 ? "☀️" : k <= 2 ? "🌤" : k === 3 ? "☁️" : k <= 48 ? "🌫" : k <= 67 ? "🌧" : k <= 77 ? "🌨" : k <= 82 ? "🌧" : k <= 86 ? "🌨" : "⛈");
 const obecZAdresy = (a) => String(a || "").split(",").map((x) => x.replace(/\d{3}\s?\d{2}/g, "").replace(/\d+[/\d]*/g, "").trim()).filter(Boolean).pop() || "";
 
+// Přežije přepnutí obrazovky i znovunačtení dat (komponenta se při něm odpojí):
+// poslední načtený plán dne (ať jde fotit a odškrtávat i bez signálu) a fotky,
+// které server odmítl a čekají na ruční „Zkusit znovu“.
+const pamet = { klic: "", akce: null, nepovedene: [] };
+const posluchaci = new Set();
+const setNepovedene = (v) => { pamet.nepovedene = v; posluchaci.forEach((fn) => fn(v)); };
+const FOTKY_VE_FRONTE = ["teren_fotka", "contract_photo"];
+
 export default function MujDen({ currentUser, employees = [], attendance = [], setAttendance, todayRecord, onPrichod, setTab, tasks = [], onToggleTask, onOtevritPrubeh }) {
   const mojeId = currentUser?.employeeId;
+  const klicDne = `${mojeId}|${dnesIso()}`;
+  const [chybaNacteni, setChybaNacteni] = useState("");
+  const [fronta, setFronta] = useState([]);     // zápisy čekající v telefonu na signál
+  const [nepovedene, setNepovedeneStav] = useState(pamet.nepovedene);
+  useEffect(() => { posluchaci.add(setNepovedeneStav); return () => { posluchaci.delete(setNepovedeneStav); }; }, []);
+  const [nacist, setNacist] = useState(0);
+  useEffect(() => subscribeOfflineQueue(setFronta), []);
+  useEffect(() => {
+    const znovu = () => setNacist((n) => n + 1);
+    window.addEventListener("online", znovu);
+    return () => window.removeEventListener("online", znovu);
+  }, []);
   const [akce, setAkce] = useState(null);       // dnešní akce z kalendáře s načtenou zakázkou
   const [otevrena, setOtevrena] = useState(null);
   const [zalozka, setZalozka] = useState({});
@@ -42,15 +64,23 @@ export default function MujDen({ currentUser, employees = [], attendance = [], s
     let zruseno = false;
     (async () => {
       const d = dnesIso();
-      const { data: vse } = await supabase.from("calendar_events").select("*").eq("date", d).order("cas_od", { ascending: true, nullsFirst: true }).order("id");
+      const { data: vse, error: chybaPlanu } = await supabase.from("calendar_events").select("*").eq("date", d).order("cas_od", { ascending: true, nullsFirst: true }).order("id");
+      // Bez signálu ukázat naposledy načtený plán, ne „nemáš žádnou akci“.
+      const zPameti = (chyba) => {
+        if (zruseno) return;
+        setAkce(pamet.klic === klicDne && pamet.akce ? pamet.akce : []);
+        setChybaNacteni(chyba.message || String(chyba));
+      };
+      if (chybaPlanu) { zPameti(chybaPlanu); return; }
       const moje = (vse || []).filter((e) => String(e.employee_id) === String(mojeId));
       const prubehIds = [...new Set(moje.map((e) => e.prubeh_id).filter(Boolean))];
       const contractIds = [...new Set(moje.map((e) => e.contract_id).filter(Boolean))];
-      const [{ data: pr1 }, { data: pr2 }, { data: kon }] = await Promise.all([
+      const [{ data: pr1, error: ch1 }, { data: pr2, error: ch2 }, { data: kon, error: ch3 }] = await Promise.all([
         prubehIds.length ? supabase.from("zakazky_prubeh").select("*").in("id", prubehIds) : { data: [] },
         contractIds.length ? supabase.from("zakazky_prubeh").select("*").in("contract_id", contractIds) : { data: [] },
         contractIds.length ? supabase.from("contracts").select("id, code, name, address, customer_id").in("id", contractIds) : { data: [] },
       ]);
+      if (ch1 || ch2 || ch3) { zPameti(ch1 || ch2 || ch3); return; }
       const prubehy = [...(pr1 || []), ...(pr2 || []).filter((x) => !(pr1 || []).some((y) => y.id === x.id))];
       const quoteIds = [...new Set(prubehy.map((z) => z.quote_id).filter(Boolean))];
       const custIds = [...new Set([...prubehy.map((z) => z.customer_id), ...(kon || []).map((k) => k.customer_id)].filter(Boolean))];
@@ -67,10 +97,11 @@ export default function MujDen({ currentUser, employees = [], attendance = [], s
           .map((x) => x.employee_id).filter((v, i, a) => a.indexOf(v) === i);
         return { e, zak, k, zk, quote: (quotes || []).find((q) => q.id === zak?.quote_id) || null, kolegove, kolegoveAkce: (vse || []).filter((x) => kolegove.includes(x.employee_id)) };
       });
-      if (!zruseno) setAkce(vysledek);
+      if (!zruseno) { setChybaNacteni(""); setAkce(vysledek); }
     })();
     return () => { zruseno = true; };
-  }, [mojeId]);
+  }, [mojeId, klicDne, nacist]);
+  useEffect(() => { if (akce?.length) { pamet.klic = klicDne; pamet.akce = akce; } }, [akce, klicDne]);
 
   // počasí dnes / zítra podle obce první zakázky (jinak Zábřeh)
   const obec = useMemo(() => {
@@ -99,42 +130,88 @@ export default function MujDen({ currentUser, employees = [], attendance = [], s
     return () => { zruseno = true; };
   }, [akce, obec]);
 
+  const cekaFotek = fronta.filter((q) => FOTKY_VE_FRONTE.includes(q.kind)).length;
+  const cekaUkolu = fronta.filter((q) => ["teren_ukol_zakazky", "teren_ukol"].includes(q.kind)).length;
   const vPraci = !!(todayRecord?.checkin && !todayRecord?.checkout);
   const aktualniContract = vPraci ? todayRecord.contract_id : null;
   const jeTady = (a) => vPraci && aktualniContract && (a.zak?.contract_id || a.e.contract_id) === aktualniContract;
   const contractAkce = (a) => a.zak?.contract_id || a.e.contract_id || null;
+  // Odškrtnutí čekající na signál platí na obrazovce hned.
+  const cekajiciUkoly = (z) => (z ? fronta.filter((q) => q.kind === "teren_ukol_zakazky" && q.payload.prubehId === z.id) : []);
+  const sCekajicimi = (z) => {
+    const cekaji = cekajiciUkoly(z);
+    if (!cekaji.length) return z;
+    const hotove = { ...(z.hotove_ukoly || {}) };
+    for (const { payload: p } of cekaji) { if (p.ano) hotove[p.klic] = true; else delete hotove[p.klic]; }
+    return { ...z, hotove_ukoly: hotove };
+  };
   const ukolyAkce = (a) => {
-    const z = a.zak, f = z ? fazeById[z.faze] : null;
+    const z = sCekajicimi(a.zak), f = z ? fazeById[z.faze] : null;
     if (!z || !f || z.stav !== "otevrena") return [];
     return ukolyPro(f, z).map((u) => ({ u, f, hotovo: ukolHotovy(z, f, u) }));
   };
   const souhrn = (akce || []).reduce((s, a) => { const u = ukolyAkce(a); return { celk: s.celk + u.length, hot: s.hot + u.filter((x) => x.hotovo).length }; }, { celk: 0, hot: 0 });
 
   const odskrtnout = async (a, x, ano) => {
-    const z = a.zak;
-    const hotove = { ...(z.hotove_ukoly || {}), [`${x.f.id}.${x.u.id}`]: ano };
-    if (!ano) delete hotove[`${x.f.id}.${x.u.id}`];
-    const { error } = await supabase.from("zakazky_prubeh").update({ hotove_ukoly: hotove, updated_at: new Date().toISOString() }).eq("id", z.id);
-    if (error) { ukazat("Nepodařilo se uložit: " + error.message); return; }
-    await supabase.from("zakazky_poznamky").insert({ prubeh_id: z.id, kdo: currentUser?.name || "?", text: `${ano ? "Hotovo" : "Vráceno"}: ${x.u.text} (z terénu)` });
-    setAkce((all) => all.map((y) => (y === a ? { ...y, zak: { ...z, hotove_ukoly: hotove } } : y)));
-    ukazat(ano ? "✓ Zapsáno do Průběhu" : "Vráceno");
+    const z = a.zak, klic = `${x.f.id}.${x.u.id}`;
+    const payload = { prubehId: z.id, klic, ano, kdo: currentUser?.name || "?", text: `${ano ? "Hotovo" : "Vráceno"}: ${x.u.text} (z terénu)`, kdy: new Date().toISOString() };
+    const popis = `Úkol ${x.u.text}`;
+    let hotove = null, ceka = false;
+    try {
+      if (cekajiciUkoly(z).some((q) => q.payload.klic === klic)) {
+        // stejný úkol už ve frontě čeká → zařadit za něj, ať se zápisy nepředběhnou
+        await enqueueOfflineWrite("teren_ukol_zakazky", popis, payload); ceka = true;
+      } else {
+        const res = await tryOrQueue("teren_ukol_zakazky", popis, payload, zapsatUkolZakazky);
+        if (res.ok) hotove = res.result; else ceka = true;
+      }
+    } catch (e) { ukazat("Nepodařilo se uložit: " + (e?.message || e)); return; }
+    setAkce((all) => (all || []).map((y) => {
+      if (y.zak?.id !== z.id) return y;
+      const nove = hotove || { ...(y.zak.hotove_ukoly || {}), [klic]: ano };
+      if (!hotove && !ano) delete nove[klic];
+      return { ...y, zak: { ...y.zak, hotove_ukoly: nove } };
+    }));
+    ukazat(ceka ? "Uloženo v telefonu, odešle se po obnovení signálu" : ano ? "✓ Zapsáno do Průběhu" : "Vráceno");
   };
 
   const fotit = (a, kategorie = null) => { fotoCil.current = { a, kategorie }; fotoInput.current?.click(); };
+  // polozky: payloady pro zapsatFotkuTeren. Každá fotka skončí nahraná, ve frontě
+  // v telefonu, nebo mezi nepovedenými s důvodem — nikdy se neztratí potichu.
+  const odeslatFotky = async (polozky) => {
+    setPracuji(true);
+    let ok = 0, ceka = 0, bezSignalu = false;
+    const chyby = [];
+    for (const p of polozky) {
+      const popis = `Fotka ${p.moznosti.slozka}`;
+      try {
+        // po prvním výpadku další fotky rovnou do fronty, ať se nečeká na každou zvlášť
+        if (bezSignalu) { await enqueueOfflineWrite("teren_fotka", popis, p); ceka++; continue; }
+        const res = await tryOrQueue("teren_fotka", popis, p, zapsatFotkuTeren);
+        if (res.ok) ok++; else { ceka++; bezSignalu = true; }
+      } catch (e) { chyby.push({ payload: p, duvod: e?.message || String(e) }); }
+    }
+    setPracuji(false);
+    if (chyby.length) setNepovedene([...pamet.nepovedene, ...chyby]);
+    ukazat([ok && `✓ Nahráno ${pocetFotekText(ok)}`, ceka && `čeká na signál: ${pocetFotekText(ceka)}`, chyby.length && `nenahrálo se: ${pocetFotekText(chyby.length)}`].filter(Boolean).join(" · "));
+  };
   const nahratFotky = async (soubory) => {
     const cil = fotoCil.current;
     if (!cil || !soubory.length) return;
     setPracuji(true);
-    let ok = 0;
+    const polozky = [];
     for (let i = 0; i < soubory.length; i++) {
-      try {
-        await nahratFotkuZakazky(soubory[i], { slozka: cil.a.zak?.nazev || cil.a.k?.name || cil.a.e.title || "Zakázka", contractId: contractAkce(cil.a), prubehId: cil.a.zak?.id || null, kategorie: cil.kategorie || "Průběh montáže", nahral: mojeId, poradi: i + 1 });
-        ok++;
-      } catch { /* další */ }
+      polozky.push({
+        soubor: await pripravitSoubor(soubory[i], i + 1), stav: {},
+        moznosti: { slozka: cil.a.zak?.nazev || cil.a.k?.name || cil.a.e.title || "Zakázka", contractId: contractAkce(cil.a), prubehId: cil.a.zak?.id || null, kategorie: cil.kategorie || "Průběh montáže", nahral: mojeId, datum: dnesIso() },
+      });
     }
-    setPracuji(false);
-    ukazat(ok ? `✓ Nahráno ${ok} ${ok === 1 ? "fotka" : ok < 5 ? "fotky" : "fotek"}` : "Fotky se nepodařilo nahrát");
+    await odeslatFotky(polozky);
+  };
+  const zkusitZnovu = () => {
+    const polozky = pamet.nepovedene.map((x) => x.payload);
+    setNepovedene([]);
+    odeslatFotky(polozky);
   };
 
   // přechod na jinou zakázku: ukončit běžící blok a začít nový
@@ -185,7 +262,28 @@ export default function MujDen({ currentUser, employees = [], attendance = [], s
       {currentUser?.role === "admin" && <JarvisNavrhy />}
       {akce && akce.length > 0 && <div style={st.m}>{souhrn.hot} z {souhrn.celk} úkolů hotovo · {akce.length} {akce.length === 1 ? "zakázka" : akce.length < 5 ? "zakázky" : "zakázek"}</div>}
 
-      {akce === null ? <div style={st.m}>Načítám dnešní den…</div> : akce.length === 0 ? (
+      {chybaNacteni && (
+        <div role="alert" style={{ ...st.karta, padding: "10px 12px", background: "#FFF7ED", borderColor: "#F8DDC2", color: "#9A3412", fontSize: 13.5 }}>
+          {akce?.length ? "📶 Plán se nepodařilo obnovit, vidíš naposledy načtený." : "📶 Dnešní plán se nepodařilo načíst."}
+          <button type="button" onClick={() => setNacist((n) => n + 1)} style={{ ...st.tile, padding: "6px 12px", marginLeft: 8 }}>Načíst znovu</button>
+        </div>
+      )}
+      {(cekaFotek > 0 || cekaUkolu > 0) && (
+        <div role="status" style={{ ...st.karta, padding: "10px 12px", background: "#FFF7ED", borderColor: "#F8DDC2", color: "#9A3412", fontSize: 13.5 }}>
+          <b>Čeká na odeslání: {[cekaFotek && pocetFotekText(cekaFotek), cekaUkolu && `${cekaUkolu} ${cekaUkolu === 1 ? "úkol" : cekaUkolu < 5 ? "úkoly" : "úkolů"}`].filter(Boolean).join(", ")}</b>
+          <div>Je to uložené v telefonu a odešle se samo, až bude signál.</div>
+          <button type="button" onClick={() => retryOfflineQueueNow()} style={{ ...st.tile, padding: "6px 12px", marginTop: 6 }}>Odeslat teď</button>
+        </div>
+      )}
+      {nepovedene.length > 0 && (
+        <div role="alert" style={{ ...st.karta, padding: "10px 12px", background: "#FEF2F2", borderColor: "#FECACA", color: "#B42318", fontSize: 13.5 }}>
+          <b>Nenahrálo se: {pocetFotekText(nepovedene.length)}</b>
+          <div>{nepovedene[nepovedene.length - 1].duvod}. Nezavírej aplikaci, fotky by se ztratily.</div>
+          <button type="button" disabled={pracuji} onClick={zkusitZnovu} style={{ ...st.tile, padding: "6px 12px", marginTop: 6 }}>Zkusit znovu</button>
+        </div>
+      )}
+
+      {akce === null ? <div style={st.m}>Načítám dnešní den…</div> : akce.length === 0 && chybaNacteni ? null : akce.length === 0 ? (
         <div style={{ ...st.karta, padding: 14 }}>
           <b>Na dnešek nemáš v kalendáři žádnou akci.</b>
           <div style={st.m}>Příchod dole zapíše docházku bez zakázky. Zakázku můžeš vybrat v Docházce.</div>

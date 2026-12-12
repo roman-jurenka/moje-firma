@@ -94,7 +94,7 @@ export function isLikelyNetworkError(e) {
   if (typeof navigator !== "undefined" && navigator.onLine === false) return true;
   const msg = String(e.message || e).toLowerCase();
   return msg.includes("failed to fetch") || msg.includes("networkerror") || msg.includes("network request failed")
-    || msg.includes("load failed") || (e.name === "TypeError" && msg.includes("fetch"));
+    || msg.includes("load failed") || msg.includes("network connection was lost") || msg.includes("appears to be offline") || (e.name === "TypeError" && msg.includes("fetch"));
 }
 
 // Zkusí zápis rovnou; pokud selže na síti, uloží ho do fronty místo toho, aby

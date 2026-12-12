@@ -36,11 +36,13 @@ export const jeObrazekSoubor = (file) => !!file && (String(file.type || "").star
 // Vrátí uložený řádek contract_photos, při chybě vyhodí výjimku.
 // pripraveno = soubor už prošel pripravitSoubor (offline fronta)
 // podslozka = cesta uvnitř Dokumentů / Fotek při nahrání celé složky („Revize 2026/Fotky“)
-export async function nahratFotkuZakazky(puvodni, { slozka, contractId = null, prubehId = null, ticketId = null, kategorie = null, nahral = null, popis = null, poradi = 1, pripraveno = false, podslozka = "" }) {
+export async function nahratFotkuZakazky(puvodni, { slozka, contractId = null, prubehId = null, ticketId = null, kategorie = null, nahral = null, popis = null, poradi = 1, pripraveno = false, datum = null, stav = null, podslozka = "" }) {
   const obrazek = jeObrazekSoubor(puvodni);
   const file = pripraveno ? puvodni : await pripravitSoubor(puvodni, poradi);
   let url, storagePath, itemId = null;
-  if (isConnected() || await connectSharedAccount()) {
+  if (stav?.nahrano) {
+    ({ url, storagePath, itemId } = stav.nahrano); // soubor už nahraný je, chybí jen záznam
+  } else if (isConnected() || await connectSharedAccount()) {
     // dokumenty a předávací protokol (i jako fotka/sken) do Dokumentů, ostatní obrázky do Fotek
     const doDokumentu = !obrazek || ["Dokumenty", "Předávací protokol"].includes(kategorie);
     const pod = String(podslozka || "").split("/").map((x) => bezpecnyNazev(x).trim()).filter(Boolean).join("/");
@@ -54,8 +56,9 @@ export async function nahratFotkuZakazky(puvodni, { slozka, contractId = null, p
     url = supabase.storage.from("zakazky-fotky").getPublicUrl(path).data.publicUrl;
     storagePath = path;
   }
+  if (stav) stav.nahrano = { url, storagePath, itemId };
   const { data, error } = await supabase.from("contract_photos").insert({
-    contract_id: contractId, prubeh_id: prubehId, ticket_id: ticketId, date: new Date().toLocaleDateString("sv-SE"),
+    contract_id: contractId, prubeh_id: prubehId, ticket_id: ticketId, date: datum || new Date().toLocaleDateString("sv-SE"),
     url, storage_path: storagePath, item_id: itemId, category: kategorie, uploaded_by: nahral, description: popis || null,
   }).select().single();
   if (error) throw error;
