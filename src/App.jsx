@@ -1641,16 +1641,9 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
           <PracePruh todayRecord={todayRecord} onOtevrit={() => setRychle(true)} onFotky={() => setTab("fotoupload")} />
         )}
         {tab === "dashboard" && (currentUser?.role === "employee" || currentUser?.role === "hr"
-          ? <>
-            {myEmpId && <MujDen currentUser={currentUser} employees={zamestnanci} attendance={attendance} setAttendance={setAttendance} todayRecord={todayRecord} onPrichod={checkin} setTab={setTab}
-              onOtevritPrubeh={allowedTabs.includes("prubeh") ? (id) => { setPrubehInitialId(id); setTab("prubeh"); } : null}
-          otevritPrubehId={servisPrubehId} onOtevrenoZPrubehu={() => setServisPrubehId(null)} />}
-            <EmployeeDashboard
-              currentUser={currentUser} attendance={attendance} tasks={tasks} setTasks={setTasks}
-              employees={zamestnanci} toggleTask={toggleTaskGlobal} setTab={setTab}
-              setNotifications={setNotifications}
-            />
-            </>
+          ? <UvodZamestnance currentUser={currentUser} attendance={attendance} tasks={tasks} setTasks={setTasks} toggleTask={toggleTaskGlobal} setTab={setTab}
+              employees={zamestnanci} setAttendance={setAttendance} todayRecord={todayRecord} onPrichod={checkin}
+              onOtevritPrubeh={allowedTabs.includes("prubeh") ? (id) => { setPrubehInitialId(id); setTab("prubeh"); } : null} />
           : (!myEmpId || prehledFirmy) && <Dashboard
               customers={customers} deals={deals} tasks={tasks} invoices={invoices}
               products={products} employees={zamestnanci} projects={projects}
@@ -1762,7 +1755,8 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
           onZakaznikZalozen={(c) => setCustomers(prev => (prev.some(x => x.id === c.id) ? prev.map(x => (x.id === c.id ? { ...x, ...c, customerId: c.customer_id } : x)) : [...prev, { ...c, customerId: c.customer_id }]))}
           onZakazkaZalozena={(k) => setContracts(prev => [...prev, k])}
           onFakturaVystavena={(inv) => setInvoices(prev => [...prev, { ...inv, customerId: inv.customer_id }])}
-          onOtevritPrubeh={allowedTabs.includes("prubeh") ? (id) => { setPrubehInitialId(id); setTab("prubeh"); } : null} />}
+          onOtevritPrubeh={allowedTabs.includes("prubeh") ? (id) => { setPrubehInitialId(id); setTab("prubeh"); } : null}
+          otevritPrubehId={servisPrubehId} onOtevrenoZPrubehu={() => setServisPrubehId(null)} />}
 
         {tab === "hlaseni" && <HlaseniModule currentUser={currentUser} />}
 
@@ -1947,9 +1941,23 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
 
 // ─── DASHBOARD ZAMĚSTNANCE ───────────────────────────────────────────────────
 
-function EmployeeDashboard({ currentUser, attendance, tasks, setTasks, employees, toggleTask, setTab, setNotifications }) {
+// Úvodní stránka montéra a HR: jen Můj den, s vlastními úkoly a hodinami uvnitř.
+function UvodZamestnance({ currentUser, attendance, tasks, setTasks, toggleTask, setTab, ...mujDen }) {
+  const ukoly = <MojeUkoly currentUser={currentUser} tasks={tasks} setTasks={setTasks} toggleTask={toggleTask} setTab={setTab} />;
+  const hodiny = <MojeHodiny currentUser={currentUser} attendance={attendance} setTab={setTab} />;
+  if (currentUser?.employeeId) return <MujDen {...mujDen} currentUser={currentUser} attendance={attendance} setTab={setTab} ukolyKarta={ukoly} dole={hodiny} />;
+  return (
+    <div style={{ maxWidth: 640, margin: "0 auto", display: "flex", flexDirection: "column", gap: 10 }}>
+      <h1 style={S.h1}>Dobrý den, {(currentUser?.name || "").split(" ")[0]} 👋</h1>
+      {ukoly}
+      {hodiny}
+    </div>
+  );
+}
+
+// Úkoly zaměstnance na úvodní stránce (karta v Můj den, hned pod dnešní prací).
+function MojeUkoly({ currentUser, tasks, setTasks, toggleTask, setTab }) {
   const myName = currentUser?.name || "";
-  const emp = employees.find(e => e.name === myName) || {};
   const [newTask, setNewTask] = useState({ title: "", due: "", priority: "Střední" });
   const [addingTask, setAddingTask] = useState(false);
   const [taskSaving, setTaskSaving] = useState(false);
@@ -1971,36 +1979,6 @@ function EmployeeDashboard({ currentUser, attendance, tasks, setTasks, employees
     setTaskSaving(false);
   };
 
-  // Dovolená
-  const vacTotal = currentUser.vacationDays || 0;
-  const vacUsed  = currentUser.vacationUsed || 0;
-  const vacLeft  = vacTotal - vacUsed;
-  const vacPct   = vacTotal > 0 ? Math.round((vacUsed / vacTotal) * 100) : 0;
-
-  // Odpracováno tento měsíc
-  // Pozor: checkin/checkout jsou jen časy dne ("07:00"), datum záznamu je v
-  // poli date — porovnávat měsíc/týden proti checkinu byla chyba, proto se
-  // hodiny nikdy nespočítaly (žádný záznam tomu filtru neodpovídal).
-  const nowM = new Date().toISOString().slice(0, 7); // "2026-06"
-  const myAtt = attendance.filter(a =>
-    (a.employeeId === currentUser.employeeId || a.employee_id === currentUser.employeeId) &&
-    a.date?.startsWith(nowM) && a.checkout
-  );
-  const hoursThisMonth = myAtt.reduce((s, a) => s + Math.max(0, calcHours(a.checkin, a.checkout) - 1), 0);
-
-  // Odpracováno tento týden
-  const startOfWeek = (() => {
-    const d = new Date();
-    const day = d.getDay() || 7;
-    d.setDate(d.getDate() - day + 1);
-    return d.toISOString().slice(0, 10);
-  })();
-  const hoursThisWeek = myAtt.filter(a => a.date >= startOfWeek)
-    .reduce((s, a) => s + Math.max(0, calcHours(a.checkin, a.checkout) - 1), 0);
-
-  // Poslední záznamy docházky
-  const recentAtt = [...myAtt].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
-
   // Moje úkoly — seřazené podle termínu (nejnaléhavější nahoře), dřív v
   // náhodném pořadí (audit appky, bod 9).
   const myTasks = sortTasksByDue(tasks.filter(t =>
@@ -2012,108 +1990,111 @@ function EmployeeDashboard({ currentUser, attendance, tasks, setTasks, employees
     )
   )).slice(0, 5);
 
-  const fmtH = (h) => `${Math.floor(h)}h ${Math.round((h % 1) * 60)}m`;
+  return (
+    <div style={{ ...S.card, borderRadius: 16, padding: 14, textAlign: "left" }}>
+      <div style={{ fontWeight: 700, color: "#1A1A1A", marginBottom: 14, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <span>📋 Moje úkoly</span>
+        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+          <button style={{ ...S.btn(), padding: "5px 12px", fontSize: 12 }} onClick={() => setAddingTask(!addingTask)}>
+            {addingTask ? "✕" : "+ Přidat"}
+          </button>
+          <span style={{ color: "#0369a1", fontSize: 12, cursor: "pointer" }} onClick={() => setTab("tasks")}>Vše →</span>
+        </div>
+      </div>
+
+      {/* Formulář pro nový úkol */}
+      {addingTask && (
+        <div style={{ background: "#f8fafc", borderRadius: 10, padding: 14, marginBottom: 14 }}>
+          <input style={{ ...S.input, marginBottom: 8 }} placeholder="Název úkolu..."
+            value={newTask.title} onChange={e => setNewTask({ ...newTask, title: e.target.value })}
+            onKeyDown={e => e.key === "Enter" && saveQuickTask()} autoFocus />
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
+            <DatePicker value={newTask.due} onChange={v => setNewTask({ ...newTask, due: v })} placeholder="Termín (volitelné)" />
+            <select style={S.select} value={newTask.priority} onChange={e => setNewTask({ ...newTask, priority: e.target.value })}>
+              {["Vysoká","Střední","Nízká"].map(p => <option key={p}>{p}</option>)}
+            </select>
+          </div>
+          <div style={{ display: "flex", gap: 8 }}>
+            <button style={S.btn()} onClick={saveQuickTask} disabled={taskSaving}>
+              {taskSaving ? "⏳" : "Uložit úkol"}
+            </button>
+            <button style={S.btnGhost} onClick={() => setAddingTask(false)}>Zrušit</button>
+          </div>
+        </div>
+      )}
+
+      {myTasks.length === 0
+        ? <div style={{ color: "#334155", fontSize: 13 }}>Žádné otevřené úkoly ✓</div>
+        : myTasks.map(t => (
+          <div key={t.id} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
+            <input type="checkbox" checked={false} onChange={() => toggleTask(t.id)} aria-label={`Hotovo: ${t.title}`} style={{ accentColor: "#0369a1", flexShrink: 0, width: 20, height: 20 }} />
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: 14, color: "#1A1A1A" }}>{t.title}</div>
+              {t.due && (
+                <div style={{ fontSize: 12, color: isTaskOverdue(t) ? "#ef4444" : "#475569", fontWeight: isTaskOverdue(t) ? 700 : 400 }}>
+                  {isTaskOverdue(t) ? "⚠️" : "📅"} {fmtDateCz(t.due)}
+                </div>
+              )}
+            </div>
+            {t.priority && <span style={S.tag(PRIO_COLORS[t.priority] || "#475569")}>{t.priority}</span>}
+          </div>
+        ))
+      }
+    </div>
+  );
+}
+
+// Dovolená a odpracované hodiny v jednom řádku, pod tím rozbalovací poslední docházka.
+function MojeHodiny({ currentUser, attendance, setTab }) {
+  // Dovolená
+  const vacTotal = currentUser.vacationDays || 0;
+  const vacUsed  = currentUser.vacationUsed || 0;
+  const vacLeft  = vacTotal - vacUsed;
+
+  // Odpracováno tento měsíc
+  // Pozor: checkin/checkout jsou jen časy dne ("07:00"), datum záznamu je v
+  // poli date — porovnávat měsíc/týden proti checkinu byla chyba, proto se
+  // hodiny nikdy nespočítaly (žádný záznam tomu filtru neodpovídal).
+  const nowM = datumMistni(new Date()).slice(0, 7); // "2026-06"
+  const vsechnaMoje = attendance.filter(a =>
+    (a.employeeId === currentUser.employeeId || a.employee_id === currentUser.employeeId) && a.date && a.checkout
+  );
+  const myAtt = vsechnaMoje.filter(a => a.date.startsWith(nowM));
+  const hoursThisMonth = myAtt.reduce((s, a) => s + Math.max(0, calcHours(a.checkin, a.checkout) - 1), 0);
+
+  // Odpracováno tento týden
+  const startOfWeek = (() => {
+    const d = new Date();
+    const day = d.getDay() || 7;
+    d.setDate(d.getDate() - day + 1);
+    return datumMistni(d);
+  })();
+  const hoursThisWeek = vsechnaMoje.filter(a => a.date >= startOfWeek)
+    .reduce((s, a) => s + Math.max(0, calcHours(a.checkin, a.checkout) - 1), 0);
+
+  // Poslední záznamy docházky
+  const recentAtt = [...vsechnaMoje].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
+
+  const fmtH = (h) => `${Math.floor(h)} h${Math.round((h % 1) * 60) ? ` ${Math.round((h % 1) * 60)} min` : ""}`;
+  const polozky = [
+    ["Tento týden", fmtH(hoursThisWeek)],
+    ["Tento měsíc", fmtH(hoursThisMonth)],
+    ["Dovolená zbývá", `${vacLeft} z ${vacTotal} dní`],
+  ];
 
   return (
-    <>
-      <div style={S.header}>
-        <div>
-          <h1 style={S.h1}>Dobrý den, {myName.split(" ")[0]} 👋</h1>
-          <div style={{ color: "#475569", fontSize: 13 }}>{new Date().toLocaleDateString("cs-CZ", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</div>
-        </div>
+    <div style={{ ...S.card, borderRadius: 16, padding: 14, textAlign: "left" }}>
+      <div style={{ display: "flex", gap: 10 }}>
+        {polozky.map(([popis, hodnota]) => (
+          <div key={popis} style={{ flex: 1, minWidth: 0 }}>
+            <div style={{ fontSize: 12, color: "#5F6368" }}>{popis}</div>
+            <div style={{ fontSize: 16, fontWeight: 800, color: "#0E3B5E" }}>{hodnota}</div>
+          </div>
+        ))}
       </div>
-
-      {/* Hlavní karty */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 14, marginBottom: 24 }}>
-        {/* Dovolená */}
-        <div style={{ ...S.statCard("#34d399"), gridColumn: "span 1" }}>
-          <div style={S.statLabel}>🏖 Zbývající dovolená</div>
-          <div style={{ fontSize: 38, fontWeight: 900, color: "#34d399", lineHeight: 1.1 }}>{vacLeft}</div>
-          <div style={{ fontSize: 12, color: "#475569", marginTop: 2 }}>dní z {vacTotal} celkem</div>
-          <div style={{ marginTop: 10, background: "#e2e8f0", borderRadius: 6, height: 6, overflow: "hidden" }}>
-            <div style={{ width: `${vacPct}%`, background: "#34d399", height: "100%", borderRadius: 6, transition: "width 0.4s" }} />
-          </div>
-          <div style={{ fontSize: 11, color: "#334155", marginTop: 4 }}>Vyčerpáno {vacUsed} dní ({vacPct}%)</div>
-        </div>
-
-        {/* Hodiny tento měsíc */}
-        <div style={S.statCard("#0369a1")}>
-          <div style={S.statLabel}>📅 Odpracováno tento měsíc</div>
-          <div style={{ fontSize: 38, fontWeight: 900, color: "#0369a1", lineHeight: 1.1 }}>{Math.floor(hoursThisMonth)}</div>
-          <div style={{ fontSize: 12, color: "#475569", marginTop: 2 }}>hodin ({fmtH(hoursThisMonth)})</div>
-          <div style={{ fontSize: 11, color: "#334155", marginTop: 8 }}>{myAtt.length} směn tento měsíc</div>
-        </div>
-
-        {/* Hodiny tento týden */}
-        <div style={S.statCard("#3b82f6")}>
-          <div style={S.statLabel}>📆 Odpracováno tento týden</div>
-          <div style={{ fontSize: 38, fontWeight: 900, color: "#3b82f6", lineHeight: 1.1 }}>{Math.floor(hoursThisWeek)}</div>
-          <div style={{ fontSize: 12, color: "#475569", marginTop: 2 }}>hodin ({fmtH(hoursThisWeek)})</div>
-          <div style={{ fontSize: 11, color: "#334155", marginTop: 8 }}>
-            {myAtt.filter(a => a.date >= startOfWeek).length} směn tento týden
-          </div>
-        </div>
-      </div>
-
-      <div style={S.grid2}>
-        {/* Moje úkoly */}
-        <div style={S.card}>
-          <div style={{ fontWeight: 700, color: "#1A1A1A", marginBottom: 14, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span>📋 Moje úkoly</span>
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <button style={{ ...S.btn(), padding: "5px 12px", fontSize: 12 }} onClick={() => setAddingTask(!addingTask)}>
-                {addingTask ? "✕" : "+ Přidat"}
-              </button>
-              <span style={{ color: "#0369a1", fontSize: 12, cursor: "pointer" }} onClick={() => setTab("tasks")}>Vše →</span>
-            </div>
-          </div>
-
-          {/* Formulář pro nový úkol */}
-          {addingTask && (
-            <div style={{ background: "#f8fafc", borderRadius: 10, padding: 14, marginBottom: 14 }}>
-              <input style={{ ...S.input, marginBottom: 8 }} placeholder="Název úkolu..."
-                value={newTask.title} onChange={e => setNewTask({ ...newTask, title: e.target.value })}
-                onKeyDown={e => e.key === "Enter" && saveQuickTask()} autoFocus />
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 10 }}>
-                <DatePicker value={newTask.due} onChange={v => setNewTask({ ...newTask, due: v })} placeholder="Termín (volitelné)" />
-                <select style={S.select} value={newTask.priority} onChange={e => setNewTask({ ...newTask, priority: e.target.value })}>
-                  {["Vysoká","Střední","Nízká"].map(p => <option key={p}>{p}</option>)}
-                </select>
-              </div>
-              <div style={{ display: "flex", gap: 8 }}>
-                <button style={S.btn()} onClick={saveQuickTask} disabled={taskSaving}>
-                  {taskSaving ? "⏳" : "Uložit úkol"}
-                </button>
-                <button style={S.btnGhost} onClick={() => setAddingTask(false)}>Zrušit</button>
-              </div>
-            </div>
-          )}
-
-          {myTasks.length === 0
-            ? <div style={{ color: "#334155", fontSize: 13 }}>Žádné otevřené úkoly ✓</div>
-            : myTasks.map(t => (
-              <div key={t.id} style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 10 }}>
-                <input type="checkbox" checked={false} onChange={() => toggleTask(t.id)} style={{ accentColor: "#0369a1", flexShrink: 0 }} />
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontSize: 13, color: "#1A1A1A" }}>{t.title}</div>
-                  {t.due && (
-                    <div style={{ fontSize: 11, color: isTaskOverdue(t) ? "#ef4444" : "#475569", fontWeight: isTaskOverdue(t) ? 700 : 400 }}>
-                      {isTaskOverdue(t) ? "⚠️" : "📅"} {fmtDateCz(t.due)}
-                    </div>
-                  )}
-                </div>
-                {t.priority && <span style={S.tag(PRIO_COLORS[t.priority] || "#475569")}>{t.priority}</span>}
-              </div>
-            ))
-          }
-        </div>
-
-        {/* Poslední docházka */}
-        <div style={S.card}>
-          <div style={{ fontWeight: 700, color: "#1A1A1A", marginBottom: 14, display: "flex", justifyContent: "space-between" }}>
-            🕐 Poslední docházka
-            <span style={{ color: "#0369a1", fontSize: 12, cursor: "pointer" }} onClick={() => setTab("attendance")}>Vše →</span>
-          </div>
+      <details style={{ marginTop: 10, borderTop: "1px solid #F1F3F6", paddingTop: 8 }}>
+        <summary style={{ cursor: "pointer", fontSize: 13, fontWeight: 700, color: "#0369a1", padding: "4px 0" }}>Poslední docházka</summary>
+        <div style={{ marginTop: 8 }}>
           {recentAtt.length === 0
             ? <div style={{ color: "#334155", fontSize: 13 }}>Žádné záznamy</div>
             : recentAtt.map((a, i) => {
@@ -2132,9 +2113,10 @@ function EmployeeDashboard({ currentUser, attendance, tasks, setTasks, employees
               );
             })
           }
+          <button type="button" onClick={() => setTab("attendance")} style={{ background: "none", border: "none", padding: "6px 0", color: "#0369a1", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>Celá docházka →</button>
         </div>
-      </div>
-    </>
+      </details>
+    </div>
   );
 }
 
@@ -2239,7 +2221,7 @@ function Dashboard({ customers, deals, tasks, invoices, products, employees, pro
 
   const stats = [
     { label: "Zákazníci", value: customers.length, color: "#0369a1" },
-    { label: `Příjmy ${letos}`, value: fmtKc(fin.prijmy), color: "#34d399", sub: "zaplacené faktury" },
+    { label: `Příjmy ${letos}`, value: fmtKc(fin.prijmy), color: "#34d399", sub: "zaplacené faktury, bez DPH" },
     { label: `Náklady ${letos}`, value: fmtKc(fin.naklady), color: "#f87171", sub: `firemní ${fmtKc(fin.nakladyFirma)} · zakázky ${fmtKc(fin.nakladyZakazky)} · přijaté faktury ${fmtKc(fin.nakladyPrijate)}` },
     { label: `Zisk ${letos}`, value: fmtKc(fin.zisk), color: fin.zisk >= 0 ? "#34d399" : "#f87171", sub: `marže ${fin.marze} %${fin.prodejDL ? ` · vč. prodeje materiálu z dodacích listů ${fmtKc(fin.prodejDL)}` : ""} · stejně jako v Reportech` },
     { label: "Náklady tento měsíc", value: fmtKc(thisMonthCosts), color: "#f59e0b" },
@@ -2260,7 +2242,7 @@ function Dashboard({ customers, deals, tasks, invoices, products, employees, pro
         </button>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 12, marginBottom: 24 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,220px),1fr))", gap: 12, marginBottom: 24 }}>
         {stats.map(s => (
           <div key={s.label} style={S.statCard(s.color)}>
             <div style={S.statLabel}>{s.label}</div>
@@ -2325,7 +2307,7 @@ function Dashboard({ customers, deals, tasks, invoices, products, employees, pro
               <span style={{ color: "#0369a1", fontSize: 12, cursor: "pointer" }} onClick={() => setTab("invoices")}>Vše →</span>)}
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 12 }}>
               <div style={{ background: "#f8fafc", borderRadius: 8, padding: "8px 10px" }}>
-                <div style={{ fontSize: 11, color: "#475569" }}>Tržby tento měsíc</div>
+                <div style={{ fontSize: 11, color: "#475569" }}>Tržby tento měsíc (bez DPH)</div>
                 <div style={{ fontSize: 18, fontWeight: 700, color: "#1A1A1A" }}>{fmtKc(revenueByMonth[5])}</div>
               </div>
               <div style={{ background: "#f8fafc", borderRadius: 8, padding: "8px 10px" }}>
@@ -2526,7 +2508,7 @@ function Dashboard({ customers, deals, tasks, invoices, products, employees, pro
                   <div style={{ fontSize: 11, color: "#475569" }}>{cust?.name}</div>
                 </div>
                 <div style={{ textAlign: "right" }}>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: "#1A1A1A" }}>{fmtKc(inv.amount)}</div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: "#1A1A1A" }}>{fmtKc(getInvoicePaymentInfo(inv).toPay)}</div>
                   <span style={S.tag(INV_COLORS[inv.status])}>{inv.status}</span>
                 </div>
               </div>

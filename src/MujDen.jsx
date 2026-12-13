@@ -19,6 +19,11 @@ import { dovednost, naStarosti } from "./dovednosti.js";
 import JarvisNavrhy from "./JarvisNavrhy.jsx";
 
 const dnesIso = () => new Date().toLocaleDateString("sv-SE");
+const denSlovy = (iso) => {
+  const den = new Date(iso + "T00:00:00"), zitra = new Date(); zitra.setDate(zitra.getDate() + 1);
+  const datum = `${den.getDate()}. ${den.getMonth() + 1}.`;
+  return iso === zitra.toLocaleDateString("sv-SE") ? `Zítra ${datum}` : `Příště: ${den.toLocaleDateString("cs-CZ", { weekday: "long" })} ${datum}`;
+};
 const hm = (t) => String(t || "").slice(0, 5);
 const inicialy = (j) => String(j || "?").trim().split(/\s+/).map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 const POCASI = (k) => (k === 0 ? "☀️" : k <= 2 ? "🌤" : k === 3 ? "☁️" : k <= 48 ? "🌫" : k <= 67 ? "🌧" : k <= 77 ? "🌨" : k <= 82 ? "🌧" : k <= 86 ? "🌨" : "⛈");
@@ -27,12 +32,12 @@ const obecZAdresy = (a) => String(a || "").split(",").map((x) => x.replace(/\d{3
 // Přežije přepnutí obrazovky i znovunačtení dat (komponenta se při něm odpojí):
 // poslední načtený plán dne (ať jde fotit a odškrtávat i bez signálu) a fotky,
 // které server odmítl a čekají na ruční „Zkusit znovu“.
-const pamet = { klic: "", akce: null, nepovedene: [] };
+const pamet = { klic: "", akce: null, pristi: null, nepovedene: [] };
 const posluchaci = new Set();
 const setNepovedene = (v) => { pamet.nepovedene = v; posluchaci.forEach((fn) => fn(v)); };
 const FOTKY_VE_FRONTE = ["teren_fotka", "contract_photo"];
 
-export default function MujDen({ currentUser, employees = [], attendance = [], setAttendance, todayRecord, onPrichod, setTab, tasks = [], onToggleTask, onOtevritPrubeh }) {
+export default function MujDen({ currentUser, employees = [], attendance = [], setAttendance, todayRecord, onPrichod, setTab, tasks = [], onToggleTask, onOtevritPrubeh, ukolyKarta = null, dole = null }) {
   const mojeId = currentUser?.employeeId;
   const klicDne = `${mojeId}|${dnesIso()}`;
   const [chybaNacteni, setChybaNacteni] = useState("");
@@ -47,6 +52,7 @@ export default function MujDen({ currentUser, employees = [], attendance = [], s
     return () => window.removeEventListener("online", znovu);
   }, []);
   const [akce, setAkce] = useState(null);       // dnešní akce z kalendáře s načtenou zakázkou
+  const [pristi, setPristi] = useState(() => (pamet.klic === klicDne && pamet.pristi) || null); // nejbližší další den s prací { den, akce }
   const [otevrena, setOtevrena] = useState(null);
   const [zalozka, setZalozka] = useState({});
   const [pocasi, setPocasi] = useState(null);
@@ -102,6 +108,28 @@ export default function MujDen({ currentUser, employees = [], attendance = [], s
     return () => { zruseno = true; };
   }, [mojeId, klicDne, nacist]);
   useEffect(() => { if (akce?.length) { pamet.klic = klicDne; pamet.akce = akce; } }, [akce, klicDne]);
+
+  // Další pracovní den (zítra, jinak nejbližší do týdne), ať je večer jasné kam a s čím.
+  useEffect(() => {
+    if (!mojeId) return undefined;
+    let zruseno = false;
+    (async () => {
+      const za = new Date(); za.setDate(za.getDate() + 7);
+      const { data: dalsi, error } = await supabase.from("calendar_events").select("*").eq("employee_id", mojeId)
+        .gt("date", dnesIso()).lte("date", za.toLocaleDateString("sv-SE")).order("date").order("cas_od", { ascending: true, nullsFirst: true }).order("id");
+      if (error || zruseno) return; // bez signálu zůstane naposledy načtené
+      const den = dalsi?.[0]?.date, toho = (dalsi || []).filter((e) => e.date === den);
+      const prubehIds = [...new Set(toho.map((e) => e.prubeh_id).filter(Boolean))], contractIds = [...new Set(toho.map((e) => e.contract_id).filter(Boolean))];
+      const [{ data: pr }, { data: kon }] = await Promise.all([
+        prubehIds.length ? supabase.from("zakazky_prubeh").select("id, nazev, misto_adresa").in("id", prubehIds) : { data: [] },
+        contractIds.length ? supabase.from("contracts").select("id, name, address").in("id", contractIds) : { data: [] },
+      ]);
+      if (zruseno) return;
+      const vysledek = den ? { den, akce: toho.map((e) => ({ e, zak: (pr || []).find((z) => z.id === e.prubeh_id) || null, k: (kon || []).find((k) => k.id === e.contract_id) || null })) } : null;
+      pamet.pristi = vysledek; setPristi(vysledek);
+    })();
+    return () => { zruseno = true; };
+  }, [mojeId, klicDne, nacist]);
 
   // počasí dnes / zítra podle obce první zakázky (jinak Zábřeh)
   const obec = useMemo(() => {
@@ -253,7 +281,7 @@ export default function MujDen({ currentUser, employees = [], attendance = [], s
       `}</style>
       <input ref={fotoInput} type="file" accept="image/*" capture="environment" multiple style={{ display: "none" }} onChange={(e) => { const f = [...e.target.files]; e.target.value = ""; nahratFotky(f); }} />
 
-      <div style={st.m}>Dobré {d.getHours() < 10 ? "ráno" : d.getHours() < 18 ? "odpoledne" : "večer"}, {String(currentUser?.name || "").split(" ")[0]} 👋</div>
+      <div style={st.m}>{d.getHours() < 10 ? "Dobré ráno" : d.getHours() < 12 ? "Dobré dopoledne" : d.getHours() < 18 ? "Dobré odpoledne" : "Dobrý večer"}, {String(currentUser?.name || "").split(" ")[0]} 👋</div>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
         <b style={{ fontSize: 19, marginRight: "auto" }}>{d.toLocaleDateString("cs-CZ", { weekday: "long", day: "numeric", month: "numeric" }).replace(/^./, (c) => c.toUpperCase())}</b>
         {pocasi && <span style={{ ...st.chip, background: "#FFF8E1", color: "#8A5A00" }}>{pocasi.dnes.ikona} dnes {pocasi.dnes.max}°</span>}
@@ -371,7 +399,7 @@ export default function MujDen({ currentUser, employees = [], attendance = [], s
       })}
 
       {/* Moje úkoly z modulu Úkoly (i mimo zakázky): dnes a po termínu, pak bez termínu */}
-      {(() => {
+      {ukolyKarta || (() => {
         const dnesIso = new Date().toLocaleDateString("sv-SE");
         const moje = tasks.filter((t) => !t.done && t.assigned_to && t.assigned_to === currentUser?.name);
         const naDnes = moje.filter((t) => t.due && t.due <= dnesIso).sort((a, b) => String(a.due).localeCompare(String(b.due)));
@@ -399,6 +427,19 @@ export default function MujDen({ currentUser, employees = [], attendance = [], s
         );
       })()}
 
+      {pristi && (
+        <section aria-label="Další práce" style={{ ...st.karta, padding: "10px 12px" }}>
+          <b style={{ fontSize: 14 }}>{denSlovy(pristi.den)}</b>
+          {pristi.akce.map((a) => (
+            <div key={a.e.id} style={{ borderTop: "1px solid #F1F3F6", marginTop: 6, paddingTop: 6 }}>
+              <div style={{ fontWeight: 700, fontSize: 14 }}>{a.e.cas_od ? `${hm(a.e.cas_od)} · ` : ""}{nazevAkce(a)}</div>
+              <div style={st.m}>{[a.e.work_type, adresaAkce(a)].filter(Boolean).join(" · ")}</div>
+              {a.e.work_description && <div style={{ fontSize: 13, color: "#7C3F0B", marginTop: 2, whiteSpace: "pre-line" }}>{a.e.work_description}</div>}
+            </div>
+          ))}
+        </section>
+      )}
+
       <UkolyFazi ja={currentUser?.name} onOtevrit={onOtevritPrubeh} kompakt />
 
       {pocasi && (pocasi.zitra.dest >= 50 || pocasi.zitra.vitr >= 40) && (
@@ -406,6 +447,8 @@ export default function MujDen({ currentUser, employees = [], attendance = [], s
           {pocasi.zitra.ikona} Zítra {pocasi.zitra.max}° / {pocasi.zitra.min}°{pocasi.zitra.dest >= 50 ? ` · déšť ${pocasi.zitra.desOd ? `od ${pocasi.zitra.desOd}` : `(${pocasi.zitra.dest} %)`}` : ""}{pocasi.zitra.vitr >= 40 ? ` · vítr ${pocasi.zitra.vitr} km/h` : ""} ({pocasi.misto})
         </div>
       )}
+
+      {dole}
 
       {zprava && <div role="status" style={{ position: "fixed", left: 12, right: 12, bottom: "calc(140px + env(safe-area-inset-bottom))", zIndex: 146, background: "#1F2937", color: "#fff", borderRadius: 10, padding: "9px 12px", fontSize: 13, maxWidth: 520, margin: "0 auto" }}>{zprava}</div>}
 
