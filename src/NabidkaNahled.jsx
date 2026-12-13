@@ -163,15 +163,20 @@ const CSS = `
 .nb-krok img { width: 12mm; height: 12mm; display: block; margin: 0 auto 1mm; }
 .nb-krok-cislo { color: #E08A1E; font-weight: 700; font-size: 8pt; }
 .nb-sipka { width: 7mm; margin-top: 5.5mm; }
-.nb-cenabox { display: flex; justify-content: space-between; align-items: center; gap: 6mm; background: #F4F8FC; border: 1.5px solid #16324F; border-left: 5px solid #E08A1E; border-radius: 2mm; padding: 3.5mm 5mm; margin: 1mm 0 4mm; break-inside: avoid; page-break-inside: avoid; }
-.nb-cenabox-l { font-size: 9pt; color: #5B6472; line-height: 1.5; }
-.nb-cenabox-l b { color: #16324F; font-size: 10.5pt; }
-.nb-cenabox-tab { border-collapse: collapse; margin-left: auto; }
-.nb-cenabox-tab td { padding: 0.4mm 0 0.4mm 5mm; font-size: 9.5pt; color: #5B6472; white-space: nowrap; text-align: right; vertical-align: baseline; }
-.nb-cenabox-tab td:first-child { padding-left: 0; text-align: left; }
-.nb-cenabox-tab tr.nb-hl td { border-top: 1px solid #16324F; padding-top: 1.2mm; color: #16324F; font-weight: 700; font-size: 10.5pt; }
-.nb-cenabox-tab tr.nb-hl td:last-child { font-size: 18pt; line-height: 1.1; }
-.nb-cenabox-tab tr.nb-dotace td { color: #2F8F5B; }
+.nb-cenabox { border: 1.5px solid #16324F; border-radius: 2mm; overflow: hidden; margin: 1mm 0 4mm; break-inside: avoid; page-break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.nb-cb-hlava { display: flex; justify-content: space-between; align-items: center; gap: 4mm 6mm; flex-wrap: wrap; background: #16324F; color: #fff; padding: 3.5mm 5mm; }
+.nb-cb-popis { font-size: 9.5pt; color: #D7E3EE; }
+.nb-cb-ceny { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 4mm; white-space: nowrap; }
+.nb-cb-puvodni { font-size: 15pt; color: #D7E3EE; text-decoration: line-through; text-decoration-thickness: 2px; text-decoration-color: #FF8A7A; }
+.nb-cb-cena { font-size: 23pt; line-height: 1.2; font-weight: 700; }
+.nb-cb-cena.mensi { font-size: 16pt; }
+.nb-cb-vpravo { text-align: right; margin-left: auto; }
+.nb-cb-uspora { font-size: 11pt; font-weight: 700; color: #FFC875; white-space: nowrap; }
+.nb-cb-platby { display: flex; border-bottom: 1px solid #D9E1EA; }
+.nb-cb-platby > div { flex: 1 1 0; padding: 2.5mm 5mm; font-size: 9pt; color: #5B6472; line-height: 1.4; }
+.nb-cb-platby > div + div { border-left: 1px solid #D9E1EA; }
+.nb-cb-platby b { display: block; font-size: 13pt; color: #16324F; }
+.nb-cb-pata { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 0 6mm; background: #F4F8FC; padding: 2mm 5mm; font-size: 9pt; color: #5B6472; line-height: 1.5; }
 .nb-krok-ted { display: inline-block; margin-top: 1mm; font-size: 7pt; font-weight: 700; color: #fff; background: #E08A1E; border-radius: 2mm; padding: 0.3mm 1.8mm; }
 .nb-krok-dalsi { display: inline-block; margin-top: 1mm; font-size: 7pt; font-weight: 700; color: #16324F; border: 1px solid #16324F; border-radius: 2mm; padding: 0.2mm 1.8mm; }
 .nb-vyzva { background: #FFF7EC; border: 1.5px solid #E08A1E; border-radius: 2mm; padding: 2.5mm 5mm; margin-top: 2.5mm; break-inside: avoid; page-break-inside: avoid; }
@@ -203,8 +208,6 @@ const CSS = `
 .nb-eko-tab td.nb-eko-minus { color: #B42318; }
 .nb-eko-tab td.nb-eko-plus { color: #1F7A45; font-weight: 700; }
 .nb-eko-uver { margin-top: 3mm; }
-.nb-cenabox-tab tr.nb-puvodni td { color: #6B7480; font-size: 11pt; }
-.nb-cenabox-tab tr.nb-puvodni td:last-child { font-size: 14pt; font-weight: 700; text-decoration: line-through; text-decoration-thickness: 2px; text-decoration-color: #C0392B; }
 .nb-akce { display: flex; gap: 3mm; align-items: center; background: #FFF4E5; border: 1px solid #F1D9B5; border-radius: 2mm; padding: 2mm 4mm; margin: -2mm 0 4mm; font-size: 9.5pt; color: #5B3A0A; line-height: 1.35; break-inside: avoid; page-break-inside: avoid; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .nb-akce-ikona { font-size: 15pt; }
 .nb-realizace { break-inside: avoid; page-break-inside: avoid; }
@@ -1131,43 +1134,41 @@ export default function NabidkaNahled({
             </>
           )}
 
+          {/* Cena a platby: se slevou je původní cena přeškrtnutá a hned vedle cena po slevě.
+              U dotace je vpravo cena po dotaci. Pod tím kdy se kolik platí a cena bez DPH. */}
           <div className="nb-cenabox">
-            <div className="nb-cenabox-l">
-              <b>{texty.cenaNadpis || (texty.maUkony ? "Cena servisu" : "Cena rozšíření")}</b><br />
-              {platiDo ? <>Nabídka platí do {fmtDatum(platiDo)}</> : <>Platnost: {platnost || <Chybi co="platnost" />}</>}
-              {zalohaPct > 0 && <><br />Záloha {zalohaPct} % ({fmtKc(zalohaKc)} vč. DPH), zbytek po dokončení</>}
-              {specPodCenou && specPolozky.length > 0 && <><br />V ceně: <b style={{ fontSize: "inherit", color: "#8A5A14" }}>{pocetPolozek(specPolozky.length)}</b> — rozpis hned pod cenou</>}
+            <div className="nb-cb-hlava">
+              <div>
+                <div className="nb-cb-popis">{texty.cenaNadpis || (texty.maUkony ? "Cena servisu" : "Cena rozšíření")}{sleva ? " po slevě" : ""} s DPH</div>
+                <div className="nb-cb-ceny">
+                  {sleva && <span className="nb-cb-puvodni">{fmtKc(sleva.zakladS)}</span>}
+                  <span className={dotaceKc > 0 ? "nb-cb-cena mensi" : "nb-cb-cena"}>{fmtKc(cenaSDph)}</span>
+                </div>
+                {sleva && dotaceKc > 0 && <div className="nb-cb-uspora">Ušetříte {fmtKc(sleva.s)}</div>}
+              </div>
+              {dotaceKc > 0 ? (
+                <div className="nb-cb-vpravo">
+                  <div className="nb-cb-popis">Vaše cena po dotaci Nová zelená úsporám (− {fmtKc(dotaceKc)})</div>
+                  <div className="nb-cb-cena">{fmtKc(cenaSDph - dotaceKc)}</div>
+                </div>
+              ) : sleva ? (
+                <div className="nb-cb-vpravo">
+                  {sleva.popisek && !sleva.akceText && <div className="nb-cb-popis">{sleva.popisek}</div>}
+                  <div className="nb-cb-uspora">Ušetříte {fmtKc(sleva.s)}</div>
+                </div>
+              ) : null}
             </div>
-            {/* Stejné řádky u všech typů: bez DPH → DPH → s DPH (u dotace ještě
-                dotace a cena po dotaci). Zvýrazněná je částka, kterou zákazník platí. */}
-            <table className="nb-cenabox-tab">
-              <tbody>
-                {sleva?.akceText ? (
-                  <>
-                    <tr className="nb-puvodni"><td>Původní cena s DPH</td><td>{fmtKc(sleva.zakladS)}</td></tr>
-                    <tr><td>Cena{dotaceKc > 0 ? " díla" : ""} po akci bez DPH</td><td>{fmtKc(cenaBezDph)}</td></tr>
-                  </>
-                ) : sleva ? (
-                  <>
-                    <tr><td>Cena bez DPH</td><td>{fmtKc(sleva.zakladBez)}</td></tr>
-                    <tr className="nb-dotace"><td>{sleva.popisek}</td><td>− {fmtKc(sleva.bez)}</td></tr>
-                    <tr><td>Cena{dotaceKc > 0 ? " díla" : ""} po slevě bez DPH</td><td>{fmtKc(cenaBezDph)}</td></tr>
-                  </>
-                ) : (
-                  <tr><td>Cena{dotaceKc > 0 ? " díla" : ""} bez DPH</td><td>{fmtKc(cenaBezDph)}</td></tr>
-                )}
-                <tr><td>DPH {dphPct} %</td><td>{fmtKc(cenaSDph - cenaBezDph)}</td></tr>
-                {dotaceKc > 0 ? (
-                  <>
-                    <tr><td>Cena díla s DPH</td><td>{fmtKc(cenaSDph)}</td></tr>
-                    <tr className="nb-dotace"><td>Dotace Nová zelená úsporám</td><td>− {fmtKc(dotaceKc)}</td></tr>
-                    <tr className="nb-hl"><td>Vaše cena po dotaci</td><td>{fmtKc(cenaSDph - dotaceKc)}</td></tr>
-                  </>
-                ) : (
-                  <tr className="nb-hl"><td>Cena s DPH</td><td>{fmtKc(cenaSDph)}</td></tr>
-                )}
-              </tbody>
-            </table>
+            {zalohaPct > 0 && (
+              <div className="nb-cb-platby">
+                <div>{doplatekKc > 0 ? "1. " : ""}Záloha {zalohaPct} %<b>{fmtKc(zalohaKc)}</b>{zalohaKdy}</div>
+                {doplatekKc > 0 && <div>2. Doplatek {100 - zalohaPct} %<b>{fmtKc(doplatekKc)}</b>{doplatekKdy}</div>}
+              </div>
+            )}
+            <div className="nb-cb-pata">
+              <span>Bez DPH {fmtKc(cenaBezDph)} · DPH {dphPct} % {fmtKc(cenaSDph - cenaBezDph)}</span>
+              {specPodCenou && specPolozky.length > 0 && <span>V ceně {pocetPolozek(specPolozky.length)}, rozpis níže</span>}
+              <span>{platiDo ? <>Platí do {fmtDatum(platiDo)}</> : <>Platnost: {platnost || <Chybi co="platnost" />}</>}</span>
+            </div>
           </div>
           {sleva?.akceText && (
             <div className="nb-akce">
