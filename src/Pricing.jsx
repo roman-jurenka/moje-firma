@@ -1026,6 +1026,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
     onClearInitial?.();
   }, [initialQuoteId, quotes]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Během ukládání jsou tlačítka zpět vypnutá: doběhlé uložení by zavřený formulář otevřelo znovu jako novou nabídku.
   const closeQuote = () => { setUdajeOtevrene(null); setVolbaTypu(false); setReaVyber(false); setNakladOtevren(null); setActiveId(null); setData(null); setNahledOtevren(false); savedSnapshotRef.current = null; prubehRef.current = null; setNavrhInfo(null); };
 
   // ── Výpočty ──
@@ -1623,8 +1624,8 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
       <style>{NAB_CSS}</style>
       <div className="nab-lista">
         <div className="nab-radek">
-          {onZpetDoObchodu && <button type="button" className="nab-tl" aria-label="← Zpět do Obchodu" title="Zpět do případu v Obchodě" onClick={() => { if (confirmDiscardChanges()) { closeQuote(); onZpetDoObchodu(); } }}>←<span className="nab-jen-pc"> Obchod</span></button>}
-          <button type="button" className={onZpetDoObchodu ? "nab-tl nab-jen-pc" : "nab-tl"} aria-label="← Zpět na seznam" title="Zpět na seznam nabídek" onClick={() => { if (confirmDiscardChanges()) closeQuote(); }}>{onZpetDoObchodu ? "Seznam" : <>←<span className="nab-jen-pc"> Seznam</span></>}</button>
+          {onZpetDoObchodu && <button type="button" className="nab-tl" aria-label="← Zpět do Obchodu" disabled={saving} title="Zpět do případu v Obchodě" onClick={() => { if (confirmDiscardChanges()) { closeQuote(); onZpetDoObchodu(); } }}>←<span className="nab-jen-pc"> Obchod</span></button>}
+          <button type="button" className={onZpetDoObchodu ? "nab-tl nab-jen-pc" : "nab-tl"} aria-label="← Zpět na seznam" disabled={saving} title="Zpět na seznam nabídek" onClick={() => { if (confirmDiscardChanges()) closeQuote(); }}>{onZpetDoObchodu ? "Seznam" : <>←<span className="nab-jen-pc"> Seznam</span></>}</button>
           <div className="nab-nazev">
             <div className="nab-jmeno">{name || "Nová nabídka"}</div>
             <div className="nab-pod">{[
