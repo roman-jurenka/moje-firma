@@ -40,6 +40,7 @@ const FK_CSS = `
 .fk-listy button { border: none; background: none; padding: 12px 18px; min-height: 46px; font-size: 15px; font-weight: 700; color: #64748b; cursor: pointer; font-family: inherit; border-bottom: 3px solid transparent; white-space: nowrap; border-radius: 8px 8px 0 0; }
 .fk-listy button:hover { background: #f8fafc; color: #334155; }
 .fk-listy button.on { color: #075985; border-bottom-color: #0369a1; background: #f0f9ff; }
+.fk-shrnuti { margin-left: auto; align-self: center; padding: 0 4px 0 12px; font-size: 14px; font-weight: 700; color: #334155; white-space: nowrap; }
 .fk-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 72px 100px 78px 112px 112px 36px; gap: 10px; align-items: center; padding: 5px 16px; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
 .fk-head { padding: 9px 16px; font-size: 11px; font-weight: 700; color: #475569; letter-spacing: .4px; background: #fff; border-bottom: 1px solid #e2e8f0; }
 .fk-strecha { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 16px; background: #f8fafc; border-top: 1px solid #cbd5e1; border-bottom: 1px solid #f1f5f9; font-size: 14px; color: #0f172a; }
@@ -54,7 +55,16 @@ const FK_CSS = `
 .fk-wrap input[type="checkbox"] { width: 18px; height: 18px; accent-color: #0369a1; cursor: pointer; flex: none; }
 .fk-doplnit summary::marker { color: #64748b; }
 .fk-v { font-size: 18px; font-weight: 800; white-space: nowrap; }
-.fk-varovani { flex-basis: 100%; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 8px; padding: 6px 10px; font-size: 13px; font-weight: 700; }
+.fk-varovani { flex-basis: 100%; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 8px; padding: 4px 10px; font-size: 13px; font-weight: 600; }
+@media (min-width: 901px) and (max-width: 1320px) {
+  .fk-row { grid-template-columns: 92px minmax(0, 1fr) 62px 76px 74px 84px 84px 30px; gap: 8px; padding: 5px 12px; font-size: 13px; }
+  .fk-head { font-size: 10px; letter-spacing: 0; }
+  .fk-zak .fk-row { grid-template-columns: 110px minmax(0, 1fr) 62px 100px 100px 30px; }
+}
+@media (max-width: 1320px) {
+  .fk-lista { gap: 8px 12px; padding: 10px 14px; }
+  .fk-lista .fk-jen-siroka { display: none; }
+}
 @media (max-width: 900px) {
   .fk-row, .fk-zak .fk-row { grid-template-columns: 72px minmax(0, 1fr) 36px; row-gap: 6px; padding: 8px 12px; }
   .fk-row > .fk-lbl, .fk-row > .fk-pol { grid-column: 1 / -1; }
@@ -64,16 +74,16 @@ const FK_CSS = `
   .fk-soucty { width: 100%; justify-content: flex-end; }
 }
 @media (max-width: 768px) {
+  .fk-shrnuti { display: none; }
   .fk-lista { bottom: calc(66px + env(safe-area-inset-bottom)); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: end; padding: 8px 10px 8px 70px; gap: 6px 10px; }
-  .fk-lista .fk-li-mhide { display: none; }
+  .fk-lista .fk-li-mhide { display: none !important; }
   .fk-lista .fk-v { font-size: 16px !important; }
   .fk-lista .fk-l { font-size: 11px; }
   .fk-lista > div { text-align: left !important; min-width: 0; }
   .fk-lista .fk-varovani { grid-column: 1 / -1; }
-  .fk-lista .fk-dph { padding: 0 9px !important; white-space: nowrap; }
+  .fk-lista .fk-dph { padding: 0 7px !important; min-width: 44px !important; white-space: nowrap; }
 }
 `;
-const PRESET_NAZVY = { standard: "STANDARD", light: "LIGHT", basic: "BASIC", optimal: "OPTIMAL", premium: "PREMIUM", emobilita: "E-MOBILITA", servis: "SERVIS", custom: "Vlastní sestava" };
 const MIN_MARZE = 0.35; // pod touhle marží je potřeba schválení (dosavadní pravidlo)
 const SEKCE_VZHLED = {
   material: { nazev: "Materiál", popis: "Panely, konstrukce, střídač, baterie a řízení", bd: "#bae6fd", bg: "#e0f2fe", ik: "#0369a1", barva: "#075985", text: "#0c4a6e", pridat: "+ Přidat vlastní položku materiálu" },
@@ -200,7 +210,7 @@ function SyncCilovaCena({ cenaBezDph, cenaSDph, dphPct, naklad, aktualni, onSync
   return null;
 }
 
-export default function FveCalculator({ value, onChange, currentUser, onUseAsTarget, S, customerName, quoteName, jobType, onSave, cenaVNabidce, slevaNabidky, cisloNabidky, vystaveno, customerAddress, customerEmail, odeslane, onOdeslano, uZakaznika, onUZakaznika, poznamky, onPoznamky, otevritNabidku, autoKoncept, onAutoKoncept, onOtevritPostu }) {
+export default function FveCalculator({ value, onChange, currentUser, onUseAsTarget, S, customerName, quoteName, jobType, onSave, cenaVNabidce, slevaNabidky, cisloNabidky, vystaveno, customerAddress, customerEmail, odeslane, onOdeslano, uZakaznika, poznamky, onPoznamky, otevritNabidku, autoKoncept, onAutoKoncept, onOtevritPostu, onNahled, onSleva, onRozsireni }) {
   const cfg = value || vychoziKalkulace(jobType);
   const set = (patch) => onChange("elmr" in patch ? srovnejElmr({ ...cfg, ...patch }) : { ...cfg, ...patch });
   // Řádky dalších střech mají klíč „panel@id“ / „konstrukce@id“, ostatní jsou přímo v cfg.
@@ -237,11 +247,10 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
   const [newNezahrnuto, setNewNezahrnuto] = useState("");
   const [doplnitOtevreno, setDoplnitOtevreno] = useState(null); // null = podle toho, jestli něco chybí
   const adresaVyplnena = !!String(cfg.adresaInstalace || customerAddress || "").trim();
+  const doplnitVidet = doplnitOtevreno ?? !adresaVyplnena;
   // Režim „U zákazníka“: schová náklady, marže a provize (obrazovka jde ukázat
   // zákazníkovi). Nepoužité řádky (0 ks, „Bez …“) jsou schované, dokud se neukážou.
-  const [uZakLokalne, setUZakLokalne] = useState(false);
-  const uZak = uZakaznika ?? uZakLokalne;
-  const setUZak = onUZakaznika || setUZakLokalne;
+  const uZak = !!uZakaznika;
   const [ukazNepouzite, setUkazNepouzite] = useState({});
   const isAdmin = currentUser?.role === "admin";
 
@@ -596,7 +605,7 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
       <div className="fk-pol" style={{ minWidth: 0 }}>{polozka}</div>
       <div>{mnozstvi}</div>
       <div className="fk-num fk-int" style={{ color: "#475569" }}>{fmtKc(n)}</div>
-      <div className="fk-num fk-int">{marzeBunka || <span style={{ color: "#64748b" }} title="Společná marže">{pctTxt(frac)}</span>}</div>
+      <div className="fk-num fk-int">{marzeBunka || <span style={{ color: "#64748b" }} title="Společná přirážka">{pctTxt(frac)}</span>}</div>
       <div className="fk-num fk-mhide" style={{ fontWeight: 700 }}>{fmtKc(n * (1 + frac))}</div>
       <div className="fk-num" style={{ fontWeight: 700, color: "#075985" }}>{fmtKc(n * (1 + frac) * kDph)}</div>
       <div>{akce}</div>
@@ -605,8 +614,8 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
   const hlavickaSloupcu = (c1, c2, q) => (
     <div className="fk-row fk-head">
       <span className="fk-lbl">{c1}</span><span className="fk-pol">{c2}</span><span style={{ textAlign: "center" }}>{q}</span>
-      <span className="fk-num fk-int">NÁKLAD</span><span className="fk-num fk-int">MARŽE</span>
-      <span className="fk-num fk-mhide">{uZak ? "BEZ DPH" : "S MARŽÍ"}</span><span className="fk-num">S DPH {dphPct} %</span><span />
+      <span className="fk-num fk-int">NÁKLAD</span><span className="fk-num fk-int">PŘIRÁŽKA</span>
+      <span className="fk-num fk-mhide">BEZ DPH</span><span className="fk-num">S DPH {dphPct} %</span><span />
     </div>
   );
   const pocetInput = (label, value, onChangeVal) => (
@@ -649,8 +658,8 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
       mnozstvi: pocetInput(`Množství – ${nazev}`, c.qty, (v) => setItem(key, { qty: v })),
       marzeBunka: (
         <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-          <input type="number" min="0" max="100" step="1" aria-label={`Marže – ${nazev}`} placeholder={String(Math.round(marze * 100))}
-            title="Vlastní marže řádku — prázdné = společná marže"
+          <input type="number" min="0" max="100" step="1" aria-label={`Přirážka – ${nazev}`} placeholder={String(Math.round(marze * 100))}
+            title="Vlastní přirážka řádku — prázdné = společná přirážka"
             style={{ ...inpS, width: 50, textAlign: "right", padding: "4px 6px", fontSize: 13, color: prepsano ? "#0369a1" : "#64748b", fontWeight: prepsano ? 700 : 400, borderColor: prepsano ? "#0369a1" : undefined }}
             value={c.marzeOverride ?? ""} onChange={(e) => setItem(key, { marzeOverride: e.target.value })} />
           <span style={{ fontSize: 12, color: "#64748b" }}>%</span>
@@ -748,25 +757,12 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
   return (
     <div style={{ ...S.card, textAlign: "left" }} className={uZak ? "fk-wrap fk-zak" : "fk-wrap"}>
       <style>{FK_CSS}</style>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap", marginBottom: 14 }}>
-        <div>
-          <div style={{ fontWeight: 800, fontSize: 18, color: "#1A1A1A" }}>☀️ Kalkulačka FVE</div>
-          <div style={{ fontSize: 13, color: "#475569", marginTop: 2 }}>{[PRESET_NAZVY[cfg.preset] || "Vlastní sestava", vykonFve > 0 ? `${(Math.round(vykonFve * 100) / 100).toLocaleString("cs-CZ")} kWp` : null, bateriKwh > 0 ? `${(Math.round(bateriKwh * 100) / 100).toLocaleString("cs-CZ")} kWh` : null, cfg.dotaceOn ? "s dotací" : "bez dotace"].filter(Boolean).join(" · ")}</div>
-        </div>
-        <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-          <button type="button" aria-pressed={uZak} onClick={() => setUZak(!uZak)} title="Schová náklady, marže a provize — obrazovku jde ukázat zákazníkovi"
-            style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 44, padding: "0 14px", borderRadius: 10, border: `1px solid ${uZak ? "#93c5fd" : "#cbd5e1"}`, background: uZak ? "#eff6ff" : "#fff", color: uZak ? "#1e3a8a" : "#334155", fontWeight: 700, fontSize: 13, cursor: "pointer", fontFamily: "inherit" }}>
-            <span aria-hidden="true" style={{ width: 34, height: 20, borderRadius: 10, background: uZak ? "#0369a1" : "#cbd5e1", display: "flex", alignItems: "center", padding: 2, boxSizing: "border-box", justifyContent: uZak ? "flex-end" : "flex-start" }}><span style={{ width: 16, height: 16, borderRadius: "50%", background: "#fff" }} /></span>
-            <span style={{ textAlign: "left", lineHeight: 1.2 }}>Režim „U zákazníka“{uZak && <span style={{ display: "block", fontSize: 11, fontWeight: 500 }}>náklady a marže skryté</span>}</span>
-          </button>
-        </div>
-      </div>
-
       <div className="fk-listy" role="tablist">
         {[["konfigurator", "🧮 Konfigurátor"], maNahled && ["nabidka", "📝 Nabídka"], onPoznamky && !uZak && ["poznamky", `🗒️ Poznámky${String(poznamky || "").trim() ? " •" : ""}`], isAdmin && !uZak && ["cenik", "⚙️ Ceník"]].filter(Boolean).map(([k, t]) => (
           <button key={k} type="button" role="tab" aria-selected={list === k} className={list === k ? "on" : ""}
             onClick={() => { setList(k); window.scrollTo({ top: 0, behavior: "smooth" }); }}>{t}</button>
         ))}
+        <span className="fk-shrnuti">{[vykonFve > 0 ? `${(Math.round(vykonFve * 100) / 100).toLocaleString("cs-CZ")} kWp` : null, bateriKwh > 0 ? `${(Math.round(bateriKwh * 100) / 100).toLocaleString("cs-CZ")} kWh` : null, uZak ? "náklady skryté" : null].filter(Boolean).join(" · ")}</span>
       </div>
 
       {list === "konfigurator" && (<>
@@ -881,7 +877,7 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
       <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "flex-end", marginBottom: 14 }}>
         <div style={{ flex: "2 1 180px" }}>
         <label style={S.label}>Sestava</label>
-        <select style={{ ...S.select, width: "100%", marginBottom: 0 }} value={cfg.preset} onChange={(e) => onChange(applyPreset(cfg, e.target.value))}>
+        <select style={{ ...S.select, width: "100%", marginBottom: 0 }} value={cfg.preset} aria-label="Sestava" onChange={(e) => (e.target.value === "rozsireni" ? onRozsireni(cfg) : onChange(applyPreset(cfg, e.target.value)))}>
           <option value="custom">Vlastní sestava</option>
           <option value="standard">STANDARD (14× AIKO 490, 2× Force H3)</option>
           <option value="light">LIGHT</option>
@@ -890,6 +886,7 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
           <option value="premium">PREMIUM</option>
           <option value="emobilita">E-MOBILITA</option>
           <option value="servis">SERVIS (úpravy stávající instalace)</option>
+          {onRozsireni && <option value="rozsireni">Jen baterie / rozšíření stávající FVE…</option>}
         </select>
         </div>
         <div>
@@ -915,17 +912,18 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
             </div>
           </>
         )}
+        <div>
+          <label style={S.label} htmlFor="fk-doplnit">Do nabídky</label>
+          <button id="fk-doplnit" type="button" aria-expanded={doplnitVidet} onClick={() => setDoplnitOtevreno(!doplnitVidet)} title="Adresa instalace a co je / není v ceně"
+            style={{ height: 44, padding: "0 12px", borderRadius: 8, border: `1px solid ${adresaVyplnena ? "#cbd5e1" : "#f59e0b"}`, background: adresaVyplnena ? "#fff" : "#fffbeb", color: adresaVyplnena ? "#334155" : "#92400e", fontSize: 14, fontWeight: 600, cursor: "pointer", fontFamily: "inherit", whiteSpace: "nowrap" }}>
+            {adresaVyplnena ? `v ceně ${cfg.zahrnutoItems.filter((x) => x.checked && !jeStaraBackupOdrazka(x)).length + (backupOdrazka ? 1 : 0)} · není ${cfg.nezahrnutoItems.filter((x) => x.checked).length}` : "⚠️ chybí adresa"} {doplnitVidet ? "▴" : "▾"}
+          </button>
+        </div>
       </div>
 
-      {/* Údaje jen pro text nabídky — sbalené, rozbalí se samy, když něco chybí */}
-      <details className="fk-doplnit" open={doplnitOtevreno ?? !adresaVyplnena} onToggle={(e) => setDoplnitOtevreno(e.currentTarget.open)}
-        style={{ background: adresaVyplnena ? "#f8fafc" : "#fffbeb", border: `1px solid ${adresaVyplnena ? "#e2e8f0" : "#fcd34d"}`, borderRadius: 10, padding: "10px 14px", marginBottom: 16 }}>
-        <summary style={{ cursor: "pointer", fontWeight: 700, fontSize: 14, color: "#1A1A1A", listStyle: "revert", minHeight: 28, display: "list-item" }}>
-          📝 Doplnit do nabídky{" "}
-          <span style={{ fontWeight: 500, fontSize: 13, color: adresaVyplnena ? "#15803d" : "#b45309" }}>
-            {adresaVyplnena ? "✓ adresa instalace" : "⚠️ chybí adresa instalace"} · v ceně {cfg.zahrnutoItems.filter((x) => x.checked && !jeStaraBackupOdrazka(x)).length + (backupOdrazka ? 1 : 0)} položek · není v ceně {cfg.nezahrnutoItems.filter((x) => x.checked).length}
-          </span>
-        </summary>
+      {/* Údaje jen pro text nabídky — otevřou se tlačítkem „Do nabídky“, samy jen když chybí adresa */}
+      {doplnitVidet && (
+      <div style={{ background: adresaVyplnena ? "#f8fafc" : "#fffbeb", border: `1px solid ${adresaVyplnena ? "#e2e8f0" : "#fcd34d"}`, borderRadius: 10, padding: "10px 14px", marginBottom: 16 }} onFocus={() => setDoplnitOtevreno(true)}>
         <div style={{ fontSize: 12, color: "#475569", margin: "8px 0 10px" }}>Nepočítají se, jen se vypíšou do nabídky pro zákazníka. Text odrážky upravíš kliknutím na něj, zaškrtnutím ji zapneš/vypneš, ✕ ji smaže.</div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3,1fr)", gap: 10 }}>
           <div><label style={S.label}>Číslo obchodního případu</label><input style={S.input} placeholder="RJ-26-08-0001" value={cfg.cisloOP} onChange={(e) => set({ cisloOP: e.target.value })} /></div>
@@ -968,7 +966,8 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
             </div>
           </div>
         </div>
-      </details>
+      </div>
+      )}
 
       {!uZak && naklad > 0 && (
         <div style={{ marginBottom: 16 }}>
@@ -1077,9 +1076,8 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
       <div className="fk-lista">
         {!uZak && jobType !== "SRV" && (
           <>
-            <div className="fk-li-mhide"><span className="fk-l">Náklad</span><span className="fk-v" style={{ color: "#b91c1c" }}>{fmtKc(naklad)}</span></div>
             <div>
-              <label className="fk-l" htmlFor="fk-marze">Marže</label>
+              <label className="fk-l" htmlFor="fk-marze" title="Přirážka k nákladu">Přirážka</label>
               <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
                 <input id="fk-marze" type="number" min="0" max="200" step="1" value={Math.round(marze * 1000) / 10}
                   onChange={(e) => set({ marze: e.target.value === "" ? 0 : Number(e.target.value) / 100 })}
@@ -1087,7 +1085,7 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
                 <span style={{ fontWeight: 700, color: "#475569" }}>%</span>
               </span>
             </div>
-            <div className="fk-li-mhide"><span className="fk-l">Marže v Kč</span><span className="fk-v" style={{ color: nizkaMarze ? "#b91c1c" : "#15803d" }}>{fmtKc(marzeKc)}</span></div>
+            <div className="fk-li-mhide"><span className="fk-l">Zisk{slevaNahledu ? " po slevě" : ""}</span><span className="fk-v">{fmtKc(slevaNahledu ? slevaNahledu.poBez - naklad : marzeKc)}</span></div>
           </>
         )}
         <div className={jobType === "SRV" ? undefined : "fk-li-mhide"}><span className="fk-l">{jobType === "SRV" ? "Cena servisu bez DPH" : "Cena bez DPH"}</span><span className="fk-v" style={{ color: "#075985" }}>{fmtKc(cenaNabidkyBezDphFinal)}</span></div>
@@ -1108,7 +1106,7 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
         </div>
         <div className="fk-li-mhide" style={{ flexGrow: 1 }} />
         <div style={{ textAlign: "right" }}>
-          <span className="fk-l">Cena s DPH{jobType !== "SRV" && <span className="fk-li-mhide" style={{ color: "#64748b" }}> (zaokr. na tisíce)</span>}</span>
+          <span className="fk-l">Cena s DPH{jobType !== "SRV" && <span className="fk-li-mhide fk-jen-siroka" style={{ color: "#64748b" }}> (zaokr. na tisíce)</span>}</span>
           {slevaNahledu && <span className="fk-l" style={{ textDecoration: "line-through", textDecorationThickness: 2, textDecorationColor: "#dc2626", color: "#64748b", fontSize: 17, fontWeight: 700 }}>{fmtKc(cenaNabidkySDph)}</span>}
           <span className="fk-v" style={{ fontSize: 22 }}>{fmtKc(slevaNahledu ? slevaNahledu.poS : cenaNabidkySDph)}</span>
           {slevaNahledu && <span className="fk-l" style={{ color: "#c2410c", fontWeight: 700 }}>{slevaNahledu.popisek} −{fmtKc(slevaNahledu.s)}</span>}
@@ -1119,8 +1117,14 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
             <span className="fk-v" style={{ fontSize: 22, color: "#166534" }}>{fmtKc(cenaPoDotaci)}</span>
           </div>
         )}
+        {(onNahled || (onSleva && !uZak)) && (
+          <div className="fk-li-mhide" style={{ display: "flex", gap: 8 }}>
+            {onSleva && !uZak && <button type="button" className="fk-jen-siroka" style={{ ...S.btnGhost, height: 44, padding: "0 14px" }} title="Dodatečná sleva z hotové ceny" onClick={onSleva}>Sleva</button>}
+            {onNahled && <button type="button" style={{ ...S.btnGhost, height: 44, padding: "0 14px" }} title="Nabídka, jak ji uvidí zákazník" onClick={onNahled}>📝 Náhled</button>}
+          </div>
+        )}
         {!uZak && jobType !== "SRV" && nizkaMarze && (
-          <div className="fk-varovani" role="alert">⚠️ Marže {pctTxt(marze)} je pod {Math.round(MIN_MARZE * 100)} % — je potřeba schválit u Romana.</div>
+          <div className="fk-varovani" role="alert">⚠️ Přirážka {pctTxt(marze)} je pod {Math.round(MIN_MARZE * 100)} % — musí schválit Roman.</div>
         )}
         {![12, 21, 0].includes(dphPct) && (
           <div className="fk-varovani">Sazba DPH {dphPct} % se už nepoužívá — zvol 12 % (rodinné domy) nebo 21 %.</div>

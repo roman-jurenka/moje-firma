@@ -159,6 +159,15 @@ export function vychoziSluzba(jobType) {
   };
 }
 
+// „Jen baterie / rozšíření stávající FVE“: kalkulace rozšíření, ze které zůstane
+// zvolená baterie s BMS, přirážka, DPH a adresa. Panely, střídač, práce a služby
+// jsou na nule — doplní se, co se opravdu přidává.
+export function rozsireniZKalkulace(cfg) {
+  const { baterie, bms, marze, dph, adresaInstalace, cisloOP } = cfg || {};
+  const zachovat = Object.fromEntries(Object.entries({ baterie, bms, marze, dph, adresaInstalace, cisloOP }).filter(([, v]) => v !== undefined));
+  return { ...vychoziSluzba("FVR"), preset: "custom", ...zachovat };
+}
+
 // S čím se otevře kalkulace nové nabídky, do které ještě nikdo nesáhl
 export const vychoziKalkulace = (jobType) => (jobType === "FVR" || jobType === "SRV" ? vychoziSluzba(jobType)
   : jobType === "FVE" ? { ...applyPreset(PRAZDNA_FVE(), "standard"), dotaceOn: false, svcDotace: 0 } : PRAZDNA_FVE());

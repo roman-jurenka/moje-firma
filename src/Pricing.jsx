@@ -4,7 +4,7 @@ import { supabase } from "./supabase.js";
 import FveCalculator from "./FveCalculator.jsx";
 import ReaKalkulacka from "./ReaKalkulacka.jsx";
 import { vypocetRea, prevzitPravidla, REA_FIRMY_KEY } from "./reaVypocet.js";
-import { vychoziKalkulace } from "./fvePresets.js";
+import { vychoziKalkulace, rozsireniZKalkulace } from "./fvePresets.js";
 import NabidkaNahled from "./NabidkaNahled.jsx";
 import NabidkaZHovoru from "./NabidkaZHovoru.jsx";
 import { textyNabidky, seznamyPodleTypu } from "./nabidkaTexty.js";
@@ -107,6 +107,31 @@ function marzeNabidky(d, naklad) {
   if (z.cilovaCena !== "" && z.cilovaCena != null && naklad > 0) return Math.round((Number(z.cilovaCena) / naklad - 1) * 10000) / 100;
   return VYCHOZI_MARZE;
 }
+// Hlavička nabídky; na užší obrazovce jen ikony, na mobilu je název na vlastním řádku.
+const NAB_CSS = `
+.nab-lista { position: sticky; top: var(--horni-lista, 0px); z-index: 20; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 8px 12px; margin-bottom: 12px; box-shadow: 0 4px 12px rgba(15,23,42,.06); text-align: left; }
+.nab-radek { display: flex; align-items: center; gap: 8px; }
+.nab-ceny { margin-top: 8px; gap: 6px 14px; flex-wrap: wrap; font-size: 13px; color: #475569; }
+.nab-nazev { flex: 1 1 0; min-width: 0; padding: 0 4px; }
+.nab-jmeno { font-size: 17px; font-weight: 800; color: #0f172a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nab-pod { font-size: 12px; color: #475569; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nab-tl { min-height: 44px; min-width: 44px; padding: 0 12px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; color: #334155; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; flex: none; }
+.nab-tl:hover { background: #f8fafc; }
+.nab-tl.on { background: #eff6ff; border-color: #93c5fd; color: #1e3a8a; }
+.nab-tl.nab-ulozit { background: #15803d; border-color: #15803d; color: #fff; }
+.nab-tl:disabled { opacity: .7; cursor: default; }
+.nab-krok { min-height: 36px; border: 1px solid #e2e8f0; background: #f8fafc; color: #334155; border-radius: 8px; padding: 0 12px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+@media (max-width: 1000px) { .nab-tl .nab-jen-pc { display: none; } .nab-tl { padding: 0 10px; } }
+@media (max-width: 768px) {
+  .nab-lista .nab-jen-pc { display: none !important; }
+  .nab-radek { gap: 6px; flex-wrap: wrap; }
+  .nab-nazev { order: -1; flex: 1 0 100%; padding: 0; }
+  .nab-jmeno { font-size: 15px; }
+  .nab-ulozit { margin-left: auto; }
+  .nab-ceny { justify-content: space-between; }
+}
+`;
+
 // ─── Způsob nacenění ────────────────────────────────────────────────────────
 // kalkulace — cenu dává kalkulačka (FVE, servis, pravidla firmy u REA)
 // naklad    — interní nacenění (náklad) + marže v %
@@ -569,6 +594,8 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
   const [nahledOtevren, setNahledOtevren] = useState(false);
   // Režim „U zákazníka“ z kalkulačky FVE — schová i souhrn nákladů a marže pod ní.
   const [uZakaznika, setUZakaznika] = useState(false);
+  // Údaje nabídky (název, typ, zákazník, stav): null = otevřené, jen když něco chybí
+  const [udajeOtevrene, setUdajeOtevrene] = useState(null);
   // Krátká potvrzovací hláška nahoře (uloženo, odesláno, zkopírováno…).
   const [hlaska, setHlaska] = useState(null);
   const hlaskaTimer = useRef(null);
@@ -855,6 +882,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
     setType(ty);
     setData(normalized);
     setNahledOtevren(false);
+    setUdajeOtevrene(null);
     setUpravaMarze(null);
     savedSnapshotRef.current = JSON.stringify({ name: q.name, customerId: cId, status: st, type: ty, data: normalized });
   };
@@ -890,6 +918,13 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
     const obsah = data && (data.fve || data.rea || (data.interni?.radky || []).length || (data.zakaznik?.sekce || []).length);
     if (type && obsah && !window.confirm("Změnou typu se přepne kalkulace a výpočet ceny. Zadaná data zůstanou uložená v nabídce, ale nemusí se použít. Pokračovat?")) return;
     setType(novy);
+  };
+
+  // Výběr sestavy „Jen baterie / rozšíření“ u nové FVE → typ FVR s prázdnou sestavou a zvolenou baterií
+  const prepnoutNaRozsireni = (fve) => {
+    if (!window.confirm("Přepnout na rozšíření stávající FVE? Zůstane baterie s BMS, přirážka a DPH. Panely, střídač, práce a služby se vynulují.")) return;
+    setType("FVR");
+    setData((d) => ({ ...d, fve: rozsireniZKalkulace(fve) }));
   };
 
   // „Nacenit“ z Obchodu: nová nabídka předvyplněná ze zakázky; po prvním
@@ -975,7 +1010,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
     onClearInitial?.();
   }, [initialQuoteId, quotes]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const closeQuote = () => { setVolbaTypu(false); setReaVyber(false); setNakladOtevren(null); setActiveId(null); setData(null); setNahledOtevren(false); savedSnapshotRef.current = null; prubehRef.current = null; setNavrhInfo(null); };
+  const closeQuote = () => { setUdajeOtevrene(null); setVolbaTypu(false); setReaVyber(false); setNakladOtevren(null); setActiveId(null); setData(null); setNahledOtevren(false); savedSnapshotRef.current = null; prubehRef.current = null; setNavrhInfo(null); };
 
   // ── Výpočty ──
   const sazbaMd = data?.interni?.sazbaMd || 0;
@@ -1561,57 +1596,79 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
   };
   const naKrok = (id) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
   const nakladOtevreno = nakladOtevren ?? !(kalkulacni || pevna);
+  const fveKalk = ["FVE", "FVR", "FVO", "SRV"].includes(type);
+  const udajeVidet = udajeOtevrene ?? !(name && type && customerId);
   const kotva = { scrollMarginTop: "calc(var(--horni-lista, 0px) + 120px)" };
   return (
     <div style={S.app}>
       {hlaskaEl}
       {vykresliOdCeka(odCeka.filter((p) => p.quote_id === activeId))}
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 14 }}>
-        {onZpetDoObchodu && <button onClick={() => { if (confirmDiscardChanges()) { closeQuote(); onZpetDoObchodu(); } }} style={{ ...S.btn(), padding: "6px 14px" }}>← Zpět do Obchodu</button>}
-        <button onClick={() => { if (confirmDiscardChanges()) closeQuote(); }} style={{ ...S.btnGhost, padding: "6px 14px" }}>← Zpět na seznam</button>
-      </div>
-      {navrhInfo && (
-        <div style={{ background: "#f0f9ff", border: "1px solid #bae6fd", borderRadius: 10, padding: "8px 14px", marginBottom: 12, fontSize: 13, lineHeight: 1.45, textAlign: "left", display: "flex", gap: "4px 16px", flexWrap: "wrap", alignItems: "baseline" }}>
-          <span title={activeId ? "Hodnota zakázky se v Obchodě počítá z této nabídky." : "Po uložení se nabídka se zakázkou sama propojí."}>
-            🔗 <b>{navrhInfo.zakazka}</b> <span style={{ color: "#475569" }}>· {activeId ? "propojeno s Obchodem" : "propojí se po uložení"}</span>
-          </span>
-          {navrhInfo.info?.length > 0 && (
-            <span style={{ color: "#334155" }}>📝 {navrhInfo.info.join(" · ")}</span>
+      {/* HLAVIČKA: zpět, název, uložit — drží se nahoře. U kalkulačky FVE je cena v liště dole, jinde tady. */}
+      <style>{NAB_CSS}</style>
+      <div className="nab-lista">
+        <div className="nab-radek">
+          {onZpetDoObchodu && <button type="button" className="nab-tl" aria-label="← Zpět do Obchodu" title="Zpět do případu v Obchodě" onClick={() => { if (confirmDiscardChanges()) { closeQuote(); onZpetDoObchodu(); } }}>←<span className="nab-jen-pc"> Obchod</span></button>}
+          <button type="button" className={onZpetDoObchodu ? "nab-tl nab-jen-pc" : "nab-tl"} aria-label="← Zpět na seznam" title="Zpět na seznam nabídek" onClick={() => { if (confirmDiscardChanges()) closeQuote(); }}>{onZpetDoObchodu ? "Seznam" : <>←<span className="nab-jen-pc"> Seznam</span></>}</button>
+          <div className="nab-nazev">
+            <div className="nab-jmeno">{name || "Nová nabídka"}</div>
+            <div className="nab-pod">{[
+              customers.find((c) => c.id === Number(customerId))?.name || "bez zákazníka", type, status,
+              navrhInfo && (activeId ? "propojeno s Obchodem" : "propojí se po uložení"),
+            ].filter(Boolean).join(" · ")}</div>
+          </div>
+          <button type="button" className="nab-tl" aria-expanded={udajeVidet} aria-label="Údaje nabídky" title="Název, typ, zákazník a stav nabídky" onClick={() => setUdajeOtevrene(!udajeVidet)}>✏️<span className="nab-jen-pc"> Údaje</span></button>
+          {fveKalk && (
+            <button type="button" className={uZakaznika ? "nab-tl on" : "nab-tl"} aria-pressed={uZakaznika} aria-label="Režim U zákazníka" title="Schová náklady, přirážku a provize — obrazovku jde ukázat zákazníkovi" onClick={() => setUZakaznika(!uZakaznika)}>👁<span className="nab-jen-pc"> U zákazníka</span></button>
           )}
+          <button type="button" className="nab-tl nab-ulozit" onClick={save} disabled={saving}>{saving ? "Ukládám…" : "💾 Uložit"}</button>
+        </div>
+        {!fveKalk && (
+          <div className="nab-radek nab-ceny">
+            <span className="nab-jen-pc">Přirážka <b style={{ color: marze >= 0 ? "#15803d" : "#dc2626" }}>{marzePct != null ? `${String(marzePct).replace(".", ",")} %` : "—"}</b></span>
+            <span className="nab-jen-pc">Bez DPH <b style={{ color: "#0369a1" }}>{fmtKc(cenaBezFinal)}</b></span>
+            <span>S DPH <b style={{ color: "#0f172a", fontSize: 16 }}>{fmtKc(cenaSFinal)}</b></span>
+            <nav className="nab-jen-pc" aria-label="Kroky nabídky" style={{ display: "flex", gap: 4, marginLeft: "auto" }}>
+              {[["nab-vypocet", "Výpočet"], ["nab-naklad", "Náš náklad"], ["nab-zakaznik", "Pro zákazníka"], activeId && ["nab-historie", "Historie"]].filter(Boolean).map(([id, t]) => (
+                <button key={id} type="button" className="nab-krok" onClick={() => naKrok(id)}>{t}</button>
+              ))}
+            </nav>
+            <button type="button" className="nab-krok" onClick={otevritNahled}>📝 Náhled<span className="nab-jen-pc"> pro zákazníka</span></button>
+          </div>
+        )}
+      </div>
+
+      {!customerId && (
+        <div style={{ background: "#fffbeb", border: "1px solid #fcd34d", borderRadius: 8, padding: "8px 12px", fontSize: 13, color: "#92400e", textAlign: "left", marginBottom: 12 }}>
+          ⚠️ Nabídka nemá zákazníka — v nabídce pak chybí jméno a adresa a e-mail se nepředvyplní. Vyber ho v Údajích{navrhInfo ? " (zakázka v Obchodě zákazníka propojeného nemá)" : ""}.
         </div>
       )}
-
-      <div style={{ ...S.card, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, textAlign: "left" }}>
-        <div><label style={S.label}>Název nabídky</label><input style={S.input} value={name} onChange={e => setName(e.target.value)} placeholder="např. FVE Novák 9kWp" /></div>
+      {udajeVidet && (
+      <div onFocus={() => setUdajeOtevrene(true)} style={{ ...S.card, display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 12, textAlign: "left" }}>
+        <div><label style={S.label} htmlFor="nab-u-nazev">Název nabídky</label><input id="nab-u-nazev" style={S.input} value={name} onChange={e => setName(e.target.value)} placeholder="např. FVE Novák 9kWp" /></div>
         <div>
-          <label style={S.label}>Typ zakázky</label>
-          <select style={S.select} value={type} onChange={e => zmenitTyp(e.target.value)}>
+          <label style={S.label} htmlFor="nab-u-typ">Typ zakázky</label>
+          <select id="nab-u-typ" style={S.select} value={type} onChange={e => zmenitTyp(e.target.value)}>
             <option value="">— nezadáno —</option>
             {JOB_TYPES.map(t => <option key={t.id} value={t.id}>{t.label}</option>)}
           </select>
         </div>
         <div>
-          <label style={S.label}>Zákazník</label>
-          <select style={{ ...S.select, ...(customerId ? {} : { border: "1px solid #f59e0b", background: "#fffbeb" }) }} value={customerId} onChange={e => setCustomerId(e.target.value)}>
+          <label style={S.label} htmlFor="nab-u-zakaznik">Zákazník</label>
+          <select id="nab-u-zakaznik" style={{ ...S.select, ...(customerId ? {} : { border: "1px solid #f59e0b", background: "#fffbeb" }) }} value={customerId} onChange={e => setCustomerId(e.target.value)}>
             <option value="">— bez zákazníka —</option>
             {customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>
         <div>
-          <label style={S.label}>Stav</label>
-          <select style={S.select} value={status} onChange={e => setStatus(e.target.value)}>
+          <label style={S.label} htmlFor="nab-u-stav">Stav</label>
+          <select id="nab-u-stav" style={S.select} value={status} onChange={e => setStatus(e.target.value)}>
             {["Návrh", "Odesláno", "Schváleno", "Zamítnuto"].map(s => <option key={s} value={s}>{s}</option>)}
           </select>
         </div>
-        {!customerId && (
-          <div style={{ gridColumn: "1 / -1", background: "#fffbeb", border: "1px solid #fcd34d", borderRadius: 8, padding: "6px 10px", fontSize: 12, color: "#92400e", textAlign: "left" }}>
-            ⚠️ Nabídka nemá zákazníka — v nabídce pak chybí jméno a adresa a e-mail se nepředvyplní. Vyber ho výš{navrhInfo ? " (zakázka v Obchodě zákazníka propojeného nemá)" : ""}.
-          </div>
-        )}
       </div>
+      )}
 
-      {/* Na mobilu se v liště drží jen cena s DPH a tlačítka, ať nezabere půl obrazovky */}
-      <style>{"@media (max-width: 768px) { .nab-lista .nab-jen-pc { display: none !important; } }"}</style>
+      {zpusobyTypu(type).length > 1 && (
       <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 10 }}>
           <span style={{ fontSize: 12, color: "#64748b", fontWeight: 700 }}>Způsob nacenění</span>
           <span role="radiogroup" aria-label="Způsob nacenění" style={{ display: "inline-flex", border: "1px solid #cbd5e1", borderRadius: 8, overflow: "hidden" }}>
@@ -1624,21 +1681,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
             ))}
           </span>
       </div>
-      {/* LIŠTA: cena, náhled, uložit + kroky — drží se nahoře */}
-      <div className="nab-lista" style={{ position: "sticky", top: "var(--horni-lista, 0px)", zIndex: 20, background: "#fff", border: "1px solid #e2e8f0", borderRadius: 12, padding: "8px 12px", marginBottom: 14, boxShadow: "0 4px 12px rgba(15,23,42,.06)", display: "flex", flexDirection: "column", gap: 6 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
-          {!(uZakaznika && kalkulacni) && <span className="nab-jen-pc" style={{ fontSize: 13, color: "#475569" }}>Marže <b style={{ color: marze >= 0 ? "#16a34a" : "#dc2626" }}>{marzePct != null ? `${String(marzePct).replace(".", ",")} %` : "—"}</b></span>}
-          <span className="nab-jen-pc" style={{ fontSize: 13, color: "#475569" }}>Bez DPH <b style={{ color: "#0369a1" }}>{fmtKc(cenaBezFinal)}</b></span>
-          <span style={{ fontSize: 13, color: "#475569", marginRight: "auto" }}>S DPH <b style={{ color: "#0f172a", fontSize: 15 }}>{fmtKc(cenaSFinal)}</b></span>
-          <button type="button" style={{ ...S.btnGhost, padding: "5px 12px", fontSize: 12 }} onClick={otevritNahled}>📝 Náhled<span className="nab-jen-pc"> pro zákazníka</span></button>
-          <button type="button" style={{ ...S.btn("#16a34a"), padding: "6px 14px", fontSize: 13 }} onClick={save} disabled={saving}>{saving ? "Ukládám…" : "💾 Uložit"}</button>
-        </div>
-        <nav className="nab-jen-pc" aria-label="Kroky nabídky" style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-          {[["nab-vypocet", "1 Výpočet"], !nakladZKalkulace && ["nab-naklad", "2 Náš náklad"], ["nab-zakaznik", "3 Pro zákazníka"], activeId && ["nab-historie", "4 Historie"]].filter(Boolean).map(([id, t]) => (
-            <button key={id} type="button" onClick={() => naKrok(id)} style={{ border: "1px solid #e2e8f0", background: "#f8fafc", color: "#334155", borderRadius: 8, padding: "3px 10px", fontSize: 12, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>{t}</button>
-          ))}
-        </nav>
-      </div>
+      )}
 
       <div id="nab-vypocet" style={kotva} />
       {/* VERZE NABÍDKY — klient chce víc variant (jiná baterie, bez wallboxu…) */}
@@ -1704,8 +1747,10 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
           onOdeslano={oznacitOdeslano}
           jobType={type}
           uZakaznika={uZakaznika}
-          onUZakaznika={setUZakaznika}
           onSave={save}
+          onNahled={otevritNahled}
+          onSleva={() => naKrok("nab-zakaznik")}
+          onRozsireni={type === "FVE" ? prepnoutNaRozsireni : undefined}
           cenaVNabidce={data.zakaznik}
           slevaNabidky={data.zakaznik.sleva}
           onUseAsTarget={({ cenaBezDph, cenaSDph: sDphKalk, dphPct: dphKalk, naklad }) => setData({ ...data, zakaznik: {
