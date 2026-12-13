@@ -87,6 +87,33 @@ const CSS = `
 .nb-nadpis { font-size: 20pt; font-weight: 700; color: #16324F; margin: 0 0 1mm; }
 .nb-nadpis-maly { font-size: 9pt; font-weight: 700; letter-spacing: 0.12em; color: #B9690F; margin: 0 0 1mm; }
 .nb-titul { font-size: 19pt; font-weight: 700; line-height: 1.15; color: #16324F; margin: 0 0 1.5mm; }
+.nb-titul em { font-style: normal; color: #1F7A45; }
+.nb-celo { display: grid; grid-template-columns: minmax(0, 1fr) 62mm; gap: 7mm; align-items: start; margin: 0 0 4mm; break-inside: avoid; page-break-inside: avoid; }
+.nb-celo .nb-titul { font-size: 22pt; }
+.nb-celo .nb-podnadpis { border-bottom: 0; padding-bottom: 0; margin-bottom: 2.5mm; }
+.nb-celo .nb-meta { margin-bottom: 0; }
+.nb-celo-foto { margin: 0; border-radius: 2mm; overflow: hidden; background: #16324F; }
+.nb-celo-foto img { display: block; width: 100%; height: 40mm; object-fit: cover; }
+.nb-celo-foto figcaption { color: #fff; font-size: 8.5pt; padding: 1mm 3mm; }
+.nb-prinos.nb-zelene { margin-bottom: 4mm; }
+.nb-prinos.nb-zelene > div { background: #EAF6EE; padding: 2mm 4mm; }
+.nb-prinos.nb-zelene b { font-size: 16pt; line-height: 1.2; color: #1F7A45; }
+.nb-prinos.nb-zelene span { font-size: 9pt; letter-spacing: 0; color: #36505F; }
+.nb-ozvete { display: flex; justify-content: space-between; align-items: center; gap: 6mm; background: #B85C00; color: #fff; border-radius: 2mm; padding: 2.8mm 5mm; margin: 0 0 4mm; line-height: 1.35; break-inside: avoid; page-break-inside: avoid; }
+.nb-ozvete b { display: block; font-size: 13pt; }
+.nb-ozvete .nb-oz-jmeno { color: #fff; margin: 0; }
+.nb-ozvete .nb-oz-kontakt { color: #fff; margin: 0; }
+.nb-ozvete-kdo { text-align: right; white-space: nowrap; }
+.nb-postup-celo { margin-bottom: 4mm; break-inside: avoid; page-break-inside: avoid; }
+.nb-postup-celo .nb-h { margin: 0 0 2mm; }
+.nb-postup-celo .nb-kroky { margin-top: 0; }
+.nb-postup-celo .nb-krok { width: 31mm; font-size: 8.5pt; line-height: 1.25; }
+.nb-postup-celo .nb-krok img { width: 9mm; height: 9mm; margin-bottom: 0.5mm; }
+.nb-postup-celo .nb-sipka { width: 5mm; margin-top: 4mm; }
+.nb-celo-akce { padding: 1.3mm 4mm; }
+.nb-celo-akce br { display: none; }
+.nb-celo-akce b { margin-right: 2mm; }
+.nb-celo-akce .nb-akce-ikona { font-size: 12pt; }
 .nb-coresi { margin: 0 0 3mm; text-align: justify; }
 .nb-prinos { display: flex; gap: 3mm; margin: 0 0 4mm; break-inside: avoid; page-break-inside: avoid; }
 .nb-prinos > div { flex: 1; background: #F4F8FC; border-radius: 2mm; padding: 2mm 3mm; }
@@ -373,7 +400,7 @@ const STRANKOVANI = `function nbStrankuj(tisk){
 
 // Text, který jde přepsat kliknutím přímo v náhledu. Prázdná hodnota =
 // použije se předvyplněný text; "↺ původní" vrátí předvyplnění.
-function Upravitelne({ hodnota, vychozi, zaklad, onZmena, className, placeholder }) {
+function Upravitelne({ hodnota, vychozi, zaklad, onZmena, className, placeholder, zvyraznit = "" }) {
   const text = hodnota ?? vychozi ?? "";
   // ručně upravený text vznikl z jiného předvyplnění (např. se mezitím
   // změnily úkony nebo přidávané komponenty) → může už nesedět
@@ -389,7 +416,7 @@ function Upravitelne({ hodnota, vychozi, zaklad, onZmena, className, placeholder
           const t = e.currentTarget.innerText.replace(/\s+\n/g, "\n").trim();
           if (t !== text) onZmena(t === (vychozi ?? "") ? undefined : t);
         }}
-      >{text}</span>
+      >{zvyraznit && text.includes(zvyraznit) ? <>{text.slice(0, text.indexOf(zvyraznit))}<em>{zvyraznit}</em>{text.slice(text.indexOf(zvyraznit) + zvyraznit.length)}</> : text}</span>
       {hodnota !== undefined && hodnota !== vychozi && vychozi !== undefined && (
         <button className="nb-reset" title="Vrátit předvyplněný text" onClick={() => onZmena(undefined)}>↺ původní</button>
       )}
@@ -415,6 +442,14 @@ const ODBORNOST = [
   "Certifikace Elektromontér fotovoltaických systémů (26-014-H)",
   "Certifikace Montér dobíjecích stanic pro elektromobily (26-036-H)",
 ];
+
+// Fotka vlastní realizace na první stranu podle typu zakázky a střechy
+const fotkaNaCelo = (typ, specRadky) => {
+  if (typ === "FVO") return REALIZACE[3];
+  return (specRadky || []).some((r) => /konstrukce/i.test(r.label) && /rovn/i.test(r.hodnota || "")) ? REALIZACE[0] : REALIZACE[1];
+};
+// „10 let (dle technického listu)“ → „10 let“
+const jenLeta = (v) => String(v || "").match(/\d+\s*(let|roky|rok|r\.)/i)?.[0] || "";
 
 const Chybi = ({ co }) => <span className="nb-chybi">doplnit: {co}</span>;
 
@@ -843,6 +878,78 @@ export default function NabidkaNahled({
     ["ODHAD NÁVRATNOSTI", String(u.prinosNavratnost ?? "").trim() || (ekoVNabidce ? fmtRoky(eko.navratnost, ekoP.roky) : "")],
   ].filter(([, v]) => v) : [];
 
+  // ── První strana nabídky elektrárny: úspora v nadpisu, fotka, tři jistoty a výzva ──
+  // Úspora do nadpisu: ručně vyplněná („28 000 Kč / rok“), jinak z ekonomiky. Bez ní zůstává obecný nadpis.
+  const rucniUspora = String(u.prinosUspora ?? "").trim();
+  const usporaRok = rucniUspora
+    ? (/rok|ročně/i.test(rucniUspora) && !/[–-]\s*\d/.test(rucniUspora) ? Number((rucniUspora.match(/\d[\d\s]*/)?.[0] || "").replace(/\s/g, "")) || 0 : 0)
+    : ekoVNabidce ? eko.uspora1 : 0;
+  const usporaText = typ === "FVE" && usporaRok >= 1000 ? `${(Math.floor(usporaRok / 1000) * 1000).toLocaleString("cs-CZ")}\u00a0Kč ročně`.replace(/\s(?=\d)/g, "\u00a0") : "";
+  const titulVychozi = usporaText ? `Ušetřete zhruba ${usporaText} za elektřinu` : texty.nadpisVysledek;
+  const dlazdice = [
+    usporaRok >= 1000 ? [`${(Math.round(usporaRok / 120) * 10).toLocaleString("cs-CZ")} Kč`, "odhad úspory za měsíc"] : prinosy.some(([l]) => /ÚSPORY/.test(l)) ? [prinosy.find(([l]) => /ÚSPORY/.test(l))[1], "odhad úspory"] : null,
+    prinosy.some(([l]) => /NÁVRATNOSTI/.test(l)) ? [prinosy.find(([l]) => /NÁVRATNOSTI/.test(l))[1].replace(/(,\d+) let$/, "$1 roku"), "odhad návratnosti"] : null,
+    prinosy.some(([l]) => /SPOTŘEBA/.test(l)) ? [prinosy.find(([l]) => /SPOTŘEBA/.test(l))[1], "vyrobené energie využijete doma"] : null,
+  ].filter(Boolean);
+  // Jistoty jen z toho, co v téhle nabídce opravdu je; zbytek doplní obecné důvody.
+  const vCene = (re) => zahrnuto.some((x) => re.test(x));
+  const maPripojeni = vCene(/připojení/i) && !nezahrnuto.some((x) => /připojení/i.test(x)), maRevizi = vCene(/reviz/i);
+  const zaruka = (k) => { const z = zarukyNavic.find((x) => x.k === k); return z ? jenLeta(u[k] ?? z.hodnota) : ""; };
+  const zaruky = [["střídač", zaruka("zarukaStridac")], ["baterie", zaruka("zarukaBaterie")], ["výkon panelů", zaruka("zarukaPanelyVykon")]].filter(([, v]) => v);
+  const jistotyCelo = [
+    zalohaPct > 0 && doplatekKc > 0 && /předáv|dokončen/i.test(doplatekKdy) && { nadpis: "Doplatek až nakonec", text: `Zbývajících ${100 - zalohaPct} % platíte až ${doplatekKdy}.` },
+    maPripojeni && maRevizi && { nadpis: "Papíry vyřídíme my", text: "Připojení k síti, revizi i protokoly." },
+    zaruky.length > 0 && { nadpis: "Dlouhé záruky", text: `${zaruky.map(([co, let_]) => `${co} ${let_}`).join(", ").replace(/^./, (c) => c.toUpperCase())}.` },
+  ].filter(Boolean);
+  for (const d of duvera) if (jistotyCelo.length < 3 && !jistotyCelo.some((x) => x.nadpis === d.nadpis)) jistotyCelo.push(d);
+  const slevaDo = sleva?.platiDo ? fmtDatum(zIso(sleva.platiDo)) : "";
+  const foto = maPrinos ? fotkaNaCelo(typ, texty.specRadky) : null;
+  // číslo a jednotka se nerozdělí na dva řádky
+  const podnadpisVychozi = texty.podnadpis?.replace(/(\d) (kW)/g, "$1\u00a0$2");
+  const hlavickaNabidky = (
+    <>
+      {texty.nadpisVysledek ? (
+        <>
+          <div className="nb-nadpis-maly">{String(texty.nadpis || "").toUpperCase()}</div>
+          <Upravitelne className="nb-titul" hodnota={u.titul} vychozi={titulVychozi} zaklad={u.titul_zaklad} onZmena={upravText("titul", titulVychozi)} zvyraznit={usporaText} />
+        </>
+      ) : <div className="nb-nadpis">{texty.nadpis}</div>}
+      <Upravitelne className="nb-podnadpis" hodnota={u.podnadpis} vychozi={podnadpisVychozi} zaklad={u.podnadpis_zaklad?.replace(/(\d) (kW)/g, "$1\u00a0$2")} onZmena={upravText("podnadpis", podnadpisVychozi)} />
+      <div className="nb-meta">
+        <div>
+          Nabídka č. <b>{cisloNabidky || <Chybi co="číslo se přidělí při uložení" />}</b>
+          {" · "}Vystaveno {fmtDatum(datumVystaveni)}
+          {platiDo && <> · Platí do <b>{fmtDatum(platiDo)}</b></>}
+          {texty.metaNavic ? <> · {texty.metaNavic}</> : null}
+        </div>
+        <div>
+          {customerName ? <>Pro: <b>{customerName}</b> · </> : ""}
+          {texty.mistoLabel || "Místo instalace"}: {adresaInstalace || <Chybi co="adresa" />}
+        </div>
+      </div>
+    </>
+  );
+  const blokPostup = (
+    <div className={maPrinos ? "nb-sekce nb-drzet nb-postup-celo" : "nb-sekce"}>
+      <div className="nb-h">{texty.nadpisPostup}</div>
+      <div className="nb-kroky">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <div key={n} style={{ display: "contents" }}>
+            <div className="nb-krok">
+              <img src={`/nabidka/krok${n}.png`} alt="" />
+              <div className="nb-krok-cislo">KROK {n}</div>
+              <div>{n === 1 && prohlidkaCeka ? "Prohlídka – domluvíme" : texty[`krok${n}`]}</div>
+              {n === (texty.krokHotovo || 0) && !prohlidkaCeka && <div className="nb-krok-hotovo">HOTOVO</div>}
+              {n === (texty.krokTed || 3) && <div className="nb-krok-ted">JSTE ZDE</div>}
+              {n === (texty.krokTed || 3) + 1 && <div className="nb-krok-dalsi">DALŠÍ KROK</div>}
+            </div>
+            {n < 5 && <img className="nb-sipka" src="/nabidka/sipka.png" alt="→" />}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+
   return (
     <div style={{ marginTop: 16 }}>
       <style>{CSS}</style>
@@ -1099,38 +1206,35 @@ export default function NabidkaNahled({
       <div ref={stranka} className="nb-page nb-edit">
         <div className="nb-hlavicka"><img src="/nabidka/hlavicka.png" alt="Jurenka Elektro" /></div>
         <div className="nb-obsah">
-          {texty.nadpisVysledek ? (
+          {maPrinos ? (
             <>
-              <div className="nb-nadpis-maly">{String(texty.nadpis || "").toUpperCase()}</div>
-              <Upravitelne className="nb-titul" hodnota={u.titul} vychozi={texty.nadpisVysledek} zaklad={u.titul_zaklad} onZmena={upravText("titul", texty.nadpisVysledek)} />
+              <div className="nb-celo">
+                <div>{hlavickaNabidky}</div>
+                <figure className="nb-celo-foto"><img src={foto.foto} alt={foto.alt} /><figcaption>Naše realizace · {foto.misto}</figcaption></figure>
+              </div>
+              {/* co klient řeší jen u starších nabídek, kde je vyplněné */}
+              {String(u.coResi ?? "").trim() && <Upravitelne className="nb-coresi" hodnota={u.coResi} vychozi="" onZmena={(v) => nastav({ coResi: v || undefined })} />}
+              {u.uvod !== undefined && <Upravitelne className="nb-p" hodnota={u.uvod} vychozi={uvodVychozi} zaklad={u.uvod_zaklad} onZmena={upravText("uvod", uvodVychozi)} />}
+              <Upravitelne className="nb-poznamka" hodnota={u.poznamka} vychozi={poznamkaVychozi || ""} placeholder="＋ Klikni a doplň vlastní poznámku pro zákazníka — prázdné se netiskne"
+                onZmena={(v) => nastav({ poznamka: v || undefined })} />
+              {dlazdice.length > 0 && (
+                <>
+                  <div className="nb-prinos nb-zelene">{dlazdice.map(([v, l]) => <div key={l}><b>{v}</b><span>{l}</span></div>)}</div>
+                  <div className="nb-prinos-pozn">Orientační výpočet{String(u.prinosPredpoklady ?? "").trim() ? ` — vychází z: ${String(u.prinosPredpoklady).trim()}` : ekoVNabidce ? ", podrobně v části Ekonomika elektrárny" : " podle předpokladů z návrhu"}. Skutečnost závisí na počasí a spotřebě domácnosti, nejde o zaručený výsledek.</div>
+                </>
+              )}
             </>
-          ) : <div className="nb-nadpis">{texty.nadpis}</div>}
-          <Upravitelne className="nb-podnadpis" hodnota={u.podnadpis} vychozi={texty.podnadpis} zaklad={u.podnadpis_zaklad} onZmena={upravText("podnadpis", texty.podnadpis)} />
-          <div className="nb-meta">
-            <div>
-              Nabídka č. <b>{cisloNabidky || <Chybi co="číslo se přidělí při uložení" />}</b>
-              {" · "}Vystaveno {fmtDatum(datumVystaveni)}
-              {platiDo && <> · Platí do <b>{fmtDatum(platiDo)}</b></>}
-              {texty.metaNavic ? <> · {texty.metaNavic}</> : null}
-            </div>
-            <div>
-              {customerName ? <>Pro: <b>{customerName}</b> · </> : ""}
-              {texty.mistoLabel || "Místo instalace"}: {adresaInstalace || <Chybi co="adresa" />}
-            </div>
-          </div>
-
-          <p className="nb-p">Dobrý den,</p>
-          <Upravitelne className="nb-coresi" hodnota={u.coResi} vychozi="" placeholder="＋ Klikni a napiš, co klient řeší (1–3 věty z prohlídky, např. „Při prohlídce jsme řešili rostoucí účty za elektřinu…“) — prázdné se netiskne"
-            onZmena={(v) => nastav({ coResi: v || undefined })} />
-          <Upravitelne className="nb-p" hodnota={u.uvod} vychozi={uvodVychozi} zaklad={u.uvod_zaklad} onZmena={upravText("uvod", uvodVychozi)} />
-          <Upravitelne className="nb-poznamka" hodnota={u.poznamka} vychozi={poznamkaVychozi || ""} placeholder="＋ Klikni a doplň vlastní poznámku (např. zjištěná závada, stav soustavy…) — prázdné se netiskne"
-            onZmena={(v) => nastav({ poznamka: v || undefined })} />
-          <div className="nb-oz-jmeno">{ozJmeno}</div>
-          <div className="nb-oz-kontakt">{[ozEmail, ozTelefon].filter(Boolean).join("   ·   ")}</div>
-          {prinosy.length > 0 && (
+          ) : (
             <>
-              <div className="nb-prinos">{prinosy.map(([l, v]) => <div key={l}><span>{l}</span><b>{v}</b></div>)}</div>
-              <div className="nb-prinos-pozn">Orientační výpočet{String(u.prinosPredpoklady ?? "").trim() ? ` — vychází z: ${String(u.prinosPredpoklady).trim()}` : ekoVNabidce ? " — podrobně v části Ekonomika elektrárny" : " podle předpokladů z návrhu"}. Nejde o garantovaný výsledek — skutečnost závisí na počasí a spotřebě domácnosti. Podrobný výpočet Vám rádi předložíme.</div>
+              {hlavickaNabidky}
+            <p className="nb-p">Dobrý den,</p>
+            <Upravitelne className="nb-coresi" hodnota={u.coResi} vychozi="" placeholder="＋ Klikni a napiš, co klient řeší (1–3 věty z prohlídky, např. „Při prohlídce jsme řešili rostoucí účty za elektřinu…“) — prázdné se netiskne"
+              onZmena={(v) => nastav({ coResi: v || undefined })} />
+            <Upravitelne className="nb-p" hodnota={u.uvod} vychozi={uvodVychozi} zaklad={u.uvod_zaklad} onZmena={upravText("uvod", uvodVychozi)} />
+            <Upravitelne className="nb-poznamka" hodnota={u.poznamka} vychozi={poznamkaVychozi || ""} placeholder="＋ Klikni a doplň vlastní poznámku (např. zjištěná závada, stav soustavy…) — prázdné se netiskne"
+              onZmena={(v) => nastav({ poznamka: v || undefined })} />
+            <div className="nb-oz-jmeno">{ozJmeno}</div>
+            <div className="nb-oz-kontakt">{[ozEmail, ozTelefon].filter(Boolean).join("   ·   ")}</div>
             </>
           )}
 
@@ -1144,7 +1248,7 @@ export default function NabidkaNahled({
                   {sleva && <span className="nb-cb-puvodni">{fmtKc(sleva.zakladS)}</span>}
                   <span className={dotaceKc > 0 ? "nb-cb-cena mensi" : "nb-cb-cena"}>{fmtKc(cenaSDph)}</span>
                 </div>
-                {sleva && dotaceKc > 0 && <div className="nb-cb-uspora">Ušetříte {fmtKc(sleva.s)}</div>}
+                {sleva && dotaceKc > 0 && <div className="nb-cb-uspora">Ušetříte {fmtKc(sleva.s)}{slevaDo ? `, platí do ${slevaDo}` : ""}</div>}
               </div>
               {dotaceKc > 0 ? (
                 <div className="nb-cb-vpravo">
@@ -1153,7 +1257,7 @@ export default function NabidkaNahled({
                 </div>
               ) : sleva ? (
                 <div className="nb-cb-vpravo">
-                  {sleva.popisek && !sleva.akceText && <div className="nb-cb-popis">{sleva.popisek}</div>}
+                  {(slevaDo || (sleva.popisek && !sleva.akceText)) && <div className="nb-cb-popis">{sleva.popisek}{slevaDo ? ` do ${slevaDo}` : ""}</div>}
                   <div className="nb-cb-uspora">Ušetříte {fmtKc(sleva.s)}</div>
                 </div>
               ) : null}
@@ -1166,23 +1270,40 @@ export default function NabidkaNahled({
             )}
             <div className="nb-cb-pata">
               <span>Bez DPH {fmtKc(cenaBezDph)} · DPH {dphPct} % {fmtKc(cenaSDph - cenaBezDph)}</span>
-              {specPodCenou && specPolozky.length > 0 && <span>V ceně {pocetPolozek(specPolozky.length)}, rozpis níže</span>}
+              {maPrinos && maPripojeni && maRevizi && vCene(/montáž|instalace/i) ? <span>Montáž, revize i vyřízení připojení v ceně</span>
+                : specPodCenou && specPolozky.length > 0 && <span>V ceně {pocetPolozek(specPolozky.length)}, rozpis níže</span>}
               <span>{platiDo ? <>Platí do {fmtDatum(platiDo)}</> : <>Platnost: {platnost || <Chybi co="platnost" />}</>}</span>
             </div>
           </div>
           {sleva?.akceText && (
-            <div className="nb-akce">
+            <div className={maPrinos ? "nb-akce nb-celo-akce" : "nb-akce"}>
               <span className="nb-akce-ikona" aria-hidden="true">🎁</span>
               <div><b>{sleva.popisek} −{fmtKc(sleva.s)}</b><br />{sleva.akceText}</div>
             </div>
+          )}
+          {maPrinos && (
+            <>
+              <div className="nb-duvera">{jistotyCelo.map((d) => <div key={d.nadpis}><b>{d.nadpis}</b>{d.text}</div>)}</div>
+              <div className="nb-ozvete">
+                <div><b>Líbí se Vám návrh?</b>Odpovězte na e-mail „Máme zájem“ a pošleme Vám smlouvu k prostudování.</div>
+                <div className="nb-ozvete-kdo">
+                  <div className="nb-oz-jmeno">{ozJmeno}</div>
+                  <b>{ozTelefon}</b>
+                  <div className="nb-oz-kontakt">{ozEmail}</div>
+                </div>
+              </div>
+              {blokPostup}
+            </>
           )}
           {specPodCenou && blokSpecifikace}
           {specPodCenou && blokVCene}
           {ekoVNabidce && <BlokEkonomiky eko={eko} p={ekoP} dotaceKc={dotaceKc} />}
 
-          <div className="nb-duvera">
-            {duvera.map((d) => <div key={d.nadpis}><b>{d.nadpis}</b>{d.text}</div>)}
-          </div>
+          {!maPrinos && (
+            <div className="nb-duvera">
+              {duvera.map((d) => <div key={d.nadpis}><b>{d.nadpis}</b>{d.text}</div>)}
+            </div>
+          )}
 
           {texty.maUkony && (
             <div className="nb-sekce">
@@ -1290,24 +1411,7 @@ export default function NabidkaNahled({
             </div>
           )}
 
-          <div className="nb-sekce">
-            <div className="nb-h">{texty.nadpisPostup}</div>
-            <div className="nb-kroky">
-              {[1, 2, 3, 4, 5].map((n) => (
-                <div key={n} style={{ display: "contents" }}>
-                  <div className="nb-krok">
-                    <img src={`/nabidka/krok${n}.png`} alt="" />
-                    <div className="nb-krok-cislo">KROK {n}</div>
-                    <div>{n === 1 && prohlidkaCeka ? "Prohlídka – domluvíme" : texty[`krok${n}`]}</div>
-                    {n === (texty.krokHotovo || 0) && !prohlidkaCeka && <div className="nb-krok-hotovo">HOTOVO</div>}
-                    {n === (texty.krokTed || 3) && <div className="nb-krok-ted">JSTE ZDE</div>}
-                    {n === (texty.krokTed || 3) + 1 && <div className="nb-krok-dalsi">DALŠÍ KROK</div>}
-                  </div>
-                  {n < 5 && <img className="nb-sipka" src="/nabidka/sipka.png" alt="→" />}
-                </div>
-              ))}
-            </div>
-          </div>
+          {!maPrinos && blokPostup}
 
           <div className="nb-vyzva">
             <div className="nb-vyzva-h">Jak pokračovat?</div>

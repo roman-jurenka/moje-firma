@@ -28,6 +28,7 @@ export function vypocetSlevy(zakladBez, zakladS, dphPct, sleva) {
     popisek: String(sleva.popisek || "").trim() || "Sleva",
     duvod: String(sleva.duvod || "").trim(),
     akceText: String(sleva.akceText || "").trim(), // podmínka akce pro zákazníka
+    platiDo: String(sleva.platiDo || "").trim(),   // do kdy sleva platí (RRRR-MM-DD), ukáže se u ceny
   };
 }
 

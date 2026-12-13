@@ -6,7 +6,7 @@ import { pripravit, otevrit, hlidat } from "./prostredi.js";
 import { vychoziKalkulace } from "../src/fvePresets.js";
 
 const bezMezer = (t) => t.replace(/\s/g, " ");
-const akce = { zpusob: "kcS", hodnota: "25000", popisek: "Vánoční sleva", akceText: "Platí při podpisu do konce roku." };
+const akce = { zpusob: "kcS", hodnota: "25000", popisek: "Vánoční sleva", akceText: "Platí při podpisu do konce roku.", platiDo: "2026-12-31" };
 const PRIPADY = {
   akce: { sleva: akce },
   sleva: { sleva: { zpusob: "kcS", hodnota: "10000", popisek: "Sleva pro sousedy" } },
@@ -43,6 +43,16 @@ for (const [jm, p] of Object.entries(PRIPADY)) test(`cena v nabídce: ${jm}`, as
   if (jm === "akce") for (const x of ["288 000 Kč", "263 000 Kč", "Ušetříte 25 000 Kč", "131 500 Kč", "po podpisu smlouvy"]) expect(t).toContain(x);
   if (jm === "sleva") { expect(t).toContain("278 000 Kč"); expect(t).toContain("Sleva pro sousedy"); }
   if (jm === "dotace") expect(t).toContain("po dotaci");
+  if (jm === "akce") expect(t).toContain("Vánoční sleva do 31. 12. 2026");
+  // první strana: úspora v nadpisu, fotka, výzva s telefonem; žádné „co jste nám řekli“
+  await expect(page.locator(".nb-titul")).toContainText(/Ušetřete zhruba \d+\s000\sKč ročně za elektřinu/);
+  await expect(page.locator(".nb-celo-foto img")).toHaveAttribute("src", /sikma-strecha/);
+  await expect(page.locator(".nb-ozvete")).toContainText("Líbí se Vám návrh?");
+  await expect(page.locator(".nb-duvera > div")).toHaveCount(3);
+  await expect(page.locator(".nb-duvera")).toContainText("Střídač 10 let, baterie 10 let, výkon panelů 25 let.");
+  await expect(page.locator(".nb-kroky")).toHaveCount(1);
+  await expect(page.locator(".nb-coresi")).toHaveCount(0);
+  await expect(page.locator(".nb-obsah")).not.toContainText("()");
   await box.scrollIntoViewIfNeeded();
   await box.screenshot({ path: info.outputPath("cena.png") });
   if (jm === "akce") {

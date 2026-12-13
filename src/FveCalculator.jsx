@@ -494,7 +494,7 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
       label: ((jeNovaFve ? FVE_RADKY[druhRadku(key)] : RADEK_LABELS[druhRadku(key)]) || key) + strechaRadku(key),
       hodnota: key === "baterie" && bateriKwh > 0
         ? `${item.name} (celkem ${fmtCz(bateriKwh)} kWh)${jeNovaFve && vNabidce(bms, cfg.bms) ? " + BMS" : ""}`
-        : key === "backup" && popisBackupu(item.name) ? `${popisBackupu(item.name)} (${item.name})`
+        : key === "backup" && popisBackupu(item.name) ? `${popisBackupu(item.name)} (${item.name.replace(/\s*\(\s*\)/g, "")})`
         : item.name,
       ks: String(cfgItem.qty),
     }));
