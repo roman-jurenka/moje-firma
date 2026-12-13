@@ -3,6 +3,7 @@
 // celkovým pohledem). Řádky jsou tabulka se sloupci vedle sebe, klik otevře
 // práci se zakázkou: zápis poznámky (datum · iniciály · text · termín), rychlé
 // akce a historii. Veškeré zápisy dělá Průběh (prop „akce“), tady je jen pohled.
+import { kwpZNazvu, pocetPanelu, zeVsechStrech } from "./strechyFve.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FAZE, fazeById, fazePlati, nazevFaze, ukolyPro, ukolHotovy, ZDROJE, zdrojById, pravidlo, TYPY } from "./prubehFaze.js";
 import { COMPANY } from "./invoicingUtils.js";
@@ -479,10 +480,11 @@ function zNabidky(quote) {
     return t ? t.split("\n").filter(Boolean).map((r) => ["", r]) : [];
   }
   const radky = [];
-  const wp = Number((String(fve.panel?.name || "").match(/(\d{3})\s*w/i) || [])[1]) || 0;
-  if (realne(fve.panel)) {
-    if (wp) radky.push(["Výkon", `${fmtCislo((ks(fve.panel) * wp) / 1000)} kWp`]);
-    radky.push(["Panely", `${ks(fve.panel)} × ${fve.panel.name}`]);
+  const panely = zeVsechStrech(fve, "panel"); // i z dalších střech
+  if (panely.length) {
+    const kwp = kwpZNazvu(fve);
+    if (kwp) radky.push(["Výkon", `${fmtCislo(kwp)} kWp`]);
+    radky.push(["Panely", panely.map((x) => `${x.qty} × ${x.name}`).join(" + ")]);
   }
   if (realne(fve.stridac)) radky.push(["Střídač", `${ks(fve.stridac)} × ${fve.stridac.name}`]);
   if (realne(fve.baterie)) {
@@ -493,7 +495,8 @@ function zNabidky(quote) {
   if (realne(fve.wallbox)) radky.push(["Wallbox", fve.wallbox.name]);
   if (realne(fve.regulace)) radky.push(["Regulace", fve.regulace.name]);
   if (realne(fve.bojler)) radky.push(["Ohřev vody", fve.bojler.name]);
-  if (realne(fve.konstrukce)) radky.push(["Konstrukce", `${fve.konstrukce.name} (${ks(fve.konstrukce)} ks)`]);
+  const konstrukce = zeVsechStrech(fve, "konstrukce");
+  if (konstrukce.length) radky.push(["Konstrukce", konstrukce.map((x) => `${x.name} (${x.qty} ks)`).join(" + ")]);
   if (fve.elmr && !/^bez\b/i.test(fve.elmr)) radky.push(["Úprava ELMR", fve.elmr]);
   (fve.customRows || []).filter((r) => r.sekce === "material" && r.name && ks(r) > 0).forEach((r) => radky.push(["Navíc", `${ks(r)} × ${r.name}`]));
   return radky;
@@ -638,7 +641,7 @@ function SpecifikaceZakazky({ z, quote, kontext, onUlozit }) {
                 );
               }
               if (s.id === "technicka" && f.id === "stringy") {
-                return <StringyEditor key={f.id} idPrefix={id} text={v} panelu={Number(quote?.data?.fve?.panel?.qty) || 0} vychozi={{ panel: quote?.data?.fve?.panel?.name || "", konstrukce: quote?.data?.fve?.konstrukce?.name || "" }} onChange={(t) => nastav(s.id, f.id, t)} />;
+                return <StringyEditor key={f.id} idPrefix={id} text={v} panelu={pocetPanelu(quote?.data?.fve)} vychozi={{ panel: quote?.data?.fve?.panel?.name || "", konstrukce: quote?.data?.fve?.konstrukce?.name || "" }} onChange={(t) => nastav(s.id, f.id, t)} />;
               }
               const pole = { ...inpS, width: "100%", boxSizing: "border-box" };
               let vstup;

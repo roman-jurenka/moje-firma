@@ -1,3 +1,4 @@
+import { dalsiStrechy, nazevStrechy, novaStrecha, zeVsechStrech, zmenStrechu } from "./strechyFve.js";
 import { useState, useEffect } from "react";
 import { supabase } from "./supabase.js";
 import PizZip from "pizzip";
@@ -41,6 +42,8 @@ const FK_CSS = `
 .fk-listy button.on { color: #075985; border-bottom-color: #0369a1; background: #f0f9ff; }
 .fk-row { display: grid; grid-template-columns: 150px minmax(0, 1fr) 72px 100px 78px 112px 112px 36px; gap: 10px; align-items: center; padding: 5px 16px; border-bottom: 1px solid #f1f5f9; font-size: 14px; }
 .fk-head { padding: 9px 16px; font-size: 11px; font-weight: 700; color: #475569; letter-spacing: .4px; background: #fff; border-bottom: 1px solid #e2e8f0; }
+.fk-strecha { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; padding: 8px 16px; background: #f8fafc; border-top: 1px solid #cbd5e1; border-bottom: 1px solid #f1f5f9; font-size: 14px; color: #0f172a; }
+.fk-strecha-pridat { background: none; border-top: none; color: #0f766e; }
 .fk-num { text-align: right; white-space: nowrap; }
 .fk-zak .fk-int { display: none !important; }
 .fk-zak .fk-row { grid-template-columns: 150px minmax(0, 1fr) 72px 140px 140px 36px; }
@@ -200,9 +203,20 @@ function SyncCilovaCena({ cenaBezDph, cenaSDph, dphPct, naklad, aktualni, onSync
 export default function FveCalculator({ value, onChange, currentUser, onUseAsTarget, S, customerName, quoteName, jobType, onSave, cenaVNabidce, slevaNabidky, cisloNabidky, vystaveno, customerAddress, customerEmail, odeslane, onOdeslano, uZakaznika, onUZakaznika, poznamky, onPoznamky, otevritNabidku, autoKoncept, onAutoKoncept, onOtevritPostu }) {
   const cfg = value || vychoziKalkulace(jobType);
   const set = (patch) => onChange("elmr" in patch ? srovnejElmr({ ...cfg, ...patch }) : { ...cfg, ...patch });
-  const setItem = (key, patch) => onChange(key === "baterie" && ("name" in patch || "qty" in patch)
-    ? zmenBaterii(cfg, patch, cenik?.bms, jobType)
-    : { ...cfg, [key]: { ...cfg[key], ...patch } });
+  // Řádky dalších střech mají klíč „panel@id“ / „konstrukce@id“, ostatní jsou přímo v cfg.
+  const strechy = dalsiStrechy(cfg);
+  const polozkaCfg = (key) => {
+    const [druh, id] = key.split("@");
+    return id ? strechy.find((s) => s.id === id)?.[druh] : cfg[key];
+  };
+  const setStrechu = (id, fn) => set({ dalsiStrechy: strechy.map((s) => (s.id === id ? fn(s) : s)) });
+  const setItem = (key, patch) => {
+    const [druh, id] = key.split("@");
+    if (id) { setStrechu(id, (s) => zmenStrechu(s, druh, patch)); return; }
+    onChange(key === "baterie" && ("name" in patch || "qty" in patch)
+      ? zmenBaterii(cfg, patch, cenik?.bms, jobType)
+      : { ...cfg, [key]: { ...cfg[key], ...patch } });
+  };
   // Nová instalace — FVE i FVE na ohřev vody (FVO) se kalkulují a nabízejí stejně.
   const jeNovaFve = jobType === "FVE" || jobType === "FVO";
 
@@ -257,6 +271,11 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
   const sNakladem = (it, c) => (c?.cenaKs === "" || c?.cenaKs == null ? it : { ...it, cena: Number(c.cenaKs) || 0, cenaCenik: it.cena });
   const panel = sNakladem(findItem(cenik.panely, cfg.panel.name), cfg.panel);
   const konstr = sNakladem(findItem(cenik.konstrukce, cfg.konstrukce.name), cfg.konstrukce);
+  const strechyPolozky = strechy.map((s, i) => ({
+    id: s.id, strecha: s, jmeno: nazevStrechy(s, i),
+    panel: sNakladem(findItem(cenik.panely, s.panel?.name), s.panel),
+    konstrukce: sNakladem(findItem(cenik.konstrukce, s.konstrukce?.name), s.konstrukce),
+  }));
   const stridac = sNakladem(findItem(cenik.stridace, cfg.stridac.name), cfg.stridac);
   const zarukaItem = findItem(cenik.zaruky_stridac, cfg.stridac.name);
   const baterie = sNakladem(findItem(cenik.baterie, cfg.baterie.name), cfg.baterie);
@@ -279,6 +298,7 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
   const matRows = [
     ["panel", panel, cfg.panel],
     ["konstrukce", konstr, cfg.konstrukce],
+    ...strechyPolozky.flatMap((s) => [[`panel@${s.id}`, s.panel, s.strecha.panel], [`konstrukce@${s.id}`, s.konstrukce, s.strecha.konstrukce]]),
     ["stridac", stridac, cfg.stridac],
     ["baterie", baterie, cfg.baterie],
     ["bms", bms, cfg.bms],
@@ -314,7 +334,7 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
   const prodejniSDph = (prodejMatRadky + nakladOstatni * (1 + marze)) * (1 + dph);
   const cenaDphRounded = Math.ceil(prodejniSDph / 1000) * 1000 - sleva;
 
-  const vykonFve = (panel.wp || 0) * (Number(cfg.panel.qty) || 0) / 1000;
+  const vykonFve = strechyPolozky.reduce((s, x) => s + (x.panel.wp || 0) * (Number(x.strecha.panel?.qty) || 0), (panel.wp || 0) * (Number(cfg.panel.qty) || 0)) / 1000;
   const bateriKwh = (baterie.kwh || 0) * (Number(cfg.baterie.qty) || 0);
 
   // Akce / dodatečná sleva z Nacenění snižuje cenu, ze které se počítá
@@ -393,8 +413,8 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
         cisloOP: cfg.cisloOP || "—",
         adresaInstalace: cfg.adresaInstalace || customerName || "—",
         vykon: vykonStr,
-        panely: cfg.panel.qty > 0 ? `${cfg.panel.qty}x ${panel.name}` : "neuvedeno",
-        konstrukce: cfg.konstrukce.qty > 0 ? `${cfg.konstrukce.qty}x konstrukce pro uchycení panelů` : "neuvedeno",
+        panely: zeVsechStrech(cfg, "panel").map((x) => `${x.qty}x ${x.name}`).join(" + ") || "neuvedeno",
+        konstrukce: ((n) => (n > 0 ? `${n}x konstrukce pro uchycení panelů` : "neuvedeno"))(zeVsechStrech(cfg, "konstrukce").reduce((s, x) => s + x.qty, 0)),
         stridac: cfg.stridac.qty > 0 ? `${cfg.stridac.qty}x ${stridac.name}` : "neuvedeno",
         baterieText: cfg.baterie.qty > 0 ? `${cfg.baterie.qty} x ${baterie.name} (${bateriStr}kWh)${cfg.bms.qty > 0 ? " + BMS" : ""}` : "Bez baterie",
         regulace: cfg.regulace.qty > 0 ? regulace.name : "Bez regulace",
@@ -452,10 +472,16 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
     panel: "Fotovoltaické panely", konstrukce: "Konstrukce pro uchycení panelů", stridac: "Střídač", baterie: "Baterie",
     backup: "Záložní napájení (back-up)", regulace: "Regulace do TUV", wallbox: "Elektromobilita", bojler: "Bojler",
   };
+  const druhRadku = (key) => key.split("@")[0];
+  // víc střech: u panelů a konstrukce je napsané, na kterou střechu patří
+  const strechaRadku = (key) => {
+    const s = strechyPolozky.find((x) => key.endsWith(`@${x.id}`));
+    return s ? ` – ${s.jmeno}` : strechyPolozky.length && ["panel", "konstrukce"].includes(key) ? " – střecha 1" : "";
+  };
   const radkyNabidky = matRows
-    .filter(([key, item, cfgItem]) => vNabidce(item, cfgItem) && (!jeNovaFve || FVE_RADKY[key]))
+    .filter(([key, item, cfgItem]) => vNabidce(item, cfgItem) && (!jeNovaFve || FVE_RADKY[druhRadku(key)]))
     .map(([key, item, cfgItem]) => ({
-      label: (jeNovaFve ? FVE_RADKY[key] : RADEK_LABELS[key]) || key,
+      label: ((jeNovaFve ? FVE_RADKY[druhRadku(key)] : RADEK_LABELS[druhRadku(key)]) || key) + strechaRadku(key),
       hodnota: key === "baterie" && bateriKwh > 0
         ? `${item.name} (celkem ${fmtCz(bateriKwh)} kWh)${jeNovaFve && vNabidce(bms, cfg.bms) ? " + BMS" : ""}`
         : key === "backup" && popisBackupu(item.name) ? `${popisBackupu(item.name)} (${item.name})`
@@ -519,6 +545,7 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
   const nepouzita = (item, cfgItem) => !(cislo(cfgItem?.qty) > 0) || /^Bez /.test(item?.name || "");
   const RADKY_MAT = [
     ["panel", "Panely", cenik.panely, panel], ["konstrukce", "Konstrukce", cenik.konstrukce, konstr],
+    ...strechyPolozky.flatMap((s) => [[`panel@${s.id}`, `Panely – ${s.jmeno}`, cenik.panely, s.panel], [`konstrukce@${s.id}`, `Konstrukce – ${s.jmeno}`, cenik.konstrukce, s.konstrukce]]),
     ["stridac", "Střídač", cenik.stridace, stridac], ["baterie", "Baterie", cenik.baterie, baterie],
     ["bms", "BMS", cenik.bms, bms], ["rozvadecDc", "Rozvaděč DC", cenik.rozvadec_dc, rozvadecDc],
     ["regulace", "Regulace (AZrouter)", cenik.regulace, regulace],
@@ -536,11 +563,11 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
   // Panely taky vždy. Řádek s prázdným počtem (právě se přepisuje) se neskrývá — jinak by
   // při smazání čísla zmizel i s políčkem a nešel by vrátit.
   const VZDY_VIDET = new Set(["backup", "panel"]);
-  const skryta = ([key, , , item]) => !VZDY_VIDET.has(key) && String(cfg[key]?.qty ?? "") !== "" && nepouzita(item, cfg[key]);
+  const skryta = ([key, , , item]) => !VZDY_VIDET.has(key) && !key.includes("@") && String(cfg[key]?.qty ?? "") !== "" && nepouzita(item, cfg[key]);
   const vlastniRadky = (sekce) => (cfg.customRows || []).filter((r) => (r.sekce || "ostatni") === sekce);
   const nVlastni = (sekce) => vlastniRadky(sekce).reduce((sum, r) => sum + cislo(r.qty) * cislo(r.cena), 0);
-  const nRadku = ([key, , , item]) => item.cena * cislo(cfg[key].qty);
-  const sRadku = (radek) => nRadku(radek) * (1 + rowMarzeFrac(cfg[radek[0]]));
+  const nRadku = ([key, , , item]) => item.cena * cislo(polozkaCfg(key)?.qty);
+  const sRadku = (radek) => nRadku(radek) * (1 + rowMarzeFrac(polozkaCfg(radek[0])));
   const provizeZakl = cislo(cfg.zakladniProvize);
   const sluzbyBezProvize = nakladSvc - provizeZakl;
   const nSluzby = nakladPrace + sluzbyBezProvize + nVlastni("sluzby");
@@ -586,7 +613,8 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
     <input type="number" min="0" aria-label={label} style={{ ...inpS, textAlign: "center", padding: "6px 4px" }} value={value} onChange={(e) => onChangeVal(e.target.value)} />
   );
   const radekMat = ([key, nazev, list, item]) => {
-    const c = cfg[key];
+    const c = polozkaCfg(key) || {};
+    const druh = druhRadku(key);
     const prepsano = c.marzeOverride !== "" && c.marzeOverride != null;
     return radek({
       klic: key, nazev, polozkaJmeno: item.name, n: nRadku([key, nazev, list, item]), frac: rowMarzeFrac(c), slabe: nepouzita(item, c),
@@ -595,10 +623,10 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
           <Sel list={list} value={item.name} onChange={(name) => setItem(key, { name, cenaKs: "" })} style={{ ...S.select, marginBottom: 0, width: "100%", minWidth: 0, flex: "1 1 240px", fontSize: 15 }} />
           <OdkazDatasheet name={item.name} ds={listy.najdi(item.name)} />
           {/* výpočet přímo v řádku: kusy × výkon jednoho kusu = celkem na střeše / v baterii */}
-          {((key === "panel" && item.wp > 0) || (key === "baterie" && item.kwh > 0)) && cislo(c.qty) > 0 && (
+          {((druh === "panel" && item.wp > 0) || (key === "baterie" && item.kwh > 0)) && cislo(c.qty) > 0 && (
             <span data-testid={`vypocet-${key}`} style={{ flex: "1 1 100%", order: 9, fontSize: 13, color: "#0f766e" }}>
-              {key === "panel"
-                ? <>{cislo(c.qty)} × {fmtCz(item.wp)} Wp = <b>{fmtCz(Math.round(vykonFve * 100) / 100)} kWp</b> na střeše</>
+              {druh === "panel"
+                ? <>{cislo(c.qty)} × {fmtCz(item.wp)} Wp = <b>{fmtCz(Math.round(cislo(c.qty) * item.wp / 10) / 100)} kWp</b> na střeše</>
                 : <>{cislo(c.qty)} × {fmtCz(item.kwh)} kWh = <b>{fmtCz(Math.round(bateriKwh * 100) / 100)} kWh</b> kapacita baterie</>}
             </span>
           )}
@@ -630,6 +658,30 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
       ),
     });
   };
+  // Další střecha = vlastní panely a konstrukce; tlačítko je hned pod poslední střechou.
+  const posledniStrecha = strechyPolozky[strechyPolozky.length - 1];
+  const posledniRadekStrech = posledniStrecha ? `konstrukce@${posledniStrecha.id}` : skryta(RADKY_MAT[1]) ? "panel" : "konstrukce";
+  const hlavickaStrechy = (id) => {
+    const i = strechy.findIndex((s) => s.id === id);
+    const s = strechy[i];
+    return (
+      <div key={`strecha-${id}`} className="fk-strecha">
+        <b>{i + 2}. střecha</b>
+        <input aria-label={`Název ${i + 2}. střechy`} placeholder="název, např. garáž" style={{ ...inpS, flex: "0 1 220px", minWidth: 0 }} value={s.nazev || ""} onChange={(e) => setStrechu(id, (x) => ({ ...x, nazev: e.target.value }))} />
+        <button type="button" style={{ ...S.btnGhost, marginLeft: "auto", padding: "8px 12px" }} onClick={() => {
+          if ((cislo(s.panel?.qty) || cislo(s.konstrukce?.qty)) && !window.confirm(`Odebrat ${i + 2}. střechu i s panely a konstrukcí?`)) return;
+          set({ dalsiStrechy: strechy.filter((x) => x.id !== id) });
+        }}>Odebrat střechu</button>
+      </div>
+    );
+  };
+  const panelu = cislo(cfg.panel.qty) + strechy.reduce((s, x) => s + cislo(x.panel?.qty), 0);
+  const pridatStrechu = (
+    <div key="pridat-strechu" className="fk-strecha fk-strecha-pridat">
+      <button type="button" style={{ ...S.btnGhost, padding: "10px 14px" }} onClick={() => set({ dalsiStrechy: [...strechy, novaStrecha(cfg)] })}>+ Přidat další střechu</button>
+      {strechy.length > 0 && <span data-testid="strechy-celkem">Celkem {strechy.length + 1} {strechy.length < 4 ? "střechy" : "střech"}: {panelu} panelů · <b>{fmtCz(vykonFve)} kWp</b></span>}
+    </div>
+  );
   const radekVlastni = (rv) => radek({
     klic: rv.id, n: cislo(rv.qty) * cislo(rv.cena), frac: marze,
     nazev: <input aria-label="Název vlastní položky" placeholder="Název položky" style={inpS} value={rv.name} onChange={(e) => updateCustomRow(rv.id, { name: e.target.value })} />,
@@ -947,8 +999,10 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
       {sekceBlok("material", (ukaz) => (
         <>
           {hlavickaSloupcu("ŘÁDEK", "POLOŽKA", "KS")}
-          {RADKY_MAT.filter((rr) => ukaz || !skryta(rr)).flatMap((rr) => [
+          {RADKY_MAT.filter((rr) => ukaz || !skryta(rr) || (rr[0] === "konstrukce" && strechy.length > 0)).flatMap((rr) => [
+            rr[0].startsWith("panel@") ? hlavickaStrechy(rr[0].split("@")[1]) : null,
             radekMat(rr),
+            rr[0] === posledniRadekStrech ? pridatStrechu : null,
             rr[0] === "stridac" && (ukaz || cfg.zaruka) ? radek({
               klic: "zaruka", nazev: "Záruka 10 let", n: zarukaCena, frac: marze, slabe: !cfg.zaruka,
               polozka: (

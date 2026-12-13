@@ -1,3 +1,4 @@
+import { pocetPanelu, zeVsechStrech } from "./strechyFve.js";
 import { useState, useEffect, useRef, Fragment } from "react";
 import { supabase } from "./supabase.js";
 import FveCalculator from "./FveCalculator.jsx";
@@ -1272,12 +1273,12 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
       const cfg = data.fve;
       const { data: items } = await supabase.from("fve_cenik_items").select("*").eq("active", true);
       const najdi = (kat, nazev) => (items || []).find(i => i.category === kat && i.name === nazev) || {};
-      const panel = najdi("panely", cfg.panel?.name);
       const baterie = najdi("baterie", cfg.baterie?.name);
       const stridac = najdi("stridace", cfg.stridac?.name);
-      const vykonFve = (panel.wp || 0) * (Number(cfg.panel?.qty) || 0) / 1000;
+      const vykonFve = zeVsechStrech(cfg, "panel").reduce((s, x) => s + (najdi("panely", x.name).wp || 0) * x.qty, 0) / 1000;
       const bateriKwh = (baterie.kwh || 0) * (Number(cfg.baterie?.qty) || 0);
-      const maPanely = Number(cfg.panel?.qty) > 0;
+      const panelu = pocetPanelu(cfg);
+      const maPanely = panelu > 0;
       const maStridac = Number(cfg.stridac?.qty) > 0;
       const maBaterii = Number(cfg.baterie?.qty) > 0 && bateriKwh > 0;
       // Nic nevyplněno (prázdný "servis" preset apod.) — radši nezobrazit
@@ -1285,7 +1286,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
       if (!vykonFve && !maPanely && !maStridac && !maBaterii) return "";
       let radkyHtml = "";
       if (vykonFve > 0) radkyHtml += `<tr><td>Instalovaný výkon</td><td>${Math.round(vykonFve * 10) / 10} kWp</td></tr>`;
-      if (maPanely) radkyHtml += `<tr><td>Počet panelů</td><td>${cfg.panel.qty} ks</td></tr>`;
+      if (maPanely) radkyHtml += `<tr><td>Počet panelů</td><td>${panelu} ks</td></tr>`;
       if (maStridac) radkyHtml += `<tr><td>Střídač</td><td>${stridac.name}</td></tr>`;
       if (maBaterii) radkyHtml += `<tr><td>Bateriové úložiště</td><td>${Math.round(bateriKwh * 100) / 100} kWh</td></tr>`;
       if (!radkyHtml) return "";

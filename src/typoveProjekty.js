@@ -8,6 +8,7 @@
 // Pole: { strana (0 = první), x, y, size, sx (vodorovné zúžení písma jako ve výkresu),
 //         rot (90 = text svisle zdola nahoru), max (šířka políčka v bodech → písmo se zmenší) }
 
+import { pocetPanelu, zeVsechStrech } from "./strechyFve.js";
 const mesicRok = (d = new Date()) => `${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`;
 const iniciály = (jmeno) => String(jmeno || "").trim().split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase() + ".").join("");
 const cislo = (v) => Number(String(v ?? "").replace(/\s/g, "").replace(",", ".")) || 0;
@@ -178,8 +179,8 @@ export function kontextProjektu({ zakaznik, z, kodZakazky, quote, projektant }) 
   const tech = z?.podklady?.technicka || {};
   const adr = z?.podklady?.adresa || {};
   const realne = (x) => bezBez(x?.name) && Number(x.qty ?? 1) > 0;
-  const nazevPanelu = bezBez(tech.typ_panelu) || (realne(fve.panel) ? String(fve.panel.name) : "");
-  const panelyKs = cislo(tech.pocet_panelu) || (realne(fve.panel) ? Number(fve.panel.qty) : 0) || null;
+  const nazevPanelu = bezBez(tech.typ_panelu) || zeVsechStrech(fve, "panel").map((x) => x.name).join(" + ");
+  const panelyKs = cislo(tech.pocet_panelu) || pocetPanelu(fve) || null;
   const stridac = bezBez(tech.typ_stridace) || (realne(fve.stridac) ? fve.stridac.name : "");
   const baterie = bezBez(tech.typ_baterie) || (realne(fve.baterie) ? fve.baterie.name : "");
   const baterieKs = cislo(tech.pocet_baterii) || (realne(fve.baterie) ? Number(fve.baterie.qty) : 0) || null;

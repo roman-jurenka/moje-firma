@@ -4,6 +4,7 @@
 // Text je obecný vzor; místa „…………“ se doplňují ručně. Znění smluv je
 // vhodné nechat zkontrolovat, případně ho tady upravit na firemní verzi.
 
+import { zeVsechStrech } from "./strechyFve.js";
 import { COMPANY, COMPANY_ACCOUNT_DISPLAY } from "./invoicingUtils.js";
 import { znackyProhlaseni } from "./protokolProhlaseni.js";
 
@@ -254,8 +255,9 @@ export function specifikaceZNabidky(data, predmet) {
     const radky = [];
     // názvy z ceníku občas končí prázdnými závorkami „()“ — do dokumentů bez nich
     const pridat = (x, text) => { if (ks(x) > 0 && x.name) radky.push(`${ks(x)} ks: ${String(text).replace(/\s*\(\s*\)/g, "")}`); };
-    pridat(fve.panel, `Fotovoltaické panely ${fve.panel?.name}`);
-    if (ks(fve.konstrukce) > 0) radky.push(`${ks(fve.konstrukce)} ks: Konstrukce pro uchycení panelů`);
+    zeVsechStrech(fve, "panel").forEach((x) => pridat(x, `Fotovoltaické panely ${x.name}`));
+    const konstrukci = zeVsechStrech(fve, "konstrukce").reduce((s, x) => s + x.qty, 0);
+    if (konstrukci > 0) radky.push(`${konstrukci} ks: Konstrukce pro uchycení panelů`);
     pridat(fve.stridac, `Střídač ${fve.stridac?.name}`);
     pridat(fve.baterie, `Bateriové úložiště ${fve.baterie?.name}${ks(fve.bms) > 0 ? " + BMS" : ""}`);
     pridat(fve.backup, `Back-up: ${fve.backup?.name}`);

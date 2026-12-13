@@ -1,5 +1,6 @@
 // Porovnání variant (verzí) jedné nabídky — tabulka vedle sebe pro klienta.
 // Stahuje se jako PDF (tisk do PDF) nebo jako Word (.doc), obojí z jednoho HTML.
+import { kwpZNazvu, zeVsechStrech } from "./strechyFve.js";
 import { konecnaCenaNabidky } from "./slevaNabidky.js";
 import { stahnoutWord } from "./dokumentyZakazky.js";
 
@@ -9,11 +10,11 @@ const ks = (x) => Number(x?.qty) || 0;
 
 // Výkon FVE v kWp z počtu panelů a Wp v názvu („Aiko 500wp“).
 export function vykonKwp(fve) {
-  const wp = Number(String(fve?.panel?.name || "").match(/(\d{3})\s*w/i)?.[1]) || 0;
-  const kwp = (ks(fve?.panel) * wp) / 1000;
+  const kwp = kwpZNazvu(fve);
   return kwp > 0 ? `${kwp.toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} kWp` : "";
 }
 
+const zeStrech = (fve, druh) => zeVsechStrech(fve, druh).map((x) => `${x.qty}× ${x.name}`).join(" + ");
 const polozka = (x) => (ks(x) > 0 && x?.name ? `${ks(x)}× ${x.name}` : "");
 
 export function radkyPorovnani(varianty) {
@@ -25,14 +26,14 @@ export function radkyPorovnani(varianty) {
   const radky = [];
   if (fve) {
     radky.push(["Výkon elektrárny", varianty.map((q) => vykonKwp(q.data?.fve))]);
-    radky.push(["Panely", varianty.map((q) => polozka(q.data?.fve?.panel))]);
+    radky.push(["Panely", varianty.map((q) => zeStrech(q.data?.fve, "panel"))]);
     radky.push(["Střídač", varianty.map((q) => polozka(q.data?.fve?.stridac))]);
     radky.push(["Baterie", varianty.map((q) => { const f = q.data?.fve; const b = polozka(f?.baterie); return b ? b + (ks(f?.bms) > 0 ? " + BMS" : "") : "bez baterie"; })]);
     radky.push(["Back-up", varianty.map((q) => polozka(q.data?.fve?.backup))]);
     radky.push(["Wallbox", varianty.map((q) => polozka(q.data?.fve?.wallbox))]);
     radky.push(["Regulace", varianty.map((q) => polozka(q.data?.fve?.regulace))]);
     radky.push(["Ohřev vody", varianty.map((q) => polozka(q.data?.fve?.bojler))]);
-    radky.push(["Konstrukce", varianty.map((q) => polozka(q.data?.fve?.konstrukce))]);
+    radky.push(["Konstrukce", varianty.map((q) => zeStrech(q.data?.fve, "konstrukce"))]);
     const dalsi = varianty.map((q) => (q.data?.fve?.customRows || []).filter((r) => r.sekce === "material" && r.name && ks(r) > 0).map((r) => `${ks(r)}× ${r.name}`).join(", "));
     if (dalsi.some(Boolean)) radky.push(["Další vybavení", dalsi]);
   } else {

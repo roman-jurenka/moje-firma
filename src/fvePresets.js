@@ -132,6 +132,7 @@ export const applyPreset = (cfg, key) => {
   const p = PRESETY[key];
   if (!p) return { ...cfg, preset: key };
   const next = { ...cfg, preset: key, marze: p.marze, dph: p.dph, mdElektro: p.mdElektro, mdStrecha: p.mdStrecha };
+  if (p.panel) next.dalsiStrechy = []; // sestava má panely jen na jedné střeše
   if (p.panel) next.panel = { name: p.panel[0], qty: p.panel[1] };
   if (p.konstrukce) next.konstrukce = { name: p.konstrukce[0], qty: p.konstrukce[1] };
   if (p.stridac) next.stridac = { name: p.stridac[0], qty: p.stridac[1] };

@@ -97,17 +97,19 @@ export function emailNabidkyJE(d) {
   T.push("");
 
   // Navržené řešení
-  const panely = najdi(specRadky, /panel/i);
+  // víc střech = víc řádků panelů; do e-mailu jdou dohromady v jedné odrážce
+  const radkyPanelu = specRadky.filter((r) => /panel/i.test(r.label) && !/konstrukc/i.test(r.label));
+  const panely = radkyPanelu[0];
   const stridac = najdi(specRadky, /^Střídač/i);
   const baterie = najdi(specRadky, /^Baterie/i);
   const backup = najdi(specRadky, /back.?up|záložní/i);
   const odr = [];
-  if (vykon || panely) odr.push(`Výkon: ${[vykon, panely ? `${ks(panely)}${panely.hodnota}` : ""].filter(Boolean).join(" – ")}`);
+  if (vykon || panely) odr.push(`Výkon: ${[vykon, radkyPanelu.map((r) => `${ks(r)}${r.hodnota}`).join(" + ")].filter(Boolean).join(" – ")}`);
   if (stridac) odr.push(`Střídač: ${ks(stridac)}${stridac.hodnota}`);
   if (baterie) odr.push(`Baterie: ${ks(baterie)}${baterie.hodnota}`);
   if (backup || zalohaOkruhy) odr.push(`Záloha při výpadku sítě: ${zalohaOkruhy || backup.hodnota}`);
   for (const r of specRadky) {
-    if ([panely, stridac, baterie, backup].includes(r) || /výkon FVE|roční výnos|Konstrukce|^Cena/i.test(r.label) || !r.hodnota || r.hodnota === "[doplnit]") continue;
+    if ([...radkyPanelu, stridac, baterie, backup].includes(r) || /výkon FVE|roční výnos|Konstrukce|^Cena/i.test(r.label) || !r.hodnota || r.hodnota === "[doplnit]") continue;
     if (Number(r.ks) === 0 && r.ks !== "") continue;
     odr.push(`${r.label}: ${ks(r)}${r.hodnota}`);
   }

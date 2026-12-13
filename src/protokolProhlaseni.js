@@ -6,6 +6,7 @@
 // Zápis textu: [A|B] = volba (vybere se jedna, nevybraná = „A / B *“ ke
 // škrtnutí), **text** = tučně. Volba je index (0, 1) nebo null.
 
+import { pocetPanelu } from "./strechyFve.js";
 export const BODY_PROHLASENI = [
   { id: "panely", nazev: "Panely a pokrývačské práce",
     text: "Předávající prohlašuje, že instalace solárních panelů a pokrývačské práce [**JSOU**|**NEJSOU**] kompletní a bez zjevných závad." },
@@ -69,7 +70,7 @@ const aktivni = (x) => !!x && Number(x.qty) > 0 && !!x.name && !/^bez\b/i.test(S
 function coDodavame(fve) {
   const f = fve || {};
   return {
-    panely: aktivni(f.panel) || Number(f.konstrukce?.qty) > 0,
+    panely: pocetPanelu(f) > 0 || Number(f.konstrukce?.qty) > 0,
     zalohovane: aktivni(f.backup),
     sit: aktivni(f.stridac) || aktivni(f.baterie),
     azrouter: aktivni(f.regulace) && /az/i.test(f.regulace.name),

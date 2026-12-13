@@ -8,6 +8,7 @@
 // typy = pro které typy zakázek (FVE, HRM, ELK…) se sekce / pole nabízí;
 // bez typy = pro všechny. Zakázka bez typu vidí všechno.
 
+import { kwpZNazvu, pocetPanelu, zeVsechStrech } from "./strechyFve.js";
 import { konecnaCenaNabidky } from "./slevaNabidky.js";
 import { specifikaceZNabidky } from "./dokumentyZakazky.js";
 
@@ -361,11 +362,12 @@ export function predvyplnitZNabidky(podklady, quote, zak) {
   dopln("obecne", "oz", zak?.vlastnik_obchod);
   if (fve) {
     const n = (x) => Number(x?.qty) || 0;
-    if (realne(fve.panel)) {
-      dopln("technicka", "typ_panelu", fve.panel.name);
-      dopln("technicka", "pocet_panelu", n(fve.panel));
-      const wp = Number(String(fve.panel.name).match(/(\d{3})\s*w/i)?.[1]) || 0;
-      if (wp && n(fve.panel)) dopln("technicka", "vykon_kwp", String(Math.round(n(fve.panel) * wp) / 1000).replace(".", ","));
+    const panely = zeVsechStrech(fve, "panel"); // i z dalších střech
+    if (panely.length) {
+      dopln("technicka", "typ_panelu", panely.map((x) => x.name).join(" + "));
+      dopln("technicka", "pocet_panelu", pocetPanelu(fve));
+      const kwp = kwpZNazvu(fve);
+      if (kwp) dopln("technicka", "vykon_kwp", String(Math.round(kwp * 1000) / 1000).replace(".", ","));
     }
     if (realne(fve.stridac)) {
       dopln("technicka", "typ_stridace", fve.stridac.name);
@@ -384,7 +386,7 @@ export function predvyplnitZNabidky(podklady, quote, zak) {
     if (realne(fve.bojler)) { dopln("technicka", "typ_bojleru", fve.bojler.name); dopln("technicka", "pocet_bojleru", n(fve.bojler) || 1); }
     [["md_elektro", fve.mdElektro], ["md_strecha", fve.mdStrecha], ["md_instalater", fve.mdInstalater]]
       .forEach(([k, v]) => { if (Number(v) > 0) dopln("technicka", k, String(v).replace(".", ",")); });
-    if (realne(fve.konstrukce)) dopln("technicka", "konstrukce", fve.konstrukce.name);
+    dopln("technicka", "konstrukce", zeVsechStrech(fve, "konstrukce").map((x) => x.name).join(" + "));
     if (realne(fve.backup)) { const b = String(fve.backup.name).replace(/\s*\(\s*\)\s*$/, ""); dopln("technicka", "backup", b); dopln("elektrikar", "backup", b); }
     // specifikace díla = soupis položek jako ve smlouvě
     dopln("technicka", "specifikace_dila", specifikaceZNabidky(d));

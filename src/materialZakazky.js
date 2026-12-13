@@ -4,6 +4,7 @@
 // je potřeba ji objednat, nebo už je objednaná. Ukládá se do
 // zakazky_prubeh.material jako [{ id, nazev, ks, jednotka, stav, skladem, poznamka }].
 
+import { zeVsechStrech } from "./strechyFve.js";
 // vyreseno = materiál je zajištěný (skladem / objednaný); pozor = objednaný,
 // ale je potřeba hlídat; problem = musí se ještě objednat nebo řešit.
 export const STAVY_MATERIALU = [
@@ -72,8 +73,9 @@ export function polozkyZNabidky(quote, sablony = []) {
     else radky.push({ id: novaId(), nazev: n, ks: Math.round(k * 100) / 100, jednotka, stav: "", skladem: "", poznamka: "", ...extra });
   };
   if (d.fve) {
-    FVE_KOMPONENTY.forEach(([k, popis]) => {
-      const x = d.fve[k];
+    // panely a konstrukce ze všech střech (stejný typ sečtený), ostatní je v kalkulaci jednou
+    FVE_KOMPONENTY.flatMap(([k, popis]) => (k === "panel" || k === "konstrukce"
+      ? zeVsechStrech(d.fve, k).map((x) => [k, popis, x]) : [[k, popis, d.fve[k]]])).forEach(([k, popis, x]) => {
       if (!x?.name) return;
       const sablona = najdiSablonu(x.name, sablony);
       if (sablona && (Number(x.qty) || 0) > 0) {
