@@ -210,7 +210,7 @@ function SyncCilovaCena({ cenaBezDph, cenaSDph, dphPct, naklad, aktualni, onSync
   return null;
 }
 
-export default function FveCalculator({ value, onChange, currentUser, onUseAsTarget, S, customerName, quoteName, jobType, onSave, cenaVNabidce, slevaNabidky, cisloNabidky, vystaveno, customerAddress, customerEmail, odeslane, onOdeslano, uZakaznika, poznamky, onPoznamky, otevritNabidku, autoKoncept, onAutoKoncept, onOtevritPostu, onNahled, onSleva, onRozsireni }) {
+export default function FveCalculator({ value, onChange, currentUser, onUseAsTarget, S, customerName, quoteName, jobType, onSave, cenaVNabidce, slevaNabidky, cisloNabidky, vystaveno, customerAddress, customerEmail, odeslane, onOdeslano, uZakaznika, poznamky, onPoznamky, otevritNabidku, autoKoncept, onAutoKoncept, onOtevritPostu, onNahled, onSleva, onRozsireni, poznamkyLeadu }) {
   const cfg = value || vychoziKalkulace(jobType);
   const set = (patch) => onChange("elmr" in patch ? srovnejElmr({ ...cfg, ...patch }) : { ...cfg, ...patch });
   // Řádky dalších střech mají klíč „panel@id“ / „konstrukce@id“, ostatní jsou přímo v cfg.
@@ -251,6 +251,7 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
   // Režim „U zákazníka“: schová náklady, marže a provize (obrazovka jde ukázat
   // zákazníkovi). Nepoužité řádky (0 ks, „Bez …“) jsou schované, dokud se neukážou.
   const uZak = !!uZakaznika;
+  const [vsePoznamky, setVsePoznamky] = useState(false);
   const [ukazNepouzite, setUkazNepouzite] = useState({});
   const isAdmin = currentUser?.role === "admin";
 
@@ -969,30 +970,15 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
       </div>
       )}
 
-      {!uZak && naklad > 0 && (
-        <div style={{ marginBottom: 16 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, color: "#475569", marginBottom: 6, flexWrap: "wrap" }}>
-            <b>Skladba nákladu</b>
-            <span>Náklad celkem <b style={{ color: "#b91c1c", fontSize: 15 }}>{fmtKc(naklad)}</b></span>
-          </div>
-          <div style={{ display: "flex", height: 28, borderRadius: 8, overflow: "hidden" }}>
-            {[["material", "#0369a1", sekceSum.material.n, "Materiál"], ["sluzby", "#6d28d9", sekceSum.sluzby.n, "Služby"], ["ostatni", "#b45309", sekceSum.ostatni.n, "Ostatní"], [null, "#64748b", provizeZakl, "Provize OZ"]]
-              .filter(([, , n]) => n > 0)
-              .map(([id, barva, n, nazev]) => (
-                <button key={nazev} type="button" onClick={() => id && presunNa(id)} title={`${nazev}: ${fmtKc(n)} · ${podil(n)} %`}
-                  style={{ width: `${(n / naklad) * 100}%`, minWidth: 4, background: barva, color: "#fff", border: "none", fontSize: 12, fontWeight: 700, textAlign: "left", paddingLeft: 8, overflow: "hidden", whiteSpace: "nowrap", cursor: id ? "pointer" : "default", fontFamily: "inherit" }}>
-                  {podil(n) >= 12 ? `${nazev} ${podil(n)} %` : ""}
-                </button>
-              ))}
-          </div>
-          <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 12, color: "#334155", marginTop: 6 }}>
-            {[["#0369a1", "Materiál", sekceSum.material.n], ["#6d28d9", "Služby a práce", sekceSum.sluzby.n], ["#b45309", "Ostatní", sekceSum.ostatni.n], ["#64748b", "Provize OZ (základní)", provizeZakl]].map(([barva, nazev, n]) => (
-              <span key={nazev} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <span style={{ width: 10, height: 10, borderRadius: 3, background: barva }} />{nazev} {fmtKc(n)} · {podil(n)} %
-              </span>
-            ))}
-          </div>
-        </div>
+      {/* Poznámky z leadu — co klient chce; zákazníkovi se neukazují */}
+      {!uZak && poznamkyLeadu?.length > 0 && (
+        <section aria-label="Poznámky z leadu" style={{ background: "#fffbeb", border: "1px solid #fcd34d", borderRadius: 10, padding: "10px 14px", marginBottom: 16, fontSize: 14, lineHeight: 1.5, color: "#1A1A1A" }}>
+          <div style={{ fontWeight: 700, fontSize: 13, color: "#92400e", marginBottom: 2 }}>📝 Poznámky z leadu</div>
+          {(vsePoznamky ? poznamkyLeadu : poznamkyLeadu.slice(0, 3)).map((p, i) => <div key={i} style={{ overflowWrap: "anywhere", whiteSpace: "pre-line" }}>{p}</div>)}
+          {poznamkyLeadu.length > 3 && (
+            <button type="button" onClick={() => setVsePoznamky(!vsePoznamky)} style={{ border: "none", background: "none", color: "#92400e", fontWeight: 700, fontSize: 13, padding: "8px 0 0", cursor: "pointer", fontFamily: "inherit" }}>{vsePoznamky ? "Skrýt starší" : `Starší poznámky (${poznamkyLeadu.length - 3})`}</button>
+          )}
+        </section>
       )}
 
       {sekceBlok("material", (ukaz) => (
@@ -1070,6 +1056,32 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
             <div><label style={S.label} htmlFor="fk-sleva">Sleva z ceny s DPH (Kč)</label><input id="fk-sleva" type="number" style={inpS} value={cfg.sleva} onChange={(e) => set({ sleva: e.target.value })} /></div>
           </div>
           <div style={{ fontSize: 13, color: "#475569", marginTop: 8 }}>Provize OZ celkem <b>{fmtKc(provizeCelkem)}</b> (zákl. {fmtKc(provizeZakl)} + plovoucí {Math.round(plovouciPct * 10) / 10} % = {fmtKc(provizeKc)})</div>
+        </div>
+      )}
+
+      {!uZak && naklad > 0 && (
+        <div style={{ margin: "16px 0" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13, color: "#475569", marginBottom: 6, flexWrap: "wrap" }}>
+            <b>Skladba nákladu</b>
+            <span>Náklad celkem <b style={{ color: "#b91c1c", fontSize: 15 }}>{fmtKc(naklad)}</b></span>
+          </div>
+          <div style={{ display: "flex", height: 28, borderRadius: 8, overflow: "hidden" }}>
+            {[["material", "#0369a1", sekceSum.material.n, "Materiál"], ["sluzby", "#6d28d9", sekceSum.sluzby.n, "Služby"], ["ostatni", "#b45309", sekceSum.ostatni.n, "Ostatní"], [null, "#64748b", provizeZakl, "Provize OZ"]]
+              .filter(([, , n]) => n > 0)
+              .map(([id, barva, n, nazev]) => (
+                <button key={nazev} type="button" onClick={() => id && presunNa(id)} title={`${nazev}: ${fmtKc(n)} · ${podil(n)} %`}
+                  style={{ width: `${(n / naklad) * 100}%`, minWidth: 4, background: barva, color: "#fff", border: "none", fontSize: 12, fontWeight: 700, textAlign: "left", paddingLeft: 8, overflow: "hidden", whiteSpace: "nowrap", cursor: id ? "pointer" : "default", fontFamily: "inherit" }}>
+                  {podil(n) >= 12 ? `${nazev} ${podil(n)} %` : ""}
+                </button>
+              ))}
+          </div>
+          <div style={{ display: "flex", gap: 16, flexWrap: "wrap", fontSize: 12, color: "#334155", marginTop: 6 }}>
+            {[["#0369a1", "Materiál", sekceSum.material.n], ["#6d28d9", "Služby a práce", sekceSum.sluzby.n], ["#b45309", "Ostatní", sekceSum.ostatni.n], ["#64748b", "Provize OZ (základní)", provizeZakl]].map(([barva, nazev, n]) => (
+              <span key={nazev} style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                <span style={{ width: 10, height: 10, borderRadius: 3, background: barva }} />{nazev} {fmtKc(n)} · {podil(n)} %
+              </span>
+            ))}
+          </div>
         </div>
       )}
 

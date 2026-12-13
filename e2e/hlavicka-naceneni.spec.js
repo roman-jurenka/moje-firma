@@ -1,4 +1,4 @@
-// Horní část nacenění: jedna hlavička s Uložit, údaje pod tlačítkem, bez poznámky z Obchodu, cena jen v liště dole.
+// Horní část nacenění: jedna hlavička s Uložit, údaje pod tlačítkem, poznámky z leadu v konfigurátoru, cena jen v liště dole.
 // „Jen baterie / rozšíření stávající FVE“ přepne na FVR a vynuluje novou elektrárnu.
 import { test, expect } from "@playwright/test";
 import { pripravit, otevrit, hlidat } from "./prostredi.js";
@@ -22,7 +22,11 @@ test("Hlavička nacenění a přepnutí na jen baterii", async ({ context, page 
   const hlava = page.locator(".nab-lista"), lista = page.locator(".fk-lista");
   await expect(hlava).toContainText("Pavel Ukázkový");
   await expect(hlava).toContainText("propojí se po uložení");
-  await expect(page.getByText("Poslat baterii 10 a 15 kWh")).toHaveCount(0);
+  const pozn = page.getByRole("region", { name: "Poznámky z leadu" });
+  await expect(pozn).toContainText("Poslat baterii 10 a 15 kWh");
+  // skladba nákladu je až na konci, pod provizí
+  const y = async (l) => (await l.boundingBox()).y;
+  expect(await y(page.getByText("Skladba nákladu"))).toBeGreaterThan(await y(page.getByText("Provize OZ a sleva")));
   await expect(page.getByText("Způsob nacenění")).toHaveCount(0);
   await expect(hlava).not.toContainText("Kč");
   await expect(lista).toContainText("Cena s DPH");
@@ -40,6 +44,7 @@ test("Hlavička nacenění a přepnutí na jen baterii", async ({ context, page 
   await page.getByRole("button", { name: "Režim U zákazníka" }).click();
   await expect(page.getByLabel("Přirážka", { exact: true })).toHaveCount(0);
   await expect(lista).not.toContainText("Zisk");
+  await expect(pozn).toHaveCount(0);
   await page.getByRole("button", { name: "Režim U zákazníka" }).click();
 
   await page.getByLabel("Přirážka", { exact: true }).fill("30");
@@ -56,6 +61,10 @@ test("Hlavička nacenění a přepnutí na jen baterii", async ({ context, page 
   expect([f.mdElektro, f.mdStrecha, f.svcRevize, f.dotaceOn]).toEqual([0, 0, 0, false]);
   expect(f.baterie.name).toContain("Force H3");
   await expect(hlava).toContainText("propojeno s Obchodem");
+  // i po otevření ze seznamu nabídek
+  await page.getByRole("button", { name: "← Zpět na seznam" }).click();
+  await page.getByText("Baterie Ukázkový").first().click();
+  await expect(pozn).toContainText("Poslat baterii 10 a 15 kWh");
   if (!mobil) { await page.locator("#nab-zakaznik").scrollIntoViewIfNeeded(); await page.waitForTimeout(900); await expect(hlava.getByRole("button", { name: /Uložit/ })).toBeInViewport(); }
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(1);
   expect(chyby).toEqual([]);

@@ -962,6 +962,22 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
       .then(({ data: z }) => { if (!zruseno) setObchodAdresa(String(z?.[0]?.misto_adresa || "").trim()); });
     return () => { zruseno = true; };
   }, [activeId]);
+  // Poznámky z leadu i u nabídky otevřené ze seznamu (zakázka může být propojená s jinou verzí nabídky)
+  const [poznamkyObchod, setPoznamkyObchod] = useState([]);
+  const idVerzi = activeId ? [...new Set([activeId, ...verzeNabidky(quotes.find((q) => q.id === activeId)).map((q) => q.id)])].join(",") : "";
+  useEffect(() => {
+    setPoznamkyObchod([]);
+    if (!idVerzi) return;
+    let zruseno = false;
+    (async () => {
+      const { data: z } = await supabase.from("zakazky_prubeh").select("id").in("quote_id", idVerzi.split(",").map(Number)).limit(1);
+      if (zruseno || !z?.[0]) return;
+      const { data: p } = await supabase.from("zakazky_poznamky").select("text, datum, created_at").eq("prubeh_id", z[0].id).eq("system", false)
+        .order("datum", { ascending: false }).order("created_at", { ascending: false }).limit(6);
+      if (!zruseno) setPoznamkyObchod((p || []).map((x) => { const [, m, d] = String(x.datum || x.created_at || "").slice(0, 10).split("-"); return `${Number(d)}.${Number(m)}. ${x.text}`; }));
+    })();
+    return () => { zruseno = true; };
+  }, [idVerzi]);
   const zaPracDni = (k) => { const d = new Date(); let i = 0; while (i < k) { d.setDate(d.getDate() + 1); if (d.getDay() % 6 !== 0) i++; } return d.toLocaleDateString("sv-SE"); };
   const propojitSObchodem = async (q, cenaBez) => {
     const prubehId = prubehRef.current;
@@ -1748,6 +1764,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
           jobType={type}
           uZakaznika={uZakaznika}
           onSave={save}
+          poznamkyLeadu={poznamkyObchod.length ? poznamkyObchod : navrhInfo?.info}
           onNahled={otevritNahled}
           onSleva={() => naKrok("nab-zakaznik")}
           onRozsireni={type === "FVE" ? prepnoutNaRozsireni : undefined}
