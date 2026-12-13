@@ -1979,7 +1979,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
                     <input id="nb-sleva-duvod" style={S.input} value={sl.duvod ?? ""} placeholder="např. sousedé, věrný zákazník, dorovnání konkurence" onChange={e => nastav({ duvod: e.target.value })} />
                   </div>
                   <div style={{ gridColumn: "1 / 3" }}>
-                    <label style={S.label} htmlFor="nb-sleva-do">Sleva platí do <span style={{ textTransform: "none" }}>(jen skutečné datum)</span></label>
+                    <label style={S.label} htmlFor="nb-sleva-do">Sleva platí do <span style={{ textTransform: "none" }}>(prázdné = podle platnosti nabídky)</span></label>
                     <input id="nb-sleva-do" type="date" style={S.input} value={sl.platiDo ?? ""} onChange={e => nastav({ platiDo: e.target.value })} />
                   </div>
                   <div style={{ gridColumn: "3 / -1" }}>

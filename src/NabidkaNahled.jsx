@@ -601,6 +601,7 @@ export default function NabidkaNahled({
     !cisloNabidky && "číslo nabídky (přidělí se při uložení — klikni na Uložit)",
     !adresaInstalace && "adresa instalace (vyplň v kalkulaci nebo u zákazníka)",
     !platnost && "platnost nabídky",
+    sleva?.platiDo && zIso(sleva.platiDo) < new Date(new Date().setHours(0, 0, 0, 0)) && "platné datum slevy (Sleva platí do už prošlo)",
     zalohaPct == null && "výše zálohy",
     zalohaPct > 0 && !zalohaKdy && "kdy se platí záloha",
     !termin && "termín provedení",
@@ -902,7 +903,9 @@ export default function NabidkaNahled({
     zaruky.length > 0 && { nadpis: "Dlouhé záruky", text: `${zaruky.map(([co, let_]) => `${co} ${let_}`).join(", ").replace(/^./, (c) => c.toUpperCase())}.` },
   ].filter(Boolean);
   for (const d of duvera) if (jistotyCelo.length < 3 && !jistotyCelo.some((x) => x.nadpis === d.nadpis)) jistotyCelo.push(d);
-  const slevaDo = sleva?.platiDo ? fmtDatum(zIso(sleva.platiDo)) : "";
+  // bez vlastního data platí sleva stejně dlouho jako nabídka
+  const slevaDoDatum = sleva ? zIso(sleva.platiDo) || platiDo : null;
+  const slevaDo = slevaDoDatum ? fmtDatum(slevaDoDatum) : "";
   const foto = maPrinos ? fotkaNaCelo(typ, texty.specRadky) : null;
   // číslo a jednotka se nerozdělí na dva řádky
   const podnadpisVychozi = texty.podnadpis?.replace(/(\d) (kW)/g, "$1\u00a0$2");
