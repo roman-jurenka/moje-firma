@@ -210,7 +210,7 @@ function SyncCilovaCena({ cenaBezDph, cenaSDph, dphPct, naklad, aktualni, onSync
   return null;
 }
 
-export default function FveCalculator({ value, onChange, currentUser, onUseAsTarget, S, customerName, quoteName, jobType, onSave, cenaVNabidce, slevaNabidky, cisloNabidky, vystaveno, customerAddress, customerEmail, odeslane, onOdeslano, uZakaznika, poznamky, onPoznamky, otevritNabidku, autoKoncept, onAutoKoncept, onOtevritPostu, onNahled, onSleva, onRozsireni, poznamkyLeadu }) {
+export default function FveCalculator({ value, onChange, currentUser, onUseAsTarget, S, customerName, quoteName, jobType, onSave, cenaVNabidce, slevaNabidky, cisloNabidky, vystaveno, customerAddress, customerEmail, odeslane, onOdeslano, uZakaznika, poznamky, onPoznamky, otevritNabidku, autoKoncept, onAutoKoncept, onOtevritPostu, quoteId, verze, varianty, renderVarianta, onNovaVarianta, onVystup, onNahled, onSleva, onRozsireni, poznamkyLeadu }) {
   const cfg = value || vychoziKalkulace(jobType);
   const set = (patch) => onChange("elmr" in patch ? srovnejElmr({ ...cfg, ...patch }) : { ...cfg, ...patch });
   // Řádky dalších střech mají klíč „panel@id“ / „konstrukce@id“, ostatní jsou přímo v cfg.
@@ -755,6 +755,52 @@ export default function FveCalculator({ value, onChange, currentUser, onUseAsTar
     );
   };
 
+  const nahled = (
+    <NabidkaNahled
+      texty={textyNahledu}
+      ukony={ukonyNabidky}
+      onUkonyChange={(ukony) => set({ ukony })}
+      cenaSDph={slevaNahledu ? slevaNahledu.poS : cenaNabidkySDph}
+      cenaBezDph={slevaNahledu ? slevaNahledu.poBez : cenaNabidkyBezDphFinal}
+      sleva={slevaNahledu}
+      dphPct={Math.round(dph * 100)}
+      seznamNoveFve={seznamNoveFve}
+      zahrnuto={zahrnutoNahled}
+      nezahrnuto={nezahrnutoNahled}
+      chybiPripojeni={jobType === "FVR" && !zmenaPripojeni}
+      upravy={cfg.nahled}
+      onUpravy={(nahled) => set({ nahled })}
+      datasheety={jobType === "SRV" ? [] : matRows.filter(([, , c]) => Number(c.qty) > 0).map(([, it]) => listy.najdi(it.name)).filter((d, i, a) => d && a.findIndex((x) => x?.klic === d.klic) === i)}
+      datasheetyNacteno={listy.nacteno}
+      autoKoncept={autoKoncept}
+      onAutoKoncept={onAutoKoncept}
+      onOtevritPostu={onOtevritPostu}
+      quoteId={quoteId}
+      verze={verze}
+      varianty={varianty}
+      renderVarianta={renderVarianta}
+      onNovaVarianta={onNovaVarianta}
+      onVystup={onVystup}
+      typ={jobType}
+      dotace={dotaceNabidky}
+      vykonKwp={vykonFve}
+      bateriKwh={bateriKwh}
+      customerName={customerName}
+      adresa={cfg.adresaInstalace || customerAddress}
+      customerEmail={customerEmail || ""}
+      cisloNabidky={cisloNabidky}
+      vystaveno={vystaveno}
+      oz={{ jmeno: currentUser?.name || "", email: currentUser?.email || "", employeeId: currentUser?.employeeId ?? null }}
+      odeslane={odeslane}
+      onOdeslano={onOdeslano}
+      isAdmin={isAdmin}
+      onSave={onSave}
+      S={S}
+    />
+  );
+  // Skrytě vykreslená jiná varianta: jen náhled, ze kterého se bere PDF a podklady pro e-mail
+  if (onVystup) return nahled;
+
   return (
     <div style={{ ...S.card, textAlign: "left" }} className={uZak ? "fk-wrap fk-zak" : "fk-wrap"}>
       <style>{FK_CSS}</style>
@@ -1159,43 +1205,7 @@ ${String(poznamky || "")}`)}>📅 Nový zápis s datem</button>
         )}
       </div>
       </>)}
-      {maNahled && list === "nabidka" && (
-        <NabidkaNahled
-          texty={textyNahledu}
-          ukony={ukonyNabidky}
-          onUkonyChange={(ukony) => set({ ukony })}
-          cenaSDph={slevaNahledu ? slevaNahledu.poS : cenaNabidkySDph}
-          cenaBezDph={slevaNahledu ? slevaNahledu.poBez : cenaNabidkyBezDphFinal}
-          sleva={slevaNahledu}
-          dphPct={Math.round(dph * 100)}
-          seznamNoveFve={seznamNoveFve}
-          zahrnuto={zahrnutoNahled}
-          nezahrnuto={nezahrnutoNahled}
-          chybiPripojeni={jobType === "FVR" && !zmenaPripojeni}
-          upravy={cfg.nahled}
-          onUpravy={(nahled) => set({ nahled })}
-          datasheety={jobType === "SRV" ? [] : matRows.filter(([, , c]) => Number(c.qty) > 0).map(([, it]) => listy.najdi(it.name)).filter((d, i, a) => d && a.findIndex((x) => x?.klic === d.klic) === i)}
-          datasheetyNacteno={listy.nacteno}
-          autoKoncept={autoKoncept}
-          onAutoKoncept={onAutoKoncept}
-          onOtevritPostu={onOtevritPostu}
-          typ={jobType}
-          dotace={dotaceNabidky}
-          vykonKwp={vykonFve}
-          bateriKwh={bateriKwh}
-          customerName={customerName}
-          adresa={cfg.adresaInstalace || customerAddress}
-          customerEmail={customerEmail || ""}
-          cisloNabidky={cisloNabidky}
-          vystaveno={vystaveno}
-          oz={{ jmeno: currentUser?.name || "", email: currentUser?.email || "", employeeId: currentUser?.employeeId ?? null }}
-          odeslane={odeslane}
-          onOdeslano={onOdeslano}
-          isAdmin={isAdmin}
-          onSave={onSave}
-          S={S}
-        />
-      )}
+      {maNahled && list === "nabidka" && nahled}
     </div>
   );
 }

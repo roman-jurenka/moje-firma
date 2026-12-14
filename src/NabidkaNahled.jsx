@@ -3,6 +3,7 @@ import { supabase } from "./supabase.js";
 import { cenaUkonu, ukonBezCeny, ukonyMajiMaterial, DUVERA, prinosPolozky } from "./nabidkaTexty.js";
 import { ulozKonceptNabidky } from "./nabidkaKoncept.js";
 import { emailNabidkyJE } from "./emailNabidkyJE.js";
+import { emailVariantJE, doplnVariantyDoTextu } from "./emailVarianty.js";
 import { textBezZnacek } from "../supabase/functions/posta/format.js";
 import { parametryEko, vypocetEko, fmtRoky } from "./navratnost.js";
 
@@ -471,6 +472,12 @@ export default function NabidkaNahled({
   autoKoncept = false, // Nabídka z hovoru: po načtení rovnou uložit e-mail do Rozepsaných
   onAutoKoncept,
   onOtevritPostu,
+  quoteId = null,      // která nabídka je otevřená (při přepnutí varianty se zavře rozepsaný e-mail)
+  verze = 1,           // číslo varianty (verze) této nabídky
+  varianty = [],       // další uložené varianty: { id, verze, cislo, status, ulozenaCena }
+  renderVarianta,      // (id, onVystup) → skrytý náhled jiné varianty; podklady vrátí přes onVystup
+  onNovaVarianta,
+  onVystup,            // tenhle náhled je skrytý a jen předává podklady jinému náhledu
 }) {
   const nastaveniKlic = klicNastaveni(typ);
   const [nastaveni, setNastaveni] = useState(PRAZDNE_NASTAVENI);
@@ -659,12 +666,13 @@ export default function NabidkaNahled({
   const oznacitOdeslano = async () => {
     if (!cisloNabidky) { alert("Nabídka ještě nemá číslo — nejdřív ji ulož (💾 Uložit)."); return; }
     if (chybejici.length && !window.confirm(`V nabídce chybí: ${chybejici.join(", ")}.\n\nOznačit jako odeslanou i tak?`)) return;
-    if (!window.confirm(`Označit nabídku ${cisloNabidky} jako odeslanou zákazníkovi?\n\nUloží se přesná kopie toho, co teď vidíš, a stav nabídky se přepne na „Odesláno“.`)) return;
+    if (!window.confirm(`Označit ${poslat.length ? `varianty ${[{ verze, cislo: cisloNabidky }, ...poslat].sort((a, b) => a.verze - b.verze).map((v) => v.cislo || v.verze).join(", ")} jako odeslané` : `nabídku ${cisloNabidky} jako odeslanou`} zákazníkovi?\n\nUloží se přesná kopie toho, co teď vidíš, a stav nabídky se přepne na „Odesláno“.`)) return;
+    if (!variantyHotove) { alert("Varianty se ještě načítají, zkus to za chvilku."); return; }
     const html = sestavHtml(false);
     if (!html) return;
     setOdesilam(true);
     try {
-      await onOdeslano({ html, cena: cenaSDph });
+      await onOdeslano({ html, cena: cenaSDph, dalsi: dalsiVarianty().map((v) => ({ id: v.id, html: v.html, cena: v.cena })) });
     } finally {
       setOdesilam(false);
     }
@@ -710,7 +718,7 @@ export default function NabidkaNahled({
   };
   // FVE (nová, ohřev vody, rozšíření): e-mail podle pravidel JE — sestava, cena se slevou
   // v rámečku, platby, záruky, přílohy a doporučení; ostatní typy podle šablony v nastavení.
-  const emailJE = () => {
+  const podkladyEmailu = () => {
     const spec = texty.specRadky || [];
     const vynos = spec.find((r) => /roční výnos/i.test(r.label))?.hodnota || (eko ? `${eko.vyroba1.toLocaleString("cs-CZ")} kWh` : "");
     const zaruky = [
@@ -719,29 +727,74 @@ export default function NabidkaNahled({
       ...(zarukaPrace ? [{ label: "Provedená práce", hodnota: zarukaPrace }] : []),
     ];
     const terminText = termin ? `${(texty.terminPred || "Práce provedeme do").replace(/^S+s+/, (m) => m.toLowerCase())} ${termin} ${texty.terminOd || "od odsouhlasení nabídky"}` : "";
-    return emailNabidkyJE({
+    return {
+      verze, chybejici, ukony: texty.maUkony ? (ukony || []).map((x) => ({ nazev: x.nazev, cena: cenaUkonu(x) })) : [],
       customerName, adresa: adresaInstalace, cisloNabidky: cisloNabidky || BEZ_CISLA, typ, vykonKwp, bateriKwh, specRadky: spec,
       rocniVyroba: vynos, zalohaOkruhy, cenaSDph, dphPct, sleva, dotaceKc, platiDo, vystaveno: datumVystaveni,
       zalohaPct, zalohaKdy, doplatekKdy, zahrnuto, nezahrnuto, zaruky, terminText,
-      prilohy: [`Cenová nabídka č. ${cisloNabidky || BEZ_CISLA} (PDF)`, ...datasheety.filter((x) => !bezListu.includes(x.klic)).map((x) => `Technický list – ${x.nazev}`)],
-    });
-  };
-  const novyEmail = () => {
-    if (["FVE", "FVO", "FVR"].includes(typ)) {
-      const e = emailJE();
-      return { komu: customerEmail || "", predmet: e.predmet, text: e.text, kontrola: e.kontrola };
-    }
-    return {
-      komu: customerEmail || "",
-      predmet: doplnitEmail(emailNastaveni.predmet),
-      text: doplnitEmail(sestavaDoTextu(emailNastaveni.text)),
     };
   };
-  const otevritEmail = () => setEmail(novyEmail());
+
+  // ── Víc variant v jednom e-mailu ──
+  // Ostatní varianty se vykreslí skrytě, ať je PDF i cena stejná jako po jejich otevření.
+  const [bezListu, setBezListu] = useState([]);  // odškrtnuté datasheety
+  const [volbaVariant, setVolbaVariant] = useState({}); // { id: true/false }; jinak se posílají všechny nezamítnuté
+  const [vystupy, setVystupy] = useState({});
+  const poslat = varianty.filter((v) => volbaVariant[v.id] ?? v.status !== "Zamítnuto");
+  const prijmiVystup = (id) => (v) => setVystupy((x) => (x[id]?.klic === v.klic ? x : { ...x, [id]: v }));
+  const variantyHotove = poslat.every((v) => vystupy[v.id]);
+  const dalsiVarianty = () => poslat.map((v) => ({ ...v, ...vystupy[v.id], podklady: { ...vystupy[v.id].podklady, verze: v.verze, ulozenaCena: v.ulozenaCena } }));
+  const vsechnyListy = [datasheety, ...poslat.map((v) => vystupy[v.id]?.datasheety || [])].flat()
+    .filter((d, i, a) => a.findIndex((x) => x.klic === d.klic) === i);
+  const seznamPriloh = (podklady) => [
+    ...podklady.map((d) => `Cenová nabídka č. ${d.cisloNabidky}${podklady.length > 1 ? ` – varianta ${d.verze}` : ""} (PDF)`),
+    ...vsechnyListy.filter((x) => !bezListu.includes(x.klic)).map((x) => `Technický list – ${x.nazev}`),
+  ];
+  // Skrytý náhled předá hotové HTML a podklady, jakmile má všechno načtené (a znovu po každé změně).
+  useEffect(() => {
+    if (!onVystup || !nastaveniNacteno || !emailNacteno || !datasheetyNacteno || (oz.employeeId && kontaktOz === null)) return;
+    const html = sestavHtml(false);
+    if (!html) return;
+    const podklady = podkladyEmailu();
+    onVystup({ html, podklady, datasheety, cena: cenaSDph, klic: html + JSON.stringify(podklady) + datasheety.map((d) => d.klic).join() });
+  });
+  const novyEmail = () => {
+    const podklady = [podkladyEmailu(), ...dalsiVarianty().map((v) => v.podklady)].sort((a, b) => a.verze - b.verze);
+    const vice = podklady.length > 1;
+    if (["FVE", "FVO", "FVR"].includes(typ)) {
+      const e = vice ? emailVariantJE(podklady, seznamPriloh(podklady)) : emailNabidkyJE({ ...podklady[0], prilohy: seznamPriloh(podklady) });
+      return { komu: customerEmail || "", predmet: e.predmet, text: e.text, kontrola: e.kontrola };
+    }
+    const text = doplnitEmail(sestavaDoTextu(emailNastaveni.text));
+    const radekSCenou = doplnitEmail(String(emailNastaveni.text || "").split("\n").find((r) => r.includes("{cena}")));
+    return {
+      komu: customerEmail || "",
+      predmet: doplnitEmail(emailNastaveni.predmet) + (vice ? ` – varianty ${podklady.map((d) => d.verze).join(", ")}` : ""),
+      ...(vice ? doplnVariantyDoTextu(text, radekSCenou, podklady) : { text }),
+    };
+  };
+  // text e-mailu se složí, až jsou načtené všechny vybrané varianty
+  const [chciEmail, setChciEmail] = useState(false);
+  const otevritEmail = () => setChciEmail(true);
+  useEffect(() => {
+    if (!chciEmail || !variantyHotove) return;
+    setChciEmail(false); // eslint-disable-line react-hooks/set-state-in-effect
+    setEmail(novyEmail());
+  }, [chciEmail, variantyHotove]); // eslint-disable-line react-hooks/exhaustive-deps
+  const prepnoutVariantu = (id, ano) => {
+    setVolbaVariant((x) => ({ ...x, [id]: ano }));
+    setKoncept(null);
+    if (email) { setEmail(null); otevritEmail(); } // otevřený text by neodpovídal přílohám
+  };
 
   // Nabídka jako PDF + datasheety + text → rozepsaný e-mail v Poště (neodesílá se)
-  const [bezListu, setBezListu] = useState([]);  // odškrtnuté datasheety
   const [koncept, setKoncept] = useState(null);  // { stav: "pracuji" | "hotovo" | "chyba", text }
+  // Po přepnutí na jinou nabídku nebo variantu nesmí zůstat otevřený e-mail té předchozí.
+  const [videnaNabidka, setVidenaNabidka] = useState(quoteId);
+  if (videnaNabidka !== quoteId) {
+    setVidenaNabidka(quoteId);
+    if (videnaNabidka != null) { setEmail(null); setKoncept(null); setVolbaVariant({}); setVystupy({}); }
+  }
   const klicKonceptu = `nabidka_koncept_${cisloNabidky}`; // který koncept přepsat při opakování
   const doRozepsanych = async (e) => {
     if (!cisloNabidky) { alert("Nabídka ještě nemá číslo — nejdřív ji ulož (💾 Uložit)."); return; }
@@ -749,21 +802,24 @@ export default function NabidkaNahled({
     if (!html) return;
     setKoncept({ stav: "pracuji" });
     try {
+      const dalsi = dalsiVarianty();
+      const neuplne = chybejici.length > 0 || dalsi.some((v) => v.podklady.chybejici.length > 0);
       // Neúplná nabídka se pozná už z předmětu, ať neodejde omylem
-      const predmet = chybejici.length ? `[DOPLNIT NABÍDKU] ${e.predmet}` : e.predmet;
+      const predmet = neuplne ? `[DOPLNIT NABÍDKU] ${e.predmet}` : e.predmet;
       const v = await ulozKonceptNabidky({
-        konceptId: localStorage.getItem(klicKonceptu), komu: e.komu.trim(), html,
+        konceptId: localStorage.getItem(klicKonceptu), komu: e.komu.trim(),
+        nabidky: [{ verze, html, nazevPdf: `Nabidka_${cisloNabidky}.pdf` }, ...dalsi.map((v) => ({ verze: v.verze, html: v.html, nazevPdf: `Nabidka_${v.cislo || `varianta_${v.verze}`}.pdf` }))].sort((a, b) => a.verze - b.verze),
         // text otevřený ještě před prvním uložením nemá číslo nabídky
         predmet: predmet.replace(BEZ_CISLA, cisloNabidky), text: e.text.replaceAll(BEZ_CISLA, cisloNabidky),
-        nazevPdf: `Nabidka_${cisloNabidky}.pdf`, datasheety: datasheety.filter((d) => !bezListu.includes(d.klic)),
+        datasheety: vsechnyListy.filter((d) => !bezListu.includes(d.klic)),
       });
       localStorage.setItem(klicKonceptu, String(v.id));
       setKoncept({ stav: "hotovo", text: [
-        `E-mail je v Poště v Rozepsaných: nabídka v PDF${v.pripojeno ? ` a datasheety (${v.pripojeno})` : ""}.`,
+        `E-mail je v Poště v Rozepsaných: ${dalsi.length ? `nabídka ve variantách ${[verze, ...dalsi.map((x) => x.verze)].sort((a, b) => a - b).join(", ")}, každá v PDF` : "nabídka v PDF"}${v.pripojeno ? ` a datasheety (${v.pripojeno})` : ""}.`,
         !e.komu.trim() && "Chybí e-mail zákazníka, doplň ho v konceptu.",
         chybejici.length > 0 && `V nabídce chybí: ${chybejici.join(", ")}. Doplň to a ulož e-mail do Rozepsaných znovu, starý se přepíše.`,
         v.vynechano.length > 0 && `Nepřiložilo se: ${v.vynechano.join(", ")}.`,
-      ].filter(Boolean).join(" "), kontrola: e.kontrola || [], pozor: !e.komu.trim() || chybejici.length > 0 || v.vynechano.length > 0 });
+      ].filter(Boolean).join(" "), kontrola: e.kontrola || [], pozor: !e.komu.trim() || neuplne || v.vynechano.length > 0 });
     } catch (err) {
       setKoncept({ stav: "chyba", text: err?.message || String(err) });
     }
@@ -782,10 +838,10 @@ export default function NabidkaNahled({
     setZadostOEmail(true);
   };
   useEffect(() => {
-    if (!zadostOEmail || !podkladyNacteny) return;
+    if (!zadostOEmail || !podkladyNacteny || !variantyHotove) return;
     setZadostOEmail(false); // eslint-disable-line react-hooks/set-state-in-effect
     doRozepsanych(email || novyEmail());
-  }, [zadostOEmail, podkladyNacteny]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [zadostOEmail, podkladyNacteny, variantyHotove]); // eslint-disable-line react-hooks/exhaustive-deps
   const autoSpusteno = useRef(false);
   const pripraveno = autoKoncept && podkladyNacteny;
   useEffect(() => {
@@ -956,6 +1012,7 @@ export default function NabidkaNahled({
   return (
     <div style={{ marginTop: 16 }}>
       <style>{CSS}</style>
+      {renderVarianta && poslat.length > 0 && <div hidden>{poslat.map((v) => <div key={v.id}>{renderVarianta(v.id, prijmiVystup(v.id))}</div>)}</div>}
 
       {/* ── Údaje této nabídky + výchozí hodnoty ── */}
       <div className="nb-no-print" style={{ background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10, padding: 14, marginBottom: 14 }}>
@@ -979,6 +1036,21 @@ export default function NabidkaNahled({
             )}
           </div>
         </div>
+        {(varianty.length > 0 || onNovaVarianta) && (
+          <div role="group" aria-label="Varianty pro zákazníka" style={{ display: "flex", gap: "4px 14px", flexWrap: "wrap", alignItems: "center", background: "#fff", border: "1px solid #cbd5e1", borderRadius: 8, padding: "6px 12px", marginBottom: 12, fontSize: 14, color: "#1A1A1A" }}>
+            <b>{varianty.length ? "Poslat zákazníkovi:" : "Chce zákazník víc variant?"}</b>
+            {varianty.length > 0 && [{ id: "ted", verze }, ...varianty].sort((a, b) => a.verze - b.verze).map((v) => (
+              <label key={v.id} style={{ display: "inline-flex", gap: 7, alignItems: "center", minHeight: 44, cursor: v.id === "ted" ? "default" : "pointer" }}>
+                <input type="checkbox" style={{ width: 18, height: 18 }} disabled={v.id === "ted" || koncept?.stav === "pracuji"} checked={v.id === "ted" || poslat.some((x) => x.id === v.id)} onChange={(e) => prepnoutVariantu(v.id, e.target.checked)} />
+                <span>Varianta {v.verze} · {v.id === "ted" ? <>{fmtKc(cenaSDph)} <span style={{ color: "#475569" }}>(otevřená)</span></> : <>{vystupy[v.id]?.cena || v.ulozenaCena ? fmtKc(vystupy[v.id]?.cena || v.ulozenaCena) : "bez ceny"}{v.status === "Zamítnuto" ? " (zamítnutá)" : ""}</>}</span>
+              </label>
+            ))}
+            {onNovaVarianta && <button type="button" style={{ ...S.btnGhost, minHeight: 44 }} onClick={onNovaVarianta} title="Založí kopii této nabídky jako další variantu">➕ Přidat variantu</button>}
+            <span style={{ flexBasis: "100%", fontSize: 12.5, color: "#475569" }}>
+              {poslat.length ? "Do e-mailu půjde PDF každé zaškrtnuté varianty a v textu budou vypsané rozdíly mezi nimi." : varianty.length ? "Pošle se jen otevřená varianta." : "Přidej variantu a uprav ji. Zákazníkovi pak pošleš obě v jednom e-mailu s vypsanými rozdíly."}
+            </span>
+          </div>
+        )}
         {koncept && (
           <div role="status" style={{ background: koncept.stav === "chyba" ? "#fef2f2" : koncept.pozor ? "#fffbeb" : "#f0fdf4", border: "1px solid #cbd5e1", color: koncept.stav === "chyba" ? "#991b1b" : "#1A1A1A", borderRadius: 8, padding: "10px 12px", marginBottom: 12, fontSize: 14 }}>
             {koncept.stav === "pracuji" ? "⏳ Připravuji PDF a e-mail… (asi 10 vteřin, nezavírej stránku)" : koncept.text}
@@ -1016,10 +1088,10 @@ export default function NabidkaNahled({
                 <ul style={{ margin: "4px 0 0", paddingLeft: 20 }}>{email.kontrola.map((k, i) => <li key={i}>{k}</li>)}</ul>
               </div>
             )}
-            {datasheety.length > 0 && (
+            {vsechnyListy.length > 0 && (
               <div style={{ display: "flex", gap: "6px 14px", flexWrap: "wrap", marginTop: 10, fontSize: 13, color: "#334155" }}>
                 <b>Přiložit:</b>
-                {datasheety.map((d) => (
+                {vsechnyListy.map((d) => (
                   <label key={d.klic} style={{ display: "inline-flex", gap: 5, alignItems: "center" }}>
                     <input type="checkbox" checked={!bezListu.includes(d.klic)} onChange={(e) => setBezListu((x) => (e.target.checked ? x.filter((k) => k !== d.klic) : [...x, d.klic]))} />{d.nazev}
                   </label>
@@ -1027,7 +1099,7 @@ export default function NabidkaNahled({
               </div>
             )}
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10, alignItems: "center" }}>
-              <button type="button" style={S.btn("#15803d")} disabled={koncept?.stav === "pracuji"} onClick={() => doRozepsanych(email)}>{koncept?.stav === "pracuji" ? "Připravuji…" : `📥 Uložit do Rozepsaných (PDF${datasheety.length ? " + datasheety" : ""})`}</button>
+              <button type="button" style={S.btn("#15803d")} disabled={koncept?.stav === "pracuji"} onClick={() => doRozepsanych(email)}>{koncept?.stav === "pracuji" ? "Připravuji…" : `📥 Uložit do Rozepsaných (PDF${vsechnyListy.length ? " + datasheety" : ""})`}</button>
               <a href={mailto} style={{ ...S.btnGhost, textDecoration: "none", display: "inline-block" }}>📧 Otevřít v jiné poště</a>
               <button style={S.btnGhost} onClick={kopirovatEmail}>{zkopirovano ? "✓ Zkopírováno" : "📋 Kopírovat text"}</button>
               <button style={{ ...S.btnGhost, padding: "6px 12px", fontSize: 12 }} onClick={otevritEmail}>↺ Vytvořit text znovu</button>

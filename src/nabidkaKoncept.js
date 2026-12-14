@@ -60,11 +60,16 @@ async function nahrajPrilohu(nazev, blob) {
 }
 
 // Vrací { id, pripojeno, vynechano } — vynechané listy se hlásí uživateli.
-export async function ulozKonceptNabidky({ konceptId, komu, predmet, text, html, nazevPdf, datasheety }) {
-  const pdf = await htmlNabidkyDoPdf(html);
-  const prilohy = [await nahrajPrilohu(nazevPdf, pdf)];
+export async function ulozKonceptNabidky({ konceptId, komu, predmet, text, nabidky, datasheety }) {
+  // nabidky = [{ html, nazevPdf }] — víc variant = víc PDF v jednom e-mailu
+  const prilohy = [];
   const vynechano = [];
-  let soucet = pdf.size;
+  let soucet = 0;
+  for (const n of nabidky) {
+    const pdf = await htmlNabidkyDoPdf(n.html);
+    prilohy.push(await nahrajPrilohu(n.nazevPdf, pdf));
+    soucet += pdf.size;
+  }
   for (const ds of datasheety) {
     try {
       const b = await datasheetBlob(ds);
@@ -75,7 +80,7 @@ export async function ulozKonceptNabidky({ konceptId, komu, predmet, text, html,
       vynechano.push(e?.message || ds.nazev);
     }
   }
-  const pripojeno = prilohy.length - 1;
+  const pripojeno = prilohy.length - nabidky.length;
   const telo = pripojeno ? text.replace(/\n\n(S pozdravem|S přátelským pozdravem|Děkuji|Hezký den)/i, "\n\nTechnické listy hlavních komponent posílám také v příloze.\n\n$1") : text;
   // Je-li nastavený firemní podpis s logem, použije se místo podpisu opsaného v šabloně
   const { data: aut } = await supabase.from("app_settings").select("value").eq("key", "automatizace").maybeSingle();

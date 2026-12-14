@@ -52,6 +52,30 @@ export function terminSlevy(sleva, vystaveno) {
   return null;
 }
 
+// Do kdy platí sleva: datum zadané u slevy, jinak z textu akce, jinak platnost nabídky (stejně jako v PDF).
+export function terminSlevyNabidky({ sleva, vystaveno, platiDo }) {
+  const m = String(sleva?.platiDo || "").match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : terminSlevy(sleva, vystaveno) || platiDo || null;
+}
+
+// „Lipová 12, Testov“; obec bez ulic jen „Testov 12“
+export function adresaDoVety(adresa) {
+  const a = rozdelAdresu(adresa);
+  return !a.ulice || a.ulice === a.obec ? [a.obec, a.cp].filter(Boolean).join(" ") : [[a.ulice, a.cp].filter(Boolean).join(" "), a.obec].join(", ");
+}
+
+// Upsell — co se ke klientovi hodí a v sestavě není
+export function coNabidnout({ typ, specRadky = [], bateriKwh = 0 }) {
+  if (typ === "FVO") return [];
+  const ma = (re) => specRadky.some((r) => re.test(`${r.label} ${r.hodnota}`) && !(Number(r.ks) === 0 && r.ks !== ""));
+  return [
+    !ma(/wallbox|elektromobil|nabíje/i) && "Wallbox pro nabíjení elektromobilu ze slunce – i jako příprava do budoucna.",
+    !ma(/regulace|bojler|TUV|ohřev/i) && "Regulace ohřevu vody – přebytky ze střechy ohřejí vodu v bojleru místo prodeje do sítě za pár korun.",
+    bateriKwh > 0 && bateriKwh < 15 && "Větší baterie – víc energie na večer a noc a delší záloha při výpadku.",
+    !(bateriKwh > 0) && "Baterie – uloží přebytky na večer a noc a umožní zálohu při výpadku sítě.",
+  ].filter(Boolean);
+}
+
 const najdi = (radky, re) => radky.find((r) => re.test(r.label));
 const ks = (r) => (Number(r?.ks) > 1 ? `${r.ks}× ` : "");
 
@@ -70,9 +94,7 @@ export function emailNabidkyJE(d) {
   if (!customerName) kontrola.push("Chybí jméno zákazníka — doplň oslovení.");
   else if (!jistota) kontrola.push(`Zkontroluj oslovení („${osloveni}“) — jméno se nepodařilo spolehlivě rozpoznat.`);
 
-  const a = rozdelAdresu(adresa);
-  // „Lipová 12, Testov“; obec bez ulic jen „Testov 12“
-  const adresaKratce = !a.ulice || a.ulice === a.obec ? [a.obec, a.cp].filter(Boolean).join(" ") : [[a.ulice, a.cp].filter(Boolean).join(" "), a.obec].join(", ");
+  const adresaKratce = adresaDoVety(adresa);
   if (!adresaKratce) kontrola.push("Chybí adresa domu.");
 
   const ohrev = typ === "FVO";
@@ -82,10 +104,10 @@ export function emailNabidkyJE(d) {
     .filter(Boolean).join(" – ");
 
   // Sleva
-  const termin = sleva ? terminSlevy(sleva, vystaveno) : null;
+  const termin = sleva ? terminSlevyNabidky({ sleva, vystaveno, platiDo }) : null;
   const terminTxt = termin ? fmtDatum(termin) : "[doplnit termín slevy]";
   const nazevSlevy = sleva ? `${sleva.popisek} ${fmtKc(sleva.s)}` : "";
-  if (sleva && !termin) kontrola.push(`U slevy „${sleva.popisek}“ chybí termín, do kdy platí — doplň ho do textu akce (např. „do 31. 12. 2026“).`);
+  if (sleva && !termin) kontrola.push(`U slevy „${sleva.popisek}“ chybí termín, do kdy platí — vyplň u slevy „Sleva platí do“.`);
   if (sleva && termin && platiDo && fmtDatum(termin) !== fmtDatum(platiDo)) {
     kontrola.push(`Platnost nabídky (${fmtDatum(platiDo)}) a termín slevy (${fmtDatum(termin)}) se liší.`);
   }
@@ -166,13 +188,7 @@ export function emailNabidkyJE(d) {
   // Přílohy
   if (prilohy.length) T.push("**V příloze posílám:**", ...prilohy.map((x) => `• ${x}`), "");
 
-  // Upsell — co se ke klientovi hodí a v sestavě není
-  const ma = (re) => specRadky.some((r) => re.test(`${r.label} ${r.hodnota}`) && !(Number(r.ks) === 0 && r.ks !== ""));
-  const nabidnout = [];
-  if (!ohrev && !ma(/wallbox|elektromobil|nabíje/i)) nabidnout.push("Wallbox pro nabíjení elektromobilu ze slunce – i jako příprava do budoucna.");
-  if (!ohrev && !ma(/regulace|bojler|TUV|ohřev/i)) nabidnout.push("Regulace ohřevu vody – přebytky ze střechy ohřejí vodu v bojleru místo prodeje do sítě za pár korun.");
-  if (!ohrev && bateriKwh > 0 && bateriKwh < 15) nabidnout.push("Větší baterie – víc energie na večer a noc a delší záloha při výpadku.");
-  if (!ohrev && !(bateriKwh > 0)) nabidnout.push("Baterie – uloží přebytky na večer a noc a umožní zálohu při výpadku sítě.");
+  const nabidnout = coNabidnout(d);
   if (nabidnout.length) T.push("**Mohlo by Vás také zajímat:**", ...nabidnout.map((x) => `• ${x}`), "Stačí napsat a připravím Vám k tomu cenu.", "");
   kontrola.push("Upsell: projdi e-maily klienta, jestli nezmínil něco dalšího (elektromobil, tepelné čerpadlo, bazén…), a případně doplň.");
 

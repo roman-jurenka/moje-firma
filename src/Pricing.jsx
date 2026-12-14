@@ -9,7 +9,7 @@ import NabidkaNahled from "./NabidkaNahled.jsx";
 import NabidkaZHovoru from "./NabidkaZHovoru.jsx";
 import { textyNabidky, seznamyPodleTypu } from "./nabidkaTexty.js";
 import { fazeById, terminFaze, planovaneMd } from "./prubehFaze.js";
-import { vypocetSlevy, textSlevy } from "./slevaNabidky.js";
+import { vypocetSlevy, textSlevy, konecnaCenaNabidky } from "./slevaNabidky.js";
 import * as ui from "./ui.js";
 import { ulozitDoDokumentu } from "./dokumentyOneDrive.js";
 import { stahnoutPorovnani } from "./porovnaniNabidek.js";
@@ -507,7 +507,7 @@ function SeznamVCene({ nadpis, polozky, onChange }) {
 // Náhled nabídky pro hromosvody (HRM) a elektroinstalace (ELK): položky =
 // sekce (název, popis, cena bez DPH), specifikace = u HRM rozpis materiálu
 // z kusovníků, u ELK počet bodů / hodin. Úpravy textů jdou do data.zakaznik.nahled.
-function NahledSekcove({ type, data, setData, cilovaCena, dphPct, sleva, customer, obchodAdresa, quote, currentUser, odeslane, onOdeslano, onSave, onOtevritPostu }) {
+function NahledSekcove({ quoteId, verze, varianty, renderVarianta, onNovaVarianta, onVystup, type, data, setData, cilovaCena, dphPct, sleva, customer, obchodAdresa, quote, currentUser, odeslane, onOdeslano, onSave, onOtevritPostu }) {
   const sekce = data.zakaznik.sekce || [];
   const ukony = sekce
     .filter(s => (s.nazev || "").trim() || (s.popis || "").trim())
@@ -572,6 +572,12 @@ function NahledSekcove({ type, data, setData, cilovaCena, dphPct, sleva, custome
       isAdmin={currentUser?.role === "admin"}
       onSave={onSave}
       onOtevritPostu={onOtevritPostu}
+      quoteId={quoteId}
+      verze={verze}
+      varianty={varianty}
+      renderVarianta={renderVarianta}
+      onNovaVarianta={onNovaVarianta}
+      onVystup={onVystup}
       typ={type}
       S={S}
     />
@@ -827,7 +833,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
   // Nabídka odeslána zákazníkovi: uloží přesnou kopii a přepne stav na Odesláno
   // (Schváleno/Zamítnuto se nepřepisuje). Jen pro uloženou nabídku bez
   // neuložených změn, ať kopie odpovídá tomu, co je v databázi.
-  const oznacitOdeslano = async ({ html, cena }) => {
+  const oznacitOdeslano = async ({ html, cena, dalsi = [] }) => {
     if (!activeId) { alert("Nabídku nejdřív ulož."); return; }
     if (hasUnsavedChanges()) { alert("Máš neuložené změny — nejdřív nabídku ulož (💾 Uložit), ať odeslaná kopie odpovídá uložené nabídce."); return; }
     const cislo = quotes.find((q) => q.id === activeId)?.cislo || null;
@@ -846,6 +852,22 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
         savedSnapshotRef.current = JSON.stringify({ name, customerId, status: "Odesláno", type, data });
       }
     }
+    // další varianty poslané ve stejném e-mailu
+    const prepnute = [];
+    for (const v of dalsi) {
+      const q = quotes.find((x) => x.id === v.id);
+      const oznaceni = q?.cislo || q?.name || "";
+      const { data: k, error: e3 } = await supabase.from("nabidky_odeslane").insert({
+        quote_id: v.id, cislo: q?.cislo || null, cena: Math.round(Number(v.cena) || 0), html: v.html, odeslal: currentUser?.name || null,
+      }).select("id").single();
+      if (e3) { alert(`Kopii varianty ${oznaceni} se nepodařilo uložit: ${e3.message}`); continue; }
+      await nabidkuNaOneDrive({ id: k.id, quote_id: v.id, cislo: q?.cislo || null, html: v.html });
+      await zapsatHistorii(v.id, [{ typ: "odeslano", text: `Odesláno zákazníkovi spolu s dalšími variantami — ${fmtKc(v.cena)} s DPH.` }]);
+      if ((q?.status || "Návrh") !== "Návrh") continue;
+      const { error: e4 } = await supabase.from("quotes").update({ status: "Odesláno", updated_at: new Date().toISOString() }).eq("id", v.id);
+      if (e4) alert(`Stav varianty ${oznaceni} se nepodařilo změnit: ${e4.message}`); else prepnute.push(v.id);
+    }
+    if (prepnute.length) setQuotes((qs) => qs.map((x) => (prepnute.includes(x.id) ? { ...x, status: "Odesláno" } : x)));
     await nactiOdeslane(activeId);
     await nactiOdCeka();
     const posunuto = await posunoutObchodPoOdeslani(activeId);
@@ -1028,6 +1050,30 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
 
   // Během ukládání jsou tlačítka zpět vypnutá: doběhlé uložení by zavřený formulář otevřelo znovu jako novou nabídku.
   const closeQuote = () => { setUdajeOtevrene(null); setVolbaTypu(false); setReaVyber(false); setNakladOtevren(null); setActiveId(null); setData(null); setNahledOtevren(false); savedSnapshotRef.current = null; prubehRef.current = null; setNavrhInfo(null); };
+
+  // ── Varianty v jednom e-mailu: náhledy ostatních uložených verzí stejného druhu ──
+  const aktivniQ = activeId ? quotes.find((q) => q.id === activeId) : null;
+  const druhNabidky = (t) => (["FVE", "FVO", "FVR"].includes(t) ? "FVE" : t);
+  const propsVariant = {
+    quoteId: activeId,
+    verze: aktivniQ?.verze || 1,
+    varianty: verzeNabidky(aktivniQ).filter((q) => q.id !== activeId && druhNabidky(q.type) === druhNabidky(type))
+      .map((q) => ({ id: q.id, verze: q.verze || 1, cislo: q.cislo, status: q.status, ulozenaCena: konecnaCenaNabidky(q.data).s || 0 })),
+    onNovaVarianta: activeId && !saving ? novaVerze : undefined,
+    renderVarianta: (id, onVystup) => {
+      const q = quotes.find((x) => x.id === id);
+      if (!q) return null;
+      const d = normalize(q.data), zak = customers.find((c) => c.id === q.customer_id), nic = () => {};
+      if (["FVE", "FVO", "FVR", "SRV"].includes(q.type)) {
+        return <FveCalculator value={d.fve} onChange={nic} onUseAsTarget={nic} currentUser={currentUser} S={S} jobType={q.type} quoteName={q.name} customerName={zak?.name}
+          customerAddress={String(d.zakaznik.adresa || "").trim() || obchodAdresa || zak?.address} customerEmail={zak?.email || zak?.email_contact || ""}
+          cisloNabidky={q.cislo} vystaveno={q.vystaveno} odeslane={[]} verze={q.verze || 1} cenaVNabidce={d.zakaznik} slevaNabidky={d.zakaznik.sleva} onVystup={onVystup} />;
+      }
+      const dph = Number(d.zakaznik.dph ?? 21), cena = computeQuoteTotals(q.data, q.type).cilovaCena;
+      return <NahledSekcove type={q.type} data={d} setData={nic} cilovaCena={cena} dphPct={dph} sleva={vypocetSlevy(cena, Math.round(cena * (1 + dph / 100)), dph, d.zakaznik.sleva)}
+        customer={zak} obchodAdresa={obchodAdresa} quote={q} currentUser={currentUser} odeslane={[]} verze={q.verze || 1} onVystup={onVystup} />;
+    },
+  };
 
   // ── Výpočty ──
   const sazbaMd = data?.interni?.sazbaMd || 0;
@@ -1743,7 +1789,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
           servisované soustavy a vygenerování servisní nabídky (Word) */}
       <div ref={kalkRef} style={kotva} />
       {(type === "FVE" || type === "FVR" || type === "FVO" || type === "SRV") && (
-        <FveCalculator
+        <FveCalculator {...propsVariant}
           otevritNabidku={fveNahled}
           autoKoncept={hovorKrok === "nahled"}
           onAutoKoncept={() => setHovorKrok(null)}
@@ -2046,7 +2092,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
         )}
         {sekcova && nahledOtevren && (
           <div ref={nahledRef}>
-            <NahledSekcove obchodAdresa={obchodAdresa}
+            <NahledSekcove {...propsVariant} obchodAdresa={obchodAdresa}
               type={type} data={data} setData={setData} cilovaCena={cilovaCena} dphPct={dphPct} sleva={slevaInfo}
               customer={customers.find(c => c.id === Number(customerId))}
               quote={quotes.find(q => q.id === activeId)} currentUser={currentUser}
