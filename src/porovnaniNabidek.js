@@ -8,6 +8,12 @@ import { sestava } from "./emailVarianty.js";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const kc = (n) => (n == null || !isFinite(n) ? "—" : `${Math.round(n).toLocaleString("cs-CZ", { maximumFractionDigits: 2 })} Kč`);
+const kcNebo = (c) => (c > 0 ? kc(c) : "—"); // nulová (neuložená) cena se zákazníkovi neukazuje
+// O kolik je varianta dražší/levnější než první — zákazník to nemusí počítat
+const rozdilCen = (ceny, verze) => {
+  if (ceny.length < 2 || !ceny.every((c) => c > 0) || new Set(ceny.map(Math.round)).size < 2) return [];
+  return [[`Rozdíl proti variantě ${verze}`, ceny.map((c, i) => { const d = Math.round(c) - Math.round(ceny[0]); return i === 0 ? "—" : d === 0 ? "stejná cena" : `${d > 0 ? "+" : "−"}${kc(Math.abs(d))}`; }), "cena"]];
+};
 const ks = (x) => Number(x?.qty) || 0;
 
 // Výkon FVE v kWp z počtu panelů a Wp v názvu („Aiko 500wp“).
@@ -46,8 +52,9 @@ export function radkyPorovnani(varianty) {
   }
   // vynechat řádky, kde nemá nic žádná varianta
   const plne = radky.filter(([, h]) => h.some((v) => v && v !== "—"));
-  plne.push(["Cena bez DPH", ceny.map((c) => kc(c.bez)), "cena"]);
-  plne.push([`Cena s DPH`, ceny.map((c) => kc(c.s)), "cenaS"]);
+  plne.push(["Cena bez DPH", ceny.map((c) => kcNebo(c.bez)), "cena"]);
+  plne.push([`Cena s DPH`, ceny.map((c) => kcNebo(c.s)), "cenaS"]);
+  plne.push(...rozdilCen(ceny.map((c) => c.s), varianty[0]?.verze || 1));
   return plne;
 }
 
@@ -62,7 +69,7 @@ const slozit = ({ sloupce, radky, zakaznik, nazev, cislo }) => {
       const hodnoty = h.map((v) => v || "—");
       return { label, hodnoty, druh: druh || "", prvniCena: i === prvniCena, lisi: !druh && new Set(hodnoty).size > 1 };
     }),
-    poznamka: "Žlutě jsou řádky, ve kterých se varianty liší. Podrobnosti každé varianty jsou v její nabídce.",
+    poznamka: "Žlutě jsou řádky, ve kterých se varianty liší. Podrobnosti každé varianty jsou v její nabídce. Stačí nám napsat číslo varianty, kterou chcete.",
   };
 };
 
@@ -86,7 +93,8 @@ export function porovnaniZPodkladu(podklady, { zakaznik } = {}) {
     radky.push(["Původní cena s DPH", v.map((d) => kc(d.sleva ? d.sleva.zakladS : d.cenaSDph)), "cena"]);
     radky.push(["Sleva s DPH", v.map((d) => (d.sleva ? `−${kc(d.sleva.s)}` : "")), "cena"]);
   }
-  radky.push(["Cena bez DPH", v.map((d) => kc(d.cenaBezDph)), "cena"], ["Cena s DPH", v.map((d) => kc(d.cenaSDph)), "cenaS"]);
+  radky.push(["Cena bez DPH", v.map((d) => kcNebo(d.cenaBezDph)), "cena"], ["Cena s DPH", v.map((d) => kcNebo(d.cenaSDph)), "cenaS"]);
+  radky.push(...rozdilCen(v.map((d) => d.cenaSDph), v[0]?.verze || 1));
   if (v.some((d) => d.dotaceKc > 0)) radky.push(["Po odečtení dotace", v.map((d) => kc(d.cenaSDph - (d.dotaceKc || 0))), "cenaS"]);
   return slozit({ zakaznik, radky, nazev: "", cislo: "", sloupce: v.map((d) => ({ nazev: `Varianta ${d.verze}`, cislo: d.cisloNabidky })) });
 }

@@ -42,7 +42,12 @@ const btnS = (hl, barva = "#0369a1") => ({
 const inpS = { border: "1px solid #cbd5e1", borderRadius: 8, padding: "6px 8px", fontSize: 13, fontFamily: "inherit", minWidth: 0, background: "#fff", color: C.text };
 const CSS = `
 .po-g{display:grid;gap:10px;align-items:center;padding:8px 14px;font-size:13px}
-.po-ob{grid-template-columns:minmax(0,1.7fr) 44px 104px 92px 112px minmax(0,2fr) 96px 108px}
+.po-ob{grid-template-columns:minmax(0,1.7fr) 82px 44px 100px 92px 108px minmax(0,1.8fr) 92px 108px}
+.po-jen-uzke{display:none}
+.po-th button{all:unset;cursor:pointer;display:inline-flex;gap:3px}.po-th button:hover{color:#0369a1}.po-th button:focus-visible{outline:2px solid #0369a1;outline-offset:2px;border-radius:3px}
+.po-pas{display:flex;align-items:baseline;gap:8px;padding:7px 14px 6px;font-size:12px;font-weight:700;border-top:1px solid #e2e8f0;background:#f8fafc}.po-pas small{font-size:12px;font-weight:400;color:#475569}
+@media(min-width:861px) and (max-width:1320px){.po-ob{grid-template-columns:minmax(0,1.5fr) 78px 88px 100px minmax(0,1.5fr) 88px 104px}.po-ob>:nth-child(3),.po-ob>:nth-child(4){display:none}}
+@media(min-width:861px) and (max-width:1180px){.po-ob{grid-template-columns:minmax(0,1fr) 78px 88px 92px 92px 108px;row-gap:4px}.po-ob>:nth-child(7){order:9;grid-column:1/-1}.po-th>:nth-child(7){display:none}}
 .po-od{grid-template-columns:minmax(0,1.5fr) 44px minmax(0,1.4fr) 40px minmax(0,2.2fr) 108px}
 .po-th{font-size:11px;color:${C.sub};font-weight:700;text-transform:uppercase;letter-spacing:.03em;padding-top:6px;padding-bottom:6px;border-bottom:1px solid ${C.line}}
 .po-r{border-top:1px solid #f1f5f9;cursor:pointer}.po-r:hover{background:${C.bg}}
@@ -61,8 +66,9 @@ const CSS = `
 .po-pole{display:grid;grid-template-columns:170px minmax(0,1fr);gap:10px;align-items:start}.po-pole>label{padding-top:6px}
 @media(max-width:860px){
   .po-ob,.po-od{grid-template-columns:minmax(0,1fr) auto auto}
-  .po-ob>:nth-child(2),.po-ob>:nth-child(3),.po-ob>:nth-child(4),.po-ob>:nth-child(5),.po-od>:nth-child(2),.po-od>:nth-child(4){display:none}
-  .po-ob>:nth-child(6),.po-od>:nth-child(5),.po-od>:nth-child(3){grid-column:1/-1}
+  .po-jen-uzke{display:inline}
+  .po-ob>:nth-child(2),.po-ob>:nth-child(3),.po-ob>:nth-child(4),.po-ob>:nth-child(5),.po-ob>:nth-child(6),.po-od>:nth-child(2),.po-od>:nth-child(4){display:none}
+  .po-ob>:nth-child(7),.po-od>:nth-child(5),.po-od>:nth-child(3){grid-column:1/-1}
   .po-th{display:none}
   .po-det{grid-template-columns:1fr}
   .po-frm{grid-template-columns:1fr 44px}.po-frm>.po-txt{grid-column:1/-1}
@@ -96,6 +102,10 @@ const pruhTerminu = (iso, dnes) => (!iso ? "none" : iso < dnes ? `inset 3px 0 0 
 
 // Kdy se zákazníkovi někdo naposledy ozval — podle poslední poznámky (bez ní od založení leadu).
 const dnuOd = (iso, dnes) => Math.round((Date.parse(dnes) - Date.parse(String(iso).slice(0, 10))) / 864e5);
+const denPrichodu = (z) => { const d = new Date(z.created_at || ""); return isNaN(d) ? "" : d.toLocaleDateString("sv-SE"); }; // místní den, ne UTC
+const predDny = (n) => (n <= 0 ? "dnes" : n === 1 ? "včera" : `před ${n} dny`);
+const dnuSlovy = (n) => `${n} ${n === 1 ? "den" : n < 5 ? "dny" : "dní"}`;
+const zpozdeniDnu = (z, dnes) => (z.dalsi_krok_termin ? Math.max(0, dnuOd(z.dalsi_krok_termin, dnes)) : 0);
 function PosledniKontakt({ posl, zalozeno, dnes }) {
   const iso = posl ? datumPozn(posl) : "";
   const zaklad = iso || String(zalozeno || "").slice(0, 10);
@@ -105,7 +115,7 @@ function PosledniKontakt({ posl, zalozeno, dnes }) {
   const text = n === 0 ? "dnes" : n === 1 ? "včera" : `před ${n} ${"dny"}`;
   return (
     <span title={iso ? `Poslední poznámka ${fmtDen(iso)}` : "Zatím bez poznámky — počítá se od založení leadu"} style={{ color: barva, fontWeight: n > 7 ? 700 : 500, fontSize: 12.5, whiteSpace: "nowrap" }}>
-      {iso ? text : <>nový · {text}</>}
+      {iso ? text : "zatím ne"}
     </span>
   );
 }
@@ -741,8 +751,8 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
   const [kdoU, setKdoS] = useState(() => ulozenySeznam("obchod_kdo", !vedeni && obchodnici.includes(ja) ? [ja] : []));
   const setKdo = (v) => { setKdoS(v); ulozit("obchod_kdo", JSON.stringify(v)); };
   const kdo = kdoU.filter((o) => obchodnici.includes(o)); // vybraní obchodníci; prázdné = všichni
-  const [razeni, setRazeniS] = useState(() => ulozene("obchod_razeni", "termin"));
-  const setRazeni = (v) => { setRazeniS(v); ulozit("obchod_razeni", v); };
+  const [razeni, setRazeniS] = useState(() => ulozene("obchod_razeni_2", "zpozdeni"));
+  const setRazeni = (v) => { setRazeniS(v); ulozit("obchod_razeni_2", v); };
   const [hledat, setHledat] = useState("");
   const [zdroj, setZdrojS] = useState(() => ulozenySeznam("obchod_zdroj", []));
   const setZdroj = (v) => { setZdrojS(v); ulozit("obchod_zdroj", JSON.stringify(v)); };
@@ -790,12 +800,20 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
   const pocetZdroje = (id) => proZdroje.filter((z) => (id === "nezadano" ? !z.zdroj : z.zdroj === id)).length;
   const poradiF = (z) => FAZE.findIndex((f) => f.id === z.faze);
   const kontaktZ = (z) => { const p = lidskePozn(z)[0]; return p ? datumPozn(p) : String(z.created_at || "").slice(0, 10); };
+  const nejnovejsi = (a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""));
+  // 0 = po termínu, 1 = dnes, 2 = ostatní
+  const pasmo = (z) => (z.stav === "prohrana" || !z.dalsi_krok_termin || z.dalsi_krok_termin.slice(0, 10) > dnes ? 2 : z.dalsi_krok_termin.slice(0, 10) === dnes ? 1 : 0);
+  const podleZpozdeni = (a, b) => pasmo(a) - pasmo(b) || zpozdeniDnu(b, dnes) - zpozdeniDnu(a, dnes) || nejnovejsi(a, b);
+  const PASMA = [["Ve zpoždění", "největší zpoždění nahoře", C.red], ["Na dnešek", "nejnovější nahoře", C.org], ["Ostatní", "podle data příchodu, nejnovější nahoře", C.sub]];
   const ser = {
+    zpozdeni: podleZpozdeni,
+    prichod: nejnovejsi,
+    prichod_od: (a, b) => nejnovejsi(b, a),
     termin: (a, b) => (a.dalsi_krok_termin || "9999").localeCompare(b.dalsi_krok_termin || "9999"),
     faze: (a, b) => poradiF(a) - poradiF(b) || (a.dalsi_krok_termin || "9999").localeCompare(b.dalsi_krok_termin || "9999"),
     hodnota: (a, b) => (hodnotaObchodu(b, quotes)?.max || 0) - (hodnotaObchodu(a, quotes)?.max || 0),
     kontakt: (a, b) => kontaktZ(a).localeCompare(kontaktZ(b)),
-  }[razeni] || ((a, b) => (a.dalsi_krok_termin || "9999").localeCompare(b.dalsi_krok_termin || "9999"));
+  }[razeni] || podleZpozdeni;
   const skupiny = obchodnici.filter((o) => !kdo.length || kdo.includes(o))
     .map((o) => ({ o, ks: vybrane.filter((z) => kdoZ(z) === o).sort(ser) })).filter((s) => s.ks.length);
 
@@ -1129,7 +1147,10 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
             moznosti={[...ZDROJE, { id: "nezadano", label: "Nezadáno" }].map((x) => ({ id: x.id, label: x.label, n: pocetZdroje(x.id) })).filter((x) => x.n || zdroj.includes(x.id))} />
           <label className="po-fl"><span>Řadit</span>
             <select value={razeni} onChange={(e) => setRazeni(e.target.value)} style={inpS}>
-              <option value="termin">podle termínu</option>
+              <option value="zpozdeni">zpoždění, pak příchod</option>
+              <option value="prichod">nejnovější příchod</option>
+              <option value="prichod_od">nejstarší příchod</option>
+              <option value="termin">nejbližší termín</option>
               <option value="faze">podle fáze</option>
               <option value="hodnota">podle hodnoty</option>
               <option value="kontakt">kdo čeká nejdéle</option>
@@ -1154,14 +1175,18 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
             <Hlavicka jmeno={o} barva="#0369a1" pocet={`${ks.length} ${ks.length === 1 ? "obchod" : ks.length < 5 ? "obchody" : "obchodů"}`}
               doplnek={sMax ? `${prohraneV ? "prohráno" : "rozjednáno"} ${sMin === sMax ? tis(sMin) : `${tis(sMin)}–${tis(sMax)}`} tis. Kč bez DPH` : ""}
               poTerminu={ks.filter((z) => z.dalsi_krok_termin && z.dalsi_krok_termin < dnes).length} dnes={ks.filter((z) => z.dalsi_krok_termin === dnes).length} />
-            <div className="po-g po-ob po-th"><span>Zákazník</span><span>Typ</span><span>Kampaň</span><span>Fáze</span><span style={{ textAlign: "right" }}>Hodnota</span><span>Poslední poznámka</span><span title="Podle poslední poznámky">Ozvali jsme se</span><span>Termín</span></div>
-            {ks.map((z) => {
+            <div className="po-g po-ob po-th"><span>Zákazník</span><span><button type="button" title="Seřadit podle data příchodu" onClick={() => setRazeni(razeni === "prichod" ? "prichod_od" : "prichod")}>Přišel{razeni === "prichod" ? " ↓" : razeni === "prichod_od" ? " ↑" : ""}</button></span><span>Typ</span><span>Kampaň</span><span>Fáze</span><span style={{ textAlign: "right" }}>Hodnota</span><span>Poslední poznámka</span><span title="Podle poslední poznámky">Ozvali jsme se</span><span><button type="button" title="Seřadit podle zpoždění" onClick={() => setRazeni("zpozdeni")}>Termín{razeni === "zpozdeni" ? " ↓" : ""}</button></span></div>
+            {ks.map((z, i) => {
+              const p = pasmo(z);
+              const pas = razeni === "zpozdeni" && !prohraneV && (i === 0 || pasmo(ks[i - 1]) !== p) ? PASMA[p] : null;
+              const prisel = denPrichodu(z), zpozd = z.stav === "prohrana" ? 0 : zpozdeniDnu(z, dnes);
               const pz = lidskePozn(z);
               const posl = pz[0];
               const hz = hodnotaObchodu(z, quotes);
               const c = zakaznik(z.customer_id);
               return (
                 <div key={z.id}>
+                  {pas && <div className="po-pas" style={{ color: pas[2] }}>{pas[0]} ({ks.filter((x) => pasmo(x) === p).length})<small>{pas[1]}</small></div>}
                   <div className="po-g po-ob po-r" role="button" tabIndex={0}
                     onClick={() => otevritDetail(z.id)}
                     onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); otevritDetail(z.id); } }}
@@ -1171,16 +1196,18 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
                       <b style={{ fontWeight: 700 }}>{c?.name || nazevZ(z)}</b>
                       {c?.company && c.company !== c.name && <span style={{ color: C.sub }}> · {c.company}</span>}
                       <span style={{ display: "block", fontSize: 11.5, color: C.sub, fontVariantNumeric: "tabular-nums" }}>
+                        {prisel && <span className="po-jen-uzke">přišel {fmtDen(prisel)} ({predDny(dnuOd(prisel, dnes))}) · </span>}
                         {[z.cislo_leadu, c?.name ? nazevZ(z) : ""].filter(Boolean).join(" · ")}
                       </span>
                     </span>
+                    <span style={{ lineHeight: 1.3, fontVariantNumeric: "tabular-nums" }}>{prisel ? <>{fmtDen(prisel)}<span style={{ display: "block", fontSize: 11.5, color: C.sub }}>{prisel.slice(0, 4) !== dnes.slice(0, 4) ? prisel.slice(0, 4) : predDny(dnuOd(prisel, dnes))}</span></> : "—"}</span>
                     <span style={{ color: z.typ ? C.sub : C.org, fontSize: 12, fontWeight: z.typ ? 400 : 700 }}>{z.typ || "⚠ typ"}</span>
                     <span className="po-ell"><StitekZdroje z={z} /></span>
                     <span>{z.stav === "prohrana" ? <span style={{ background: C.redBg, color: C.red, fontWeight: 700, fontSize: 12, borderRadius: 7, padding: "2px 8px", whiteSpace: "nowrap" }}>✖ Prohráno</span> : <StitekFaze z={z} />}</span>
                     <span style={{ textAlign: "right", lineHeight: 1.25 }}><BunkaHodnoty h={hz} onNacenit={() => akce.nacenit(z)} /></span>
                     <span className="po-ell">{z.stav === "prohrana" ? <span><b style={{ color: C.red }}>Důvod:</b> {z.prohra_duvod || "neuveden"}</span> : posl ? <Poznamka p={posl} ja={ja} /> : <span style={{ color: C.mu }}>{z.dalsi_krok || "zatím bez poznámky — klikněte a zapište"}</span>}{pz.length > 1 && <span style={{ fontSize: 11, color: C.mu, marginLeft: 6 }}>+{pz.length - 1}</span>}</span>
-                    <span><PosledniKontakt posl={pz[0]} zalozeno={z.created_at} dnes={dnes} /></span>
-                    <span title={z.dalsi_krok ? `${z.dalsi_krok}${z.dalsi_krok_zapsano ? ` — zapsáno ${fmtDen(z.dalsi_krok_zapsano)}` : ""}` : undefined}><Termin iso={z.dalsi_krok_termin} dnes={dnes} /></span>
+                    <span><span className="po-jen-uzke" style={{ fontSize: 12, color: C.sub }}>Ozvali jsme se: </span><PosledniKontakt posl={pz[0]} zalozeno={z.created_at} dnes={dnes} /></span>
+                    <span title={z.dalsi_krok ? `${z.dalsi_krok}${z.dalsi_krok_zapsano ? ` — zapsáno ${fmtDen(z.dalsi_krok_zapsano)}` : ""}` : undefined}><Termin iso={z.dalsi_krok_termin} dnes={dnes} />{zpozd > 0 && <span style={{ display: "block", fontSize: 11.5, color: C.red, fontWeight: 700, marginTop: 2, whiteSpace: "nowrap" }}>zpoždění {dnuSlovy(zpozd)}</span>}</span>
                   </div>
                 </div>
               );
