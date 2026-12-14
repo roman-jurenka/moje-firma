@@ -25,7 +25,7 @@ function poVariantach(varianty, hodnoty) {
 }
 
 // Řádky sestavy jedné nabídky: { "Baterie": "2× Force H3…" }; víc střech se spojí do jednoho řádku.
-function sestava(v) {
+export function sestava(v) {
   const out = new Map();
   for (const r of v.specRadky || []) {
     const hodnota = String(r.hodnota || "").trim(), ks = String(r.ks ?? "").trim();
