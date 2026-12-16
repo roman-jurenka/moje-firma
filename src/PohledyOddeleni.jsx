@@ -11,6 +11,7 @@ import { rozdelAdresu, krajObce } from "./formulareZakazky.js";
 import { soubezne, stavOddeleni, aktivni, pohledOdd, oddeleniById, CEKA, HOTOVO, fazeOddeleni } from "./oddeleniZakazky.js";
 import { konecnaCenaNabidky } from "./slevaNabidky.js";
 import { bezDiakritiky } from "./hledani.js";
+import { supabase } from "./supabase.js";
 import { sekceProTyp, moznostiPole, predvyplnitZNabidky, sSlozenymi, slozitNazev } from "./podkladyZakazky.js";
 import { specifikaceZNabidky } from "./dokumentyZakazky.js";
 import { radkyPorovnani, stahnoutPorovnani } from "./porovnaniNabidek.js";
@@ -59,6 +60,7 @@ const CSS = `
 .po-fz:hover{filter:brightness(.95);outline:2px solid #86efac}
 .po-stavy{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid #e2e8f0;padding:0 6px;scrollbar-width:thin}.po-stav{display:flex;align-items:center;gap:7px;border:none;border-bottom:3px solid transparent;background:none;padding:11px 12px 9px;font-size:14px;cursor:pointer;font-family:inherit;white-space:nowrap}.po-stav:hover{background:#f8fafc}.po-stav:focus-visible{outline:2px solid #0369a1;outline-offset:-2px}.po-stav-n{min-width:22px;text-align:center;font-size:12px;font-weight:700;border-radius:999px;padding:1px 7px;font-variant-numeric:tabular-nums}.po-filtry{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:10px 12px;background:#f8fafc}.po-fl{display:flex;align-items:center;gap:6px;font-size:13px;color:#64748b}.po-fl>select{padding:6px 8px;min-width:120px}.po-mv{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:130px;max-width:220px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font:inherit;font-size:13px;cursor:pointer}.po-mv:focus-visible{outline:2px solid #0369a1;outline-offset:1px}.po-mv-menu{position:absolute;top:100%;right:0;z-index:30;margin-top:4px;min-width:220px;max-height:320px;overflow-y:auto;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 8px 24px rgba(15,23,42,.14);padding:4px}.po-mv-pol{display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:14px;color:#0f172a;cursor:pointer;border-radius:6px;white-space:nowrap}.po-mv-pol:hover{background:#f1f5f9}.po-mv-pol>input{width:16px;height:16px;margin:0}@media (max-width:640px){.po-fl{flex:1 1 140px}.po-fl>select,.po-fl>.po-mv{flex:1;max-width:none}.po-mv-menu{left:0;right:auto}}
 .po-pr-r{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:10px;padding:10px 14px;border-top:1px solid #eef0f3;cursor:pointer;align-items:start;font-size:14px}.po-pr-r:hover{background:#f8fafc}.po-pr-r:focus-visible{outline:2px solid #0369a1;outline-offset:-2px}.po-pr-odd{display:flex;flex-direction:column;gap:5px;text-align:left;border:1px solid #e2e8f0;border-left:4px solid;border-radius:8px;padding:7px 10px;cursor:pointer;font-family:inherit;min-width:0}.po-pr-odd:hover{filter:brightness(.97)}.po-pr-odd:focus-visible{outline:2px solid #0369a1;outline-offset:1px}@media (max-width:760px){.po-pr-r{grid-template-columns:1fr 1fr}.po-pr-r>span:first-child{grid-column:1/-1}}
+.po-kpi{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.po-kpi-b{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;background:#fff;border:2px solid transparent;border-radius:14px;padding:14px 18px;cursor:pointer;box-shadow:0 1px 3px rgba(15,23,42,.06);min-width:0}.po-kpi-b:hover{border-color:#cbd5e1}.po-kpi-b:focus-visible{outline:2px solid #0369a1;outline-offset:2px}.po-kpi-b[aria-pressed=true]{border-color:#0f172a}.po-kpi-t{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#475569}.po-kpi-n{font-size:28px;font-weight:800;line-height:1.1;color:#0f172a;font-variant-numeric:tabular-nums}.po-kpi-s{font-size:13px;color:#475569;overflow-wrap:anywhere}@media(max-width:1180px){.po-kpi{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:640px){.po-kpi{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.po-kpi-b{padding:10px 12px}.po-kpi-n{font-size:22px}}
 .po-frm{display:grid;grid-template-columns:132px 44px minmax(0,1fr) 140px auto;gap:6px;align-items:end}
 .po-frm>label{display:flex;flex-direction:column;gap:2px;min-width:0}.po-frm>label>span{font-size:11px;font-weight:600;color:#64748b;white-space:nowrap}
 .po-tyden{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
@@ -784,14 +786,51 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
   const h = bezDiakritiky(hledat.trim().toLowerCase());
   const vZdroji = (z) => !zdroj.length || zdroj.includes(z.zdroj || "nezadano");
   const poTerminu = (z) => !!z.dalsi_krok_termin && z.dalsi_krok_termin.slice(0, 10) < dnes;
-  const veStavu = (z, st = stavF) => st === "vse" || (st === "po_terminu" ? poTerminu(z) : z.faze === st);
+  // 0 = po termínu, 1 = dnes, 2 = ostatní
+  const pasmo = (z) => (z.stav === "prohrana" || !z.dalsi_krok_termin || z.dalsi_krok_termin.slice(0, 10) > dnes ? 2 : z.dalsi_krok_termin.slice(0, 10) === dnes ? 1 : 0);
+  // Bloky nahoře: platnost nabídky = vystavení + dní (u nabídky, jinak výchozí z nastavení, jinak 30)
+  const [platnostVychozi, setPlatnostVychozi] = useState({});
+  useEffect(() => {
+    let zrus = false;
+    supabase.from("app_settings").select("key, value").in("key", ["nabidky_vychozi_FVE", "nabidky_vychozi"]).then(({ data }) => {
+      if (zrus || !Array.isArray(data)) return;
+      setPlatnostVychozi(Object.fromEntries(data.map((r) => [r.key, r.value?.platnost])));
+    });
+    return () => { zrus = true; };
+  }, []);
+  const plusDny = (iso, n) => { const d = new Date(String(iso).slice(0, 10) + "T00:00:00"); d.setDate(d.getDate() + n); return d.toLocaleDateString("sv-SE"); };
+  const platiDoNabidky = (q) => {
+    const vyst = q?.vystaveno || q?.created_at;
+    if (!vyst) return null;
+    const cislo = (x) => { const n = parseInt(String(x ?? ""), 10); return n > 0 ? n : null; };
+    const fve = !!q.data?.fve;
+    const dni = cislo(q.data?.zakaznik?.nahled?.platnost) || cislo(q.data?.fve?.nahled?.platnost)
+      || cislo(platnostVychozi[fve ? "nabidky_vychozi_FVE" : "nabidky_vychozi"]) || 30;
+    return plusDny(vyst, dni);
+  };
+  const platiDoLeadu = (z) => { const hz = hodnotaObchodu(z, quotes); return (hz?.varianty || []).map(platiDoNabidky).filter(Boolean).sort().pop() || null; };
+  const za7 = plusDny(dnes, 7);
+  const kVyprseni = (z) => z.faze === "jednani" && !!platiDoLeadu(z) && platiDoLeadu(z) <= za7;
+  const datumVyhry = (z) => { const p = (poznZ[z.id] || []).find((x) => /^smlouva podepsána/i.test(x.text || "")); return p ? datumPozn(p) : null; };
+  const vyhranaTedMesic = (z) => z.stav !== "prohrana" && (soubezne(z) || z.stav === "uzavrena") && String(datumVyhry(z) || "").slice(0, 7) === dnes.slice(0, 7);
+  const novyNeozvany = (z) => z.faze === "poptavka" && !(poznZ[z.id] || []).some((p) => !p.system);
+  const BLOKY = {
+    nove: novyNeozvany,
+    k_reseni: (z) => pasmo(z) <= 1,
+    rozprac: (z) => ["poptavka", "obhlidka", "nabidka"].includes(z.faze),
+    odeslane: (z) => ["jednani", "smlouva"].includes(z.faze),
+    vyprsi: kVyprseni,
+  };
+  const veStavu = (z, st = stavF) => st === "vse" || (BLOKY[st] ? BLOKY[st](z) : st === "po_terminu" ? poTerminu(z) : z.faze === st);
   const vKdo = (z) => !kdo.length || kdo.includes(kdoZ(z));
   const vHledat = (z) => (!h || bezDiakritiky(`${nazevZ(z)} ${z.nazev} ${z.cislo_leadu || ""} ${zakaznik(z.customer_id)?.name || ""} ${z.misto_adresa || ""} ${z.kampan || ""} ${z.prohra_duvod || ""}`.toLowerCase()).includes(h));
   const prohraneV = stavF === "prohrane";
   const zaklad = obchody.filter((z) => vKdo(z) && vZdroji(z) && vHledat(z));
   const zakladProhr = prohrane.filter((z) => vKdo(z) && vZdroji(z) && vHledat(z));
-  const predaneV = stavF === "predane";
-  const zakladPred = predane.filter((z) => vKdo(z) && vZdroji(z) && vHledat(z));
+  const vyhraneV = stavF === "vyhrane";
+  const predaneV = stavF === "predane" || vyhraneV;
+  const zakladVyhr = rows.filter((z) => vyhranaTedMesic(z) && vKdo(z) && vZdroji(z) && vHledat(z));
+  const zakladPred = vyhraneV ? zakladVyhr : predane.filter((z) => vKdo(z) && vZdroji(z) && vHledat(z));
   const vybrane = predaneV ? [] : prohraneV ? zakladProhr : zaklad.filter((z) => veStavu(z));
   const proZdroje = predaneV ? predane.filter((z) => vKdo(z) && vHledat(z)) : (prohraneV ? prohrane : obchody).filter((z) => vKdo(z) && vHledat(z) && (prohraneV || veStavu(z)));
   const filtrAktivni = kdo.length > 0 || zdroj.length > 0 || stavF !== "vse" || !!hledat;
@@ -801,8 +840,6 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
   const poradiF = (z) => FAZE.findIndex((f) => f.id === z.faze);
   const kontaktZ = (z) => { const p = lidskePozn(z)[0]; return p ? datumPozn(p) : String(z.created_at || "").slice(0, 10); };
   const nejnovejsi = (a, b) => String(b.created_at || "").localeCompare(String(a.created_at || ""));
-  // 0 = po termínu, 1 = dnes, 2 = ostatní
-  const pasmo = (z) => (z.stav === "prohrana" || !z.dalsi_krok_termin || z.dalsi_krok_termin.slice(0, 10) > dnes ? 2 : z.dalsi_krok_termin.slice(0, 10) === dnes ? 1 : 0);
   const podleZpozdeni = (a, b) => pasmo(a) - pasmo(b) || zpozdeniDnu(b, dnes) - zpozdeniDnu(a, dnes) || nejnovejsi(a, b);
   const PASMA = [["Ve zpoždění", "největší zpoždění nahoře", C.red], ["Na dnešek", "nejnovější nahoře", C.org], ["Ostatní", "podle data příchodu, nejnovější nahoře", C.sub]];
   const ser = {
@@ -1125,6 +1162,35 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12, textAlign: "left" }}>
       <style>{CSS}</style>
+      {(() => {
+        const kc = (v) => `${Math.round(v).toLocaleString("cs-CZ")} Kč`;
+        const suma = (ks) => ks.reduce((x, z) => { const hz = hodnotaObchodu(z, quotes); return x + (hz && !hz.odhad ? hz.min : 0); }, 0); // jen ceny z nabídek, bez odhadu
+        const vReseni = zaklad.filter(BLOKY.k_reseni), poT = vReseni.filter((z) => pasmo(z) === 0).length;
+        const rozpr = zaklad.filter(BLOKY.rozprac), odesl = zaklad.filter(BLOKY.odeslane);
+        const vypr = zaklad.filter(BLOKY.vyprsi), uz = vypr.filter((z) => platiDoLeadu(z) < dnes).length;
+        const nove = zaklad.filter(BLOKY.nove);
+        const cekaDni = nove.reduce((m, z) => Math.max(m, dnuOd(String(z.created_at || dnes).slice(0, 10), dnes)), 0);
+        const bloky = [
+          ["nove", "Nové, ještě jsme se neozvali", nove.length, !nove.length ? "všem jsme se ozvali" : cekaDni > 0 ? <span style={{ color: C.red, fontWeight: 700 }}>nejdéle čeká {cekaDni} {cekaDni === 1 ? "den" : cekaDni < 5 ? "dny" : "dní"}</span> : "přišly dnes, zavolat"],
+          ["k_reseni", "Další krok dnes a po termínu", vReseni.length, poT ? <span style={{ color: C.red, fontWeight: 700 }}>z toho {poT} po termínu</span> : "zavolat, napsat, domluvit"],
+          ["rozprac", "Rozpracované", rozpr.length, `${kc(suma(rozpr))} v nabídkách`],
+          ["odeslane", "Odeslané", odesl.length, `${kc(suma(odesl))} čeká na rozhodnutí`],
+          ["vyprsi", "Vyprší do 7 dní", vypr.length, uz ? <span style={{ color: C.red, fontWeight: 700 }}>{uz} už vypršelo</span> : "0 už vypršelo"],
+          ["vyhrane", "Vyhrané tento měsíc", zakladVyhr.length, `${kc(suma(zakladVyhr))} objem`],
+        ];
+        return (
+          <div className="po-kpi" aria-label="Přehled leadů podle stavu">
+            {bloky.map(([id, l, n, pod]) => (
+              <button key={id} type="button" className="po-kpi-b" aria-pressed={stavF === id} onClick={() => setStavF(stavF === id ? "vse" : id)}
+                title={stavF === id ? "Zobrazit znovu všechny rozjednané" : "Zobrazit jen tyto leady"}>
+                <span className="po-kpi-t">{l}</span>
+                <span className="po-kpi-n">{n}</span>
+                <span className="po-kpi-s">{pod}</span>
+              </button>
+            ))}
+          </div>
+        );
+      })()}
       <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, overflow: "hidden" }}>
         <div role="tablist" aria-label="Stav obchodu" className="po-stavy">
           {[["vse", "Rozjednané", zaklad.length, "#0369a1"], ...fazeObchodu.map((f) => [f.id, f.nazev, zaklad.filter((z) => z.faze === f.id).length, "#0369a1"]),
