@@ -76,3 +76,38 @@ export async function vypniPush() {
     return { ok: false, text: "Vypnutí se nepovedlo: " + (e?.message || e) };
   }
 }
+
+// Samooprava odběru: iOS si odběr občas sám vymění (aktualizace systému, přeinstalace
+// appky na ploše). Appka pak hlásí „zapnuto“, ale server posílá na starou adresu,
+// kterou Apple přijme a do telefonu nedoručí. Proto při otevření appky aktuální odběr
+// tohoto zařízení znovu uložíme a staré záznamy téhož zařízení smažeme.
+const KLIC_ODBER = "push_odber_ulozen";
+export async function obnovPushOdber({ vynutit = false } = {}) {
+  try {
+    if (!("serviceWorker" in navigator) || !("PushManager" in window) || !("Notification" in window)) return { stav: "nepodporuje" };
+    if (Notification.permission !== "granted") return { stav: "bez_povoleni" };
+    const { data: s } = await supabase.auth.getSession();
+    const uid = s?.session?.user?.id;
+    if (!uid) return { stav: "neprihlasen" };
+    const reg = await navigator.serviceWorker.ready;
+    let sub = await reg.pushManager.getSubscription();
+    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64ToUint8Array(VAPID_PUBLIC) });
+    const j = sub.toJSON();
+    const otisk = `${uid}|${j.endpoint}`;
+    let posledne = null;
+    try { posledne = JSON.parse(localStorage.getItem(KLIC_ODBER) || "null"); } catch { /* nic */ }
+    if (!vynutit && posledne?.otisk === otisk && Date.now() - posledne.cas < 12 * 3600e3) return { stav: "aktualni" };
+    const zarizeni = nazevZarizeni();
+    const { error } = await supabase.from("push_odbery").upsert(
+      { profile_id: uid, endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, zarizeni },
+      { onConflict: "endpoint" }
+    );
+    if (error) return { stav: "chyba", text: error.message };
+    // starý odběr téhož zařízení (stejný popis, jiná adresa) už nedoručuje
+    await supabase.from("push_odbery").delete().eq("profile_id", uid).eq("zarizeni", zarizeni).neq("endpoint", j.endpoint);
+    try { localStorage.setItem(KLIC_ODBER, JSON.stringify({ otisk, cas: Date.now() })); } catch { /* bez úložiště */ }
+    return { stav: "obnoveno" };
+  } catch (e) {
+    return { stav: "chyba", text: e?.message || String(e) };
+  }
+}

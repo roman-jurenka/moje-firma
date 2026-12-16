@@ -8,7 +8,7 @@
 //  - Supabase a ostatní API — NIKDY necachujeme, ať se v appce neukážou stará data.
 //    (Zápisy bez signálu řeší fronta v offlineQueue.js.)
 
-const VERSION = "v8";
+const VERSION = "v9";
 const SHELL_CACHE = `proudos-shell-${VERSION}`;
 const ASSET_CACHE = `proudos-assets-${VERSION}`;
 const CDN_CACHE = `proudos-cdn-${VERSION}`;
@@ -119,6 +119,13 @@ self.addEventListener("push", (event) => {
   if (data.trvale) opts.requireInteraction = true;
   if (Array.isArray(data.actions) && data.actions.length) opts.actions = data.actions.slice(0, 2);
   event.waitUntil(self.registration.showNotification(titulek, opts));
+});
+
+// iOS/prohlížeč vyměnil odběr: hned si vyžádáme nový (appka ho při dalším otevření uloží na server).
+self.addEventListener("pushsubscriptionchange", (event) => {
+  const klic = event.oldSubscription && event.oldSubscription.options && event.oldSubscription.options.applicationServerKey;
+  if (!klic) return;
+  event.waitUntil(self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: klic }).catch(() => {}));
 });
 
 // Tiše obnoví notifikaci o probíhající práci s aktuálním časem (stejný tag = nahradí se, žádný zvuk).

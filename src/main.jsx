@@ -3,6 +3,8 @@ import { createRoot } from 'react-dom/client'
 import './index.css'
 import App from './App.jsx'
 import { spustitMobilniTabulky } from './mobilTabulky.js'
+import { obnovPushOdber } from './pushUtil.js'
+import { supabase } from './supabase.js'
 import { spustitHlasky } from './hlasky.js'
 
 // Pokud appka někde spadne na neošetřené chybě, React bez tohoto boundary
@@ -66,8 +68,11 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
     navigator.serviceWorker.register('/sw.js').then((reg) => {
       // Appka z plochy iPhonu se po návratu z pozadí sama neaktualizuje – vynutíme kontrolu nové verze.
       document.addEventListener('visibilitychange', () => {
-        if (document.visibilityState === 'visible') reg.update().catch(() => {});
+        if (document.visibilityState === 'visible') { reg.update().catch(() => {}); obnovPushOdber(); }
       });
+      obnovPushOdber();
+      // po přihlášení hned uložit odběr k novému účtu
+      supabase.auth.onAuthStateChange((u) => { if (u === 'SIGNED_IN') setTimeout(() => obnovPushOdber(), 1500); });
     }).catch(() => {});
   });
 }

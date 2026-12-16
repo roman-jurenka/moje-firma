@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { zjistiPushStav, zapniPush, vypniPush } from "./pushUtil.js";
+import { zjistiPushStav, zapniPush, vypniPush, obnovPushOdber } from "./pushUtil.js";
 import * as ui from "./ui.js";
 
 // Karta „Upozornění v telefonu“ – zaměstnanec si tu zapne notifikaci s odpracovaným časem
@@ -41,6 +41,8 @@ export default function PushKarta({ style = {}, kompaktni = false }) {
   };
   const mistniTest = async () => {
     try {
+      const o = await obnovPushOdber({ vynutit: true }); // zároveň znovu uloží odběr na server
+      if (o.stav === "chyba") setChyba("Odběr se nepodařilo uložit: " + o.text);
       const reg = await navigator.serviceWorker.getRegistration();
       await reg.showNotification("Test upozornění", { body: "Takhle bude vypadat notifikace z ProudOS.", icon: "/icons/icon-192.png", tag: "mistni-test" });
     } catch (e) {
