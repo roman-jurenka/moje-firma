@@ -62,6 +62,7 @@ const CSS = `
 .po-pr-r{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:10px;padding:10px 14px;border-top:1px solid #eef0f3;cursor:pointer;align-items:start;font-size:14px}.po-pr-r:hover{background:#f8fafc}.po-pr-r:focus-visible{outline:2px solid #0369a1;outline-offset:-2px}.po-pr-odd{display:flex;flex-direction:column;gap:5px;text-align:left;border:1px solid #e2e8f0;border-left:4px solid;border-radius:8px;padding:7px 10px;cursor:pointer;font-family:inherit;min-width:0}.po-pr-odd:hover{filter:brightness(.97)}.po-pr-odd:focus-visible{outline:2px solid #0369a1;outline-offset:1px}@media (max-width:760px){.po-pr-r{grid-template-columns:1fr 1fr}.po-pr-r>span:first-child{grid-column:1/-1}}
 .po-kpi{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.po-kpi-b{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;background:#fff;border:2px solid transparent;border-radius:14px;padding:14px 18px;cursor:pointer;box-shadow:0 1px 3px rgba(15,23,42,.06);min-width:0}.po-kpi-b:hover{border-color:#cbd5e1}.po-kpi-b:focus-visible{outline:2px solid #0369a1;outline-offset:2px}.po-kpi-b[aria-pressed=true]{border-color:#0f172a}.po-kpi-t{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#475569}.po-kpi-n{font-size:28px;font-weight:800;line-height:1.1;color:#0f172a;font-variant-numeric:tabular-nums}.po-kpi-s{font-size:13px;color:#475569;overflow-wrap:anywhere}@media(max-width:1180px){.po-kpi{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:640px){.po-kpi{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.po-kpi-b{padding:10px 12px}.po-kpi-n{font-size:22px}}
 .po-domov{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr);gap:14px;align-items:start}.po-dr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:11px 16px;border-top:1px solid #f1f5f9;cursor:pointer;font-size:14px}.po-dr:hover{background:#f8fafc}.po-dr:focus-visible{outline:2px solid #0369a1;outline-offset:-2px}.po-dr-tl{text-decoration:none;display:inline-block}@media(max-width:900px){.po-domov{grid-template-columns:1fr}}@media(max-width:560px){.po-dr{grid-template-columns:minmax(0,1fr) auto}.po-dr>:first-child{grid-column:1/-1}.po-dr>:nth-child(2){justify-self:start}}
+.po-osa{display:flex;gap:3px;margin-top:10px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}.po-dalsi{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;padding:10px 14px;margin-top:10px;font-size:14px}
 .po-frm{display:grid;grid-template-columns:132px 44px minmax(0,1fr) 140px auto;gap:6px;align-items:end}
 .po-frm>label{display:flex;flex-direction:column;gap:2px;min-width:0}.po-frm>label>span{font-size:11px;font-weight:600;color:#64748b;white-space:nowrap}
 .po-tyden{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
@@ -444,6 +445,19 @@ function MultiVyber({ popis, vse, moznosti, vybrane, onZmena }) {
 // ═══ OBCHOD ═══════════════════════════════════════════════════════════════
 const cenaNabidky = (q) => konecnaCenaNabidky(q?.data).bez || 0;
 // Hodnota obchodu z propojené nabídky: schválená verze, jinak rozpětí otevřených verzí.
+// Stav fáze na časové ose karty: "h" hotovo, "t" teď, "c" čeká
+function stavFazeKarty(z, f) {
+  const idx = (id) => FAZE.findIndex((x) => x.id === id);
+  const i = idx(f.id);
+  if (!soubezne(z)) return f.sekce !== "ob" ? "c" : i < idx(z.faze) ? "h" : i === idx(z.faze) ? "t" : "c";
+  if (f.sekce === "ob") return "h";
+  const st = stavOddeleni(z);
+  const t = f.sekce === "re" ? st.re?.faze : st.bo?.faze;
+  if (t === HOTOVO) return "h";
+  if (!t || t === CEKA || idx(t) < 0) return "c";
+  return i < idx(t) ? "h" : i === idx(t) ? "t" : "c";
+}
+
 function hodnotaObchodu(z, quotes) {
   const q = z.quote_id ? quotes.find((x) => x.id === z.quote_id) : null;
   if (q) {
@@ -872,13 +886,17 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
   };
 
   // ── Detail leadu na celou stránku: nahoře menu Přehled · Nabídka · Informace elektrárny
-  const detailZ = otevreno ? obchody.find((z) => z.id === otevreno) || prohrane.find((z) => z.id === otevreno) : null;
+  const detailZ = otevreno ? obchody.find((z) => z.id === otevreno) || prohrane.find((z) => z.id === otevreno) || predane.find((z) => z.id === otevreno) : null;
   if (detailZ) {
     const z = detailZ;
     const hz = hodnotaObchodu(z, quotes);
     const c = zakaznik(z.customer_id);
     const fve = /^FV/.test(z.typ || "") || !!hz?.q?.data?.fve;
-    const menu = [["prehled", "Přehled"], ["nabidka", `Nabídka${hz?.skupina?.length > 1 ? ` (${hz.skupina.length} varianty)` : ""}`], ["elektrarna", fve ? "Informace elektrárny" : "Informace k zakázce"]];
+    const soub = soubezne(z);
+    const stOdd = stavOddeleni(z);
+    const hlavniAkce = soub ? null : akceFaze(z).find(([l, , hl]) => hl && l !== "Vygenerovat smlouvu") || null;
+    const pocetPozn = (poznZ[z.id] || []).filter((p) => !p.system).length;
+    const menu = [["prehled", "Přehled"], ["nabidka", `Nabídka${hz?.skupina?.length > 1 ? ` (${hz.skupina.length} varianty)` : ""}`], ["elektrarna", fve ? "Informace elektrárny" : "Informace k zakázce"], ["komunikace", `Komunikace${pocetPozn ? ` (${pocetPozn})` : ""}`]];
     const karta = { background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: 14 };
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 12, textAlign: "left" }}>
@@ -897,21 +915,48 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
             <span style={{ textAlign: "right", lineHeight: 1.25 }}><BunkaHodnoty h={hz} onNacenit={() => akce.nacenit(z)} /></span>
             <Termin iso={z.dalsi_krok_termin} dnes={dnes} />
           </div>
-          <div style={{ display: "flex", gap: 3, marginTop: 10 }}>
-            {FAZE.filter((f) => f.sekce === "ob" && (fazePlati(f, z) || (z.preskocene || []).includes(f.id))).map((f) => {
-              const i = FAZE.indexOf(f), ted = FAZE.findIndex((x) => x.id === z.faze);
+          {/* Časová osa celé zakázky: obchod → back office → realizace → uzavření */}
+          <div className="po-osa" aria-label="Průběh zakázky">
+            {FAZE.filter((f) => ["ob", "bo", "re", "uz"].includes(f.sekce) && (fazePlati(f, z) || (z.preskocene || []).includes(f.id))).map((f) => {
+              const i = FAZE.indexOf(f);
+              const stav = stavFazeKarty(z, f);
               const presk = (z.preskocene || []).includes(f.id);
-              const zpet = i < ted && z.stav === "otevrena" && akce.vratitFazi;
-              const styl = { flex: 1, textAlign: "center", fontSize: 12, padding: "5px 0", borderRadius: 6, fontWeight: i === ted ? 700 : 500, border: "none", fontFamily: "inherit",
-                background: presk ? "#f8fafc" : i < ted ? "#dcfce7" : i === ted ? "#0369a1" : "#f1f5f9", color: presk ? C.mu : i < ted ? "#166534" : i === ted ? "#fff" : C.mu,
-                textDecoration: presk ? "line-through" : "none" };
-              const text = <>{presk ? "" : i < ted ? "✓ " : ""}{nazevFaze(f, z.typ)}</>;
+              const zpet = f.sekce === "ob" && !soub && stav === "h" && z.stav === "otevrena" && akce.vratitFazi;
+              const styl = { flex: "1 0 auto", minWidth: 78, textAlign: "center", fontSize: 12, padding: "5px 8px", borderRadius: 6, fontWeight: stav === "t" ? 700 : 500, border: "none", fontFamily: "inherit", whiteSpace: "nowrap",
+                background: presk ? "#f8fafc" : stav === "h" ? "#dcfce7" : stav === "t" ? "#0369a1" : "#f1f5f9", color: presk ? C.mu : stav === "h" ? "#166534" : stav === "t" ? "#fff" : C.mu,
+                textDecoration: presk ? "line-through" : "none", borderLeft: i > 0 && FAZE[i - 1]?.sekce !== f.sekce && f.sekce !== "ob" ? "3px solid #fff" : "none" };
+              const text = <>{presk ? "" : stav === "h" ? "✓ " : ""}{nazevFaze(f, z.typ)}</>;
               return zpet
                 ? <button key={f.id} type="button" className="po-fz" style={{ ...styl, cursor: "pointer" }} title={`Vrátit lead zpět do fáze ${nazevFaze(f, z.typ)}`}
                     onClick={() => { if (window.confirm(`Vrátit lead zpět do fáze „${nazevFaze(f, z.typ)}“?`)) akce.vratitFazi(z, f.id); }}>{text}</button>
-                : <span key={f.id} style={styl}>{text}</span>;
+                : <span key={f.id} style={styl} aria-current={stav === "t" ? "step" : undefined}>{text}</span>;
             })}
           </div>
+          {/* Další krok — vidět na každé záložce */}
+          {z.stav !== "prohrana" && (soub ? (
+            <div className="po-dalsi">
+              <div style={{ flex: "1 1 240px", minWidth: 0 }}>
+                <b>Zakázka je předaná — teď běží</b>
+                <div style={{ fontSize: 13, color: C.sub }}>
+                  {[aktivni(stOdd.bo) ? `Back office: ${nazevFaze(fazeById[stOdd.bo.faze] || { nazev: stOdd.bo.faze }, z.typ)}` : stOdd.bo.faze === HOTOVO ? "Back office: hotovo" : "",
+                    aktivni(stOdd.re) ? `Realizace: ${nazevFaze(fazeById[stOdd.re.faze] || { nazev: stOdd.re.faze }, z.typ)}` : stOdd.re.faze === HOTOVO ? "Realizace: hotovo" : "Realizace: čeká"].filter(Boolean).join(" · ")}
+                </div>
+              </div>
+              <button type="button" style={btnS(false)} onClick={() => akce.otevrit(z.id, "bo")}>Back office ↗</button>
+              <button type="button" style={btnS(true)} onClick={() => akce.otevrit(z.id, "re")}>Realizace ↗</button>
+            </div>
+          ) : (
+            <div className="po-dalsi">
+              <div style={{ flex: "1 1 240px", minWidth: 0 }}>
+                <b>Další krok: {z.dalsi_krok || <span style={{ color: C.mu, fontWeight: 400 }}>nezadaný — zapiš poznámku s termínem</span>}</b>
+                <div style={{ fontSize: 13, color: C.sub, display: "flex", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
+                  <span>do</span><Termin iso={z.dalsi_krok_termin} dnes={dnes} />
+                  {(z.dalsi_krok_kdo || z.vlastnik_obchod) && <span>· {z.dalsi_krok_kdo || z.vlastnik_obchod}</span>}
+                </div>
+              </div>
+              {hlavniAkce && <button type="button" style={btnS(true)} onClick={hlavniAkce[1]}>{hlavniAkce[0]}</button>}
+            </div>
+          ))}
           <div role="tablist" aria-label="Detail leadu" style={{ display: "flex", gap: 4, marginTop: 10, overflowX: "auto" }}>
             {menu.map(([id, l]) => {
               const ted = zalozka === id;
@@ -939,12 +984,12 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
               </div>
             ) : (
             <div style={{ ...karta, padding: "10px 12px", display: "flex", gap: 10, flexWrap: "wrap", alignItems: "stretch" }}>
-              <div style={{ flex: "1 1 auto" }}>
-                <div style={{ fontSize: 11, fontWeight: 700, color: C.mu, textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 5 }}>Akce</div>
+              {!soub && <div style={{ flex: "1 1 auto" }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: C.mu, textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 5 }}>{soub ? "" : "Akce"}</div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  {akceFaze(z).filter(([l]) => l !== "Vygenerovat smlouvu").map(([l, fn, hl]) => <button key={l} type="button" style={btnS(!!hl)} onClick={fn}>{l}</button>)}
+                  {(soub ? [] : akceFaze(z)).filter(([l]) => l !== "Vygenerovat smlouvu" && l !== hlavniAkce?.[0]).map(([l, fn, hl]) => <button key={l} type="button" style={btnS(!!hl)} onClick={fn}>{l}</button>)}
                 </div>
-              </div>
+              </div>}
               {pravidlo(fazeById.smlouva, z.typ) !== "-" && ( /* REA, TKF, PRJ bez smlouvy */
               <div style={{ borderLeft: `1px solid ${C.line}`, paddingLeft: 10 }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: C.mu, textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 5 }}>Dokumenty</div>
@@ -964,11 +1009,11 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
               <div style={{ borderLeft: `1px solid ${C.line}`, paddingLeft: 10 }}>
                 <div style={{ fontSize: 11, fontWeight: 700, color: C.mu, textTransform: "uppercase", letterSpacing: ".05em", marginBottom: 5 }}>Ostatní</div>
                 <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                  {akce.vratitFazi && z.faze !== FAZE.find((f) => f.sekce === "ob")?.id && (
+                  {!soub && akce.vratitFazi && z.faze !== FAZE.find((f) => f.sekce === "ob")?.id && (
                     <button type="button" style={btnS(false)} title="Vrátit lead o jednu fázi zpět (např. z Nabídky na Obhlídku)" onClick={() => akce.vratitFazi(z)}>↶ O fázi zpět</button>
                   )}
                   <button type="button" style={btnS(false)} onClick={() => akce.otevrit(z.id)}>Celá zakázka ↗</button>
-                  <button type="button" style={{ ...btnS(false), color: C.red }} onClick={() => akce.prohra(z)}>Prohráno…</button>
+                  {!soub && <button type="button" style={{ ...btnS(false), color: C.red }} onClick={() => akce.prohra(z)}>Prohráno…</button>}
                 </div>
               </div>
             </div>
@@ -1005,14 +1050,8 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
               </div>
 
               <div style={{ ...karta, padding: 12, fontSize: 13, lineHeight: 1.6 }}>
-                <b style={{ fontSize: 14 }}>Další krok</b>
-                <div style={{ fontWeight: 600, margin: "2px 0" }}>{z.dalsi_krok || <span style={{ color: C.mu, fontWeight: 400 }}>nezadaný — zapiš poznámku s termínem</span>}</div>
-                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", color: C.sub }}>
-                  {z.dalsi_krok_zapsano && <span>zapsáno {fmtDen(z.dalsi_krok_zapsano)} ·</span>}
-                  <span>do</span> <Termin iso={z.dalsi_krok_termin} dnes={dnes} />
-                  {(z.dalsi_krok_kdo || z.vlastnik_obchod) && <span>· {z.dalsi_krok_kdo || z.vlastnik_obchod}</span>}
-                </div>
-                <div style={{ borderTop: `1px solid ${C.line}`, marginTop: 8, paddingTop: 8 }}>
+                <b style={{ fontSize: 14 }}>Obchodník a distribuce</b>
+                <div style={{ marginTop: 6 }}>
                   <label style={{ fontSize: 12, color: C.sub, display: "block" }}>Obchodník
                     <select style={{ ...inpS, width: "100%", marginTop: 3 }} value={z.vlastnik_obchod || ""} onChange={(e) => akce.zmenitObchodnika(z, e.target.value)}>
                       <option value="">— nepřiřazeno —</option>
@@ -1070,15 +1109,14 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
             </div>
             )}
 
-            {/* Poznámky a historie — pod sloupci Přehledu */}
+            {/* Poslední komunikace (celá v záložce Komunikace) */}
             <div style={{ ...karta, padding: 12 }}>
-              <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>Poznámky</div>
-              <ZapisPoznamky key={z.id} idPrefix={`po-${z.id}`} ja={ja} dnes={dnes} termin={z.dalsi_krok_termin}
-                onZapsat={(d) => akce.zapsatPoznamku(z, { ...d, odd: "ob" })} />
-              <Historie pozn={poznZ[z.id] || []} ja={ja} />
-              <div style={{ borderTop: `1px solid ${C.line}`, marginTop: 10, paddingTop: 8 }}>
-                <UpravaZdroje key={`zd-${z.id}`} z={z} onUlozit={(zd, kampan) => akce.zmenitZdroj(z, zd, kampan)} />
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 6 }}>
+                <b style={{ flex: 1, fontSize: 14 }}>Poslední komunikace</b>
+                <button type="button" style={{ ...btnS(true), padding: "4px 10px", fontSize: 12 }} onClick={() => setZalozka("komunikace")}>+ Zapsat poznámku</button>
               </div>
+              <Historie pozn={(poznZ[z.id] || []).filter((p) => !p.system).slice(0, 3)} ja={ja} />
+              {pocetPozn > 3 && <button type="button" style={{ ...btnS(false), marginTop: 6, fontSize: 12 }} onClick={() => setZalozka("komunikace")}>Celá historie ({pocetPozn}) →</button>}
             </div>
 
           </div>
@@ -1151,6 +1189,21 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
                 <div><button type="button" style={{ ...btnS(true), marginTop: 10 }} onClick={() => akce.nacenit(z)}>Nacenit ↗</button></div>
               </div>
             )}
+          </div>
+        )}
+
+        {zalozka === "komunikace" && (
+          <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            {/* Komunikace: zápis poznámky a celá historie */}
+            <div style={{ ...karta, padding: 12 }}>
+              <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>Poznámky a komunikace</div>
+              <ZapisPoznamky key={z.id} idPrefix={`po-${z.id}`} ja={ja} dnes={dnes} termin={z.dalsi_krok_termin}
+                onZapsat={(d) => akce.zapsatPoznamku(z, { ...d, odd: "ob" })} />
+              <Historie pozn={poznZ[z.id] || []} ja={ja} />
+              <div style={{ borderTop: `1px solid ${C.line}`, marginTop: 10, paddingTop: 8 }}>
+                <UpravaZdroje key={`zd-${z.id}`} z={z} onUlozit={(zd, kampan) => akce.zmenitZdroj(z, zd, kampan)} />
+              </div>
+            </div>
           </div>
         )}
 
@@ -1331,7 +1384,7 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
 
       {predaneV && (
         <PredaneZakazky zakazky={zakladPred} obchodnici={obchodnici.filter((o) => !kdo.length || kdo.includes(o))} kdoZ={kdoZ} nazevZ={nazevZ}
-          zakaznik={zakaznik} poznZ={poznZ} ja={ja} dnes={dnes} filtrAktivni={filtrAktivni} onZrusitFiltry={zrusitFiltry} onOtevrit={(z, odd) => akce.otevrit(z.id, odd)} />
+          zakaznik={zakaznik} poznZ={poznZ} ja={ja} dnes={dnes} filtrAktivni={filtrAktivni} onZrusitFiltry={zrusitFiltry} onOtevrit={(z, odd) => akce.otevrit(z.id, odd)} onKarta={(z) => otevritDetail(z.id)} />
       )}
 
       {!predaneV && !skupiny.length && <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: 24, color: C.sub, fontSize: 14 }}>{prohraneV ? "Žádné prohrané leady" : "Žádné obchody"}{filtrAktivni ? " pro zvolené filtry" : ""}.{filtrAktivni && <> <button type="button" style={{ ...btnS(false), marginLeft: 8 }} onClick={zrusitFiltry}>Zrušit filtry</button></>}</div>}
@@ -1422,7 +1475,7 @@ function StavOdd({ z, st, odd, dnes, onOtevrit }) {
   );
 }
 
-function PredaneZakazky({ zakazky, obchodnici, kdoZ, nazevZ, zakaznik, poznZ, ja, dnes, filtrAktivni, onZrusitFiltry, onOtevrit }) {
+function PredaneZakazky({ zakazky, obchodnici, kdoZ, nazevZ, zakaznik, poznZ, ja, dnes, filtrAktivni, onZrusitFiltry, onOtevrit, onKarta }) {
   const skupiny = obchodnici.map((o) => ({ o, ks: zakazky.filter((z) => kdoZ(z) === o) })).filter((s) => s.ks.length);
   if (!skupiny.length) {
     return (
@@ -1442,8 +1495,8 @@ function PredaneZakazky({ zakazky, obchodnici, kdoZ, nazevZ, zakaznik, poznZ, ja
             const c = zakaznik(z.customer_id);
             const posl = (poznZ[z.id] || []).find((p) => !p.system);
             return (
-              <div key={z.id} className="po-pr-r" role="button" tabIndex={0} onClick={() => onOtevrit(z)}
-                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOtevrit(z); } }}>
+              <div key={z.id} className="po-pr-r" role="button" tabIndex={0} onClick={() => (onKarta ? onKarta(z) : onOtevrit(z))}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); (onKarta ? onKarta(z) : onOtevrit(z)); } }}>
                 <span style={{ minWidth: 0 }}>
                   <b style={{ fontWeight: 700 }}>{nazevZ(z)}</b>
                   {c?.name && !nazevZ(z).includes(c.name) && <span style={{ color: C.sub }}> · {c.name}</span>}
