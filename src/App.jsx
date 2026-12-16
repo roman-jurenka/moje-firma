@@ -938,6 +938,9 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
   // Přehled vedení: „Můj den“ (příchod/odchod, moje zakázky) ↔ „Přehled firmy“
   const [prehledFirmy, setPrehledFirmy] = useState(() => { try { return localStorage.getItem("proudos_prehled_firmy") === "1"; } catch { return false; } });
   const prepnoutPrehled = (v) => { setPrehledFirmy(v); try { localStorage.setItem("proudos_prehled_firmy", v ? "1" : "0"); } catch { /* bez paměti */ } };
+  // Úvodní obrazovka: Můj den · Obchod · Back office · Realizace · Přehled firmy (kdo má víc oblastí, přepíná)
+  const [domovV, setDomovV] = useState(() => { try { return localStorage.getItem("proudos_domov") || ""; } catch { return ""; } });
+  const prepnoutDomov = (v) => { setDomovV(v); try { localStorage.setItem("proudos_domov", v); } catch { /* bez paměti */ } };
   const [financePod, setFinancePod] = useState("tok");
   // Klik v menu na právě otevřenou sekci ji vrátí do úvodního pohledu (přemontuje obsah).
   const [obnovaSekce, setObnovaSekce] = useState(0);
@@ -1623,28 +1626,49 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
       <div className="main-content" style={S.main} key={obnovaSekce}>
 
         {/* ── DASHBOARD ── */}
-        {tab === "dashboard" && myEmpId && !(currentUser?.role === "employee" || currentUser?.role === "hr") && (
-          <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
-            <div role="radiogroup" aria-label="Zobrazení přehledu" style={{ display: "inline-flex", background: "#E9EEF6", borderRadius: 999, padding: 3 }}>
-              {[[false, "🙋 Můj den"], [true, "🏢 Přehled firmy"]].map(([v, t]) => (
-                <button key={t} type="button" role="radio" aria-checked={prehledFirmy === v} onClick={() => prepnoutPrehled(v)}
-                  style={{ border: "none", borderRadius: 999, padding: "7px 16px", fontFamily: "inherit", fontWeight: 700, fontSize: 13.5, cursor: "pointer", background: prehledFirmy === v ? "#fff" : "transparent", color: prehledFirmy === v ? "#0E3B5E" : "#5F6368", boxShadow: prehledFirmy === v ? "0 1px 3px #0002" : "none", transition: "all .15s" }}>{t}</button>
-              ))}
-            </div>
-          </div>
-        )}
-        {tab === "dashboard" && myEmpId && !prehledFirmy && !(currentUser?.role === "employee" || currentUser?.role === "hr") && (
-          <MujDen currentUser={currentUser} employees={zamestnanci} attendance={attendance} setAttendance={setAttendance} todayRecord={todayRecord} onPrichod={checkin} setTab={setTab}
-            tasks={tasks} onToggleTask={toggleTaskGlobal} onOtevritPrubeh={allowedTabs.includes("prubeh") ? (id) => { setPrubehInitialId(id); setTab("prubeh"); } : null} />
-        )}
-        {tab === "dashboard" && myEmpId && prehledFirmy && todayRecord && !todayRecord.checkout && !(currentUser?.role === "employee" || currentUser?.role === "hr") && (
-          <PracePruh todayRecord={todayRecord} onOtevrit={() => setRychle(true)} onFotky={() => setTab("fotoupload")} />
-        )}
-        {tab === "dashboard" && (currentUser?.role === "employee" || currentUser?.role === "hr"
-          ? <UvodZamestnance currentUser={currentUser} attendance={attendance} tasks={tasks} setTasks={setTasks} toggleTask={toggleTaskGlobal} setTab={setTab}
+        {tab === "dashboard" && (() => {
+          const zam = currentUser?.role === "employee" || currentUser?.role === "hr";
+          const moznosti = [
+            ["den", "🙋 Můj den", zam || !!myEmpId],
+            ["ob", "💼 Obchod", sPostou.includes("obchod")],
+            ["bo", "🗂️ Back office", sPostou.includes("backoffice")],
+            ["re", "🛠️ Realizace", sPostou.includes("realizace")],
+            ["firma", "🏢 Přehled firmy", !zam],
+          ].filter((m) => m[2]);
+          const vychozi = prehledFirmy ? "firma" : "den";
+          const v = moznosti.find((m) => m[0] === (domovV || vychozi))?.[0] || moznosti[0]?.[0] || "firma";
+          const vyber = (x) => { prepnoutDomov(x); if (x === "firma" || x === "den") prepnoutPrehled(x === "firma"); };
+          return (<>
+            {moznosti.length > 1 && (
+              <div style={{ display: "flex", justifyContent: "center", marginBottom: 14 }}>
+                <div role="radiogroup" aria-label="Úvodní obrazovka" className="domov-prepinac" style={{ display: "inline-flex", flexWrap: "wrap", justifyContent: "center", background: "#E9EEF6", borderRadius: 18, padding: 3, gap: 2 }}>
+                  {moznosti.map(([id, t]) => (
+                    <button key={id} type="button" role="radio" aria-checked={v === id} onClick={() => vyber(id)}
+                      style={{ border: "none", borderRadius: 999, padding: "7px 14px", fontFamily: "inherit", fontWeight: 700, fontSize: 13.5, cursor: "pointer", background: v === id ? "#fff" : "transparent", color: v === id ? "#0E3B5E" : "#5F6368", boxShadow: v === id ? "0 1px 3px #0002" : "none", transition: "all .15s", whiteSpace: "nowrap" }}>{t}</button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {v === "den" && (zam ? <UvodZamestnance currentUser={currentUser} attendance={attendance} tasks={tasks} setTasks={setTasks} toggleTask={toggleTaskGlobal} setTab={setTab}
               employees={zamestnanci} setAttendance={setAttendance} todayRecord={todayRecord} onPrichod={checkin}
-              onOtevritPrubeh={allowedTabs.includes("prubeh") ? (id) => { setPrubehInitialId(id); setTab("prubeh"); } : null} />
-          : (!myEmpId || prehledFirmy) && <Dashboard
+              onOtevritPrubeh={allowedTabs.includes("prubeh") ? (id) => { setPrubehInitialId(id); setTab("prubeh"); } : null} /> : <MujDen currentUser={currentUser} employees={zamestnanci} attendance={attendance} setAttendance={setAttendance} todayRecord={todayRecord} onPrichod={checkin} setTab={setTab}
+            tasks={tasks} onToggleTask={toggleTaskGlobal} onOtevritPrubeh={allowedTabs.includes("prubeh") ? (id) => { setPrubehInitialId(id); setTab("prubeh"); } : null} />)}
+            {["ob", "bo", "re"].includes(v) && <Prubeh
+              key={"domov-" + v} pohled={v} domov={v === "ob"}
+              customers={customers} employees={zamestnanci} currentUser={currentUser}
+              tasks={tasks} setTasks={setTasks} calendarEvents={calendarEvents} setCalendarEvents={setCalendarEvents}
+              dealMsgs={dealMsgs} setDealMsgs={setDealMsgs} contractMsgs={contractMsgs} setContractMsgs={setContractMsgs}
+              onDealZalozen={(d) => setDeals(prev => (prev.some(x => x.id === d.id) ? prev : [d, ...prev]))}
+              onZakaznikZalozen={(c) => setCustomers(prev => (prev.some(x => x.id === c.id) ? prev.map(x => (x.id === c.id ? { ...x, ...c, customerId: c.customer_id } : x)) : [...prev, { ...c, customerId: c.customer_id }]))}
+              onOtevritZakazku={(id) => { setContractInitialId(id); setTab("contracts"); }}
+              onOtevritNaceneni={(id) => { if (id) setPricingInitialId(id); setNavratZNaceneni("dashboard"); setTab("pricing"); }}
+              onNacenit={(navrh) => { setPricingNavrh(navrh); setNavratZNaceneni("dashboard"); setTab("pricing"); }}
+              onPrejitNaLeady={(stav) => { try { localStorage.setItem("obchod_stav", stav); } catch { /* bez paměti */ } setTab("obchod"); }}
+            />}
+            {v === "firma" && myEmpId && todayRecord && !todayRecord.checkout && !zam && (
+              <PracePruh todayRecord={todayRecord} onOtevrit={() => setRychle(true)} onFotky={() => setTab("fotoupload")} />
+            )}
+            {v === "firma" && <Dashboard
               customers={customers} deals={deals} tasks={tasks} invoices={invoices}
               products={products} employees={zamestnanci} projects={projects}
               totalRevenue={totalRevenue} pendingRevenue={pendingRevenue}
@@ -1655,8 +1679,9 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
               dnMaterialCost={dnMaterialCostTotal} dnMaterialClient={dnMaterialClientTotal}
               onOtevritPrubeh={(id) => { setPrubehInitialId(id); setTab("prubeh"); }}
               onOpenSheet={(id, name) => { setSheetContractId(id); setSheetContractName(name); setTab("sheets"); }}
-            />
-        )}
+            />}
+          </>);
+        })()}
 
         {/* ── ZÁKAZNÍCI ── */}
         {tab === "customers" && <Customers

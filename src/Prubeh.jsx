@@ -198,7 +198,7 @@ export default function Prubeh({
   tasks = [], setTasks, dealMsgs = [], setDealMsgs, contractMsgs = [], setContractMsgs,
   calendarEvents = [], setCalendarEvents,
   initialId, onClearInitial, onDealZalozen, onZakaznikZalozen, novaPoptavka, onNovaZobrazena,
-  pohled = null, onNacenit, onOtevritServis,
+  pohled = null, onNacenit, onOtevritServis, domov = false, onPrejitNaLeady,
 }) {
   const ja = currentUser?.name || "";
   const [rows, setRows] = useState([]);
@@ -1273,6 +1273,8 @@ export default function Prubeh({
     };
   };
   const akcePohledu = {
+    novaPoptavka: () => setNova({ nazev: "", customer_id: "", typ: "", hodnota: "", obchodnik: ja, termin: "", adresa: "", zakRezim: null, zakHledat: "", novyZak: { name: "", phone: "", email: "", adresa: "" }, telefonZak: null, kontakt: { jmeno: "", telefon: "", vztah: "" } }),
+    ...(onPrejitNaLeady ? { prejitNaLeady: onPrejitNaLeady } : {}),
     zapsatPoznamku, obchod: obchodAkce, zmenitObchodnika, nacenit: nacenitZObchodu,
     ulozitPodklady: async (zak, podklady) => {
       const ok = await uloz(zak, { podklady: sSlozenymi(podklady, kontextNazvu(zak)) }, "Specifikace / podklady pro realizaci upravené.");
@@ -2637,7 +2639,7 @@ export default function Prubeh({
         </div>
       ) : pohled ? (
         <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+          {!domov && <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
             <h1 style={{ margin: 0, fontSize: 24, fontWeight: 800 }}>
               {pohled === "ob" ? "💼 Obchod" : pohled === "bo" ? "🗂️ Back office" : "🛠️ Realizace"}
             </h1>
@@ -2645,9 +2647,9 @@ export default function Prubeh({
               <button type="button" style={btnGhost} onClick={() => { setVyberHledat(""); setVyberOkno(true); }}>🎯 Najít zakázku</button>
               {pohled === "ob" && <button type="button" style={btn("#0369a1")} onClick={() => setNova({ nazev: "", customer_id: "", typ: "", hodnota: "", obchodnik: ja, termin: "", adresa: "", zakRezim: null, zakHledat: "", novyZak: { name: "", phone: "", email: "", adresa: "" }, telefonZak: null, kontakt: { jmeno: "", telefon: "", vztah: "" } })}>+ Nová poptávka</button>}
             </div>
-          </div>
+          </div>}
           {!nacteno ? <div style={{ ...karta, color: "#64748b" }}>Načítám…</div> : pohled === "ob" ? (
-            <PohledObchod rows={rows} quotes={quotes} poznamky={poznamky} zakaznik={zakaznik} zakaznici={customers} kontextNazvu={kontextNazvu} ja={ja} lide={lide} dnes={dnes} currentUser={currentUser} akce={akcePohledu} />
+            <PohledObchod rows={rows} quotes={quotes} poznamky={poznamky} zakaznik={zakaznik} zakaznici={customers} kontextNazvu={kontextNazvu} ja={ja} lide={lide} dnes={dnes} currentUser={currentUser} akce={akcePohledu} domov={domov} />
           ) : (
             <PohledOddeleni odd={pohled} rows={rows} quotes={quotes} poznamky={poznamky} zakaznik={zakaznik} ja={ja} dnes={dnes} autoZ={autoZ}
               calendarEvents={calendarEvents} kodZakazky={(r) => contractById(r.contract_id)?.code} akce={akcePohledu} />
