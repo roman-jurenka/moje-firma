@@ -1258,6 +1258,7 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
                 {radek("Vyfakturováno", fak.length ? `${kc(fakturovano)} bez DPH` : "nic")}
                 {radek("Zaplacené faktury", fak.length ? `${zaplaceno.length} z ${fak.length}` : "—", fak.length && zaplaceno.length < fak.length ? C.org : undefined)}
                 {cena > 0 && radek("Zbývá vyfakturovat", kc(Math.max(0, cena - fakturovano)), cena - fakturovano > 0 ? "#0369a1" : "#15803d")}
+                {z.contract_id && <SazbaZakazky contractId={z.contract_id} sazbaZakaznika={c?.hodinova_sazba} />}
                 {z.contract_id && (
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
                     <button type="button" style={btnS(fakturaOkno === "zaloha")} onClick={() => setFakturaOkno(fakturaOkno === "zaloha" ? null : "zaloha")}>🧾 Vystavit zálohovou fakturu</button>
@@ -2224,6 +2225,47 @@ function PohledOddeleniRe({ odd, rows, poznamky, zakaznik, ja, dnes, autoZ, cale
           </div>}
         </div>
       )}
+    </div>
+  );
+}
+
+// Hodinová sazba zakázky (Kč/h bez DPH) — pro práci i hodiny jízdy.
+// Prázdná = platí standardní sazba zákazníka (customers.hodinova_sazba).
+function SazbaZakazky({ contractId, sazbaZakaznika }) {
+  const [hodnota, setHodnota] = useState("");
+  const [ulozeno, setUlozeno] = useState(null);
+  const [stav, setStav] = useState("");
+  useEffect(() => {
+    let zrus = false;
+    supabase.from("contracts").select("hodinova_sazba").eq("id", contractId).single().then(({ data }) => {
+      if (zrus) return;
+      const v = data?.hodinova_sazba ?? null;
+      setUlozeno(v); setHodnota(v == null ? "" : String(v));
+    });
+    return () => { zrus = true; };
+  }, [contractId]);
+  const ulozit = async () => {
+    const t = hodnota.replace(",", ".").trim();
+    if (t !== "" && isNaN(Number(t))) { setStav("Zadej číslo"); return; }
+    const v = t === "" ? null : Number(t);
+    if (v === ulozeno) return;
+    setStav("Ukládám…");
+    const { error } = await supabase.from("contracts").update({ hodinova_sazba: v }).eq("id", contractId);
+    if (error) { setStav("Chyba: " + error.message); return; }
+    setUlozeno(v); setStav("Uloženo");
+    setTimeout(() => setStav(""), 2000);
+  };
+  const vychozi = sazbaZakaznika != null && sazbaZakaznika !== "" ? `${sazbaZakaznika} Kč/h (sazba zákazníka)` : "bez sazby";
+  return (
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "7px 0", borderBottom: "1px solid #f1f5f9", fontSize: 14 }}>
+      <label htmlFor={`sazba-${contractId}`} style={{ color: "#64748b" }}>Hodinová sazba zakázky</label>
+      <span style={{ display: "flex", alignItems: "center", gap: 6 }}>
+        <input id={`sazba-${contractId}`} inputMode="decimal" value={hodnota} placeholder={vychozi}
+          onChange={(e) => setHodnota(e.target.value)} onBlur={ulozit} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+          style={{ width: 150, padding: "6px 8px", border: "1px solid #cbd5e1", borderRadius: 8, fontSize: 14, textAlign: "right" }} />
+        <span style={{ color: "#64748b", fontSize: 12 }}>Kč/h</span>
+        {stav && <span style={{ fontSize: 12, color: stav.startsWith("Chyba") || stav === "Zadej číslo" ? "#b91c1c" : "#15803d" }}>{stav}</span>}
+      </span>
     </div>
   );
 }
