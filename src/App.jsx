@@ -944,6 +944,8 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
   const [financePod, setFinancePod] = useState("tok");
   // Klik v menu na právě otevřenou sekci ji vrátí do úvodního pohledu (přemontuje obsah).
   const [obnovaSekce, setObnovaSekce] = useState(0);
+  // Karta zakázky (v Leadech) z back office / realizace / průběhu
+  const otevritKartu = (id) => { try { sessionStorage.setItem("obchod_navrat_detail", String(id)); sessionStorage.setItem("obchod_navrat_ok", "1"); } catch { /* bez úložiště */ } setTab("obchod"); setObnovaSekce((k) => k + 1); };
   const otevriZMenu = (id) => {
     if (id === tabRef.current) {
       setObnovaSekce(k => k + 1);
@@ -1653,7 +1655,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
               employees={zamestnanci} setAttendance={setAttendance} todayRecord={todayRecord} onPrichod={checkin}
               onOtevritPrubeh={allowedTabs.includes("prubeh") ? (id) => { setPrubehInitialId(id); setTab("prubeh"); } : null} /> : <MujDen currentUser={currentUser} employees={zamestnanci} attendance={attendance} setAttendance={setAttendance} todayRecord={todayRecord} onPrichod={checkin} setTab={setTab}
             tasks={tasks} onToggleTask={toggleTaskGlobal} onOtevritPrubeh={allowedTabs.includes("prubeh") ? (id) => { setPrubehInitialId(id); setTab("prubeh"); } : null} />)}
-            {["ob", "bo", "re"].includes(v) && <Prubeh
+            {["ob", "bo", "re"].includes(v) && <Prubeh onOtevritKartu={sPostou.includes("obchod") ? otevritKartu : null}
               key={"domov-" + v} pohled={v} domov={v === "ob"}
               customers={customers} employees={zamestnanci} currentUser={currentUser}
               tasks={tasks} setTasks={setTasks} calendarEvents={calendarEvents} setCalendarEvents={setCalendarEvents}
@@ -1905,7 +1907,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
         )}
 
         {/* ── PRŮBĚH ZAKÁZEK (Obchod → Back office → Realizace) ── */}
-        {tab === "prubeh" && <Prubeh
+        {tab === "prubeh" && <Prubeh onOtevritKartu={sPostou.includes("obchod") ? otevritKartu : null}
           customers={customers} employees={zamestnanci} currentUser={currentUser}
           tasks={tasks} setTasks={setTasks} calendarEvents={calendarEvents} setCalendarEvents={setCalendarEvents}
           dealMsgs={dealMsgs} setDealMsgs={setDealMsgs} contractMsgs={contractMsgs} setContractMsgs={setContractMsgs}
@@ -1919,7 +1921,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
         />}
 
         {/* ── OBCHOD / BACK OFFICE / REALIZACE (pohledy oddělení nad Průběhem) ── */}
-        {["obchod", "backoffice", "realizace"].includes(tab) && sPostou.includes(tab) && <Prubeh
+        {["obchod", "backoffice", "realizace"].includes(tab) && sPostou.includes(tab) && <Prubeh onOtevritKartu={sPostou.includes("obchod") ? otevritKartu : null}
           key={tab} pohled={{ obchod: "ob", backoffice: "bo", realizace: "re" }[tab]}
           customers={customers} employees={zamestnanci} currentUser={currentUser}
           tasks={tasks} setTasks={setTasks} calendarEvents={calendarEvents} setCalendarEvents={setCalendarEvents}

@@ -17,6 +17,10 @@ import { specifikaceZNabidky } from "./dokumentyZakazky.js";
 import { radkyPorovnani, stahnoutPorovnani } from "./porovnaniNabidek.js";
 import { typoveProjekty, projektById, kontextProjektu, doporucenyProjekt } from "./typoveProjekty.js";
 import EditorProjektu from "./EditorProjektu.jsx";
+import ProhlizecFotek from "./ProhlizecFotek.jsx";
+import ZalohovaFaktura from "./ZalohovaFaktura.jsx";
+import DofakturaceFaktura from "./DofakturaceFaktura.jsx";
+import { OneDriveThumb, StorageLink } from "./storageUrl.jsx";
 
 // ── drobnosti ──
 const inicialy = (jmeno) => {
@@ -63,6 +67,7 @@ const CSS = `
 .po-kpi{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.po-kpi-b{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;background:#fff;border:2px solid transparent;border-radius:14px;padding:14px 18px;cursor:pointer;box-shadow:0 1px 3px rgba(15,23,42,.06);min-width:0}.po-kpi-b:hover{border-color:#cbd5e1}.po-kpi-b:focus-visible{outline:2px solid #0369a1;outline-offset:2px}.po-kpi-b[aria-pressed=true]{border-color:#0f172a}.po-kpi-t{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#475569}.po-kpi-n{font-size:28px;font-weight:800;line-height:1.1;color:#0f172a;font-variant-numeric:tabular-nums}.po-kpi-s{font-size:13px;color:#475569;overflow-wrap:anywhere}@media(max-width:1180px){.po-kpi{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:640px){.po-kpi{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.po-kpi-b{padding:10px 12px}.po-kpi-n{font-size:22px}}
 .po-domov{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr);gap:14px;align-items:start}.po-dr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:11px 16px;border-top:1px solid #f1f5f9;cursor:pointer;font-size:14px}.po-dr:hover{background:#f8fafc}.po-dr:focus-visible{outline:2px solid #0369a1;outline-offset:-2px}.po-dr-tl{text-decoration:none;display:inline-block}@media(max-width:900px){.po-domov{grid-template-columns:1fr}}@media(max-width:560px){.po-dr{grid-template-columns:minmax(0,1fr) auto}.po-dr>:first-child{grid-column:1/-1}.po-dr>:nth-child(2){justify-self:start}}
 .po-osa{display:flex;gap:3px;margin-top:10px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}.po-dalsi{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;padding:10px 14px;margin-top:10px;font-size:14px}
+.po-fotky{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:8px}.po-fotky>button{display:block;aspect-ratio:1;padding:0;border-radius:10px;overflow:hidden;border:1px solid #e2e8f0;cursor:zoom-in;background:#f1f5f9}
 .po-frm{display:grid;grid-template-columns:132px 44px minmax(0,1fr) 140px auto;gap:6px;align-items:end}
 .po-frm>label{display:flex;flex-direction:column;gap:2px;min-width:0}.po-frm>label>span{font-size:11px;font-weight:600;color:#64748b;white-space:nowrap}
 .po-tyden{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}
@@ -780,6 +785,23 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
   const [otevreno, setOtevreno] = useState(prectiNavrat);
   useEffect(() => { try { if (sessionStorage.getItem("obchod_navrat_ok")) { sessionStorage.removeItem(NAVRAT_KLIC); sessionStorage.removeItem("obchod_navrat_ok"); } } catch { /* bez úložiště */ } }, []);
   const [zalozka, setZalozka] = useState("prehled");
+  const [kartaData, setKartaData] = useState({}); // id → { fotky, faktury, odeslane }
+  const [prohlizec, setProhlizec] = useState(null);
+  const [fakturaOkno, setFakturaOkno] = useState(null); // "zaloha" | "konecna"
+  const kZ = otevreno ? rows.find((r) => r.id === otevreno) : null;
+  const kQ = kZ?.quote_id ? quotes.find((q) => q.id === kZ.quote_id) : null;
+  const kIds = kQ ? quotes.filter((q) => (q.verze_od || q.id) === (kQ.verze_od || kQ.id)).map((q) => q.id).join(",") : "";
+  useEffect(() => {
+    if (!kZ) return;
+    let zrus = false;
+    const prazdne = Promise.resolve({ data: [] });
+    Promise.all([
+      supabase.from("contract_photos").select("*").or(`prubeh_id.eq.${kZ.id}${kZ.contract_id ? `,contract_id.eq.${kZ.contract_id}` : ""}`).order("created_at", { ascending: false }),
+      kZ.contract_id ? supabase.from("invoices").select("id, number, cislo_ucetni, amount, tax, status, paid_amount, due, issued, is_deposit, invoice_type").eq("contract_id", kZ.contract_id) : prazdne,
+      kIds ? supabase.from("nabidky_odeslane").select("id, quote_id, cislo, cena, odeslal, created_at").in("quote_id", kIds.split(",")).order("created_at", { ascending: false }) : prazdne,
+    ]).then(([f, i, o]) => { if (!zrus) setKartaData((m) => ({ ...m, [kZ.id]: { fotky: f.data || [], faktury: i.data || [], odeslane: o.data || [] } })); });
+    return () => { zrus = true; };
+  }, [kZ?.id, kZ?.contract_id, kIds]); // eslint-disable-line react-hooks/exhaustive-deps
   const [dotaz, setDotaz] = useState(null); // { id, typ: "obhlidka" | "varianta", datum }
   const otevritDetail = (id) => { setOtevreno(id); setZalozka("prehled"); setDotaz(null); window.scrollTo?.(0, 0); };
   const zavritDetail = () => { setOtevreno(null); setDotaz(null); };
@@ -885,6 +907,7 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
     return A.filter(Boolean);
   };
 
+  const kc = (v) => `${Math.round(v).toLocaleString("cs-CZ")} Kč`;
   // ── Detail leadu na celou stránku: nahoře menu Přehled · Nabídka · Informace elektrárny
   const detailZ = otevreno ? obchody.find((z) => z.id === otevreno) || prohrane.find((z) => z.id === otevreno) || predane.find((z) => z.id === otevreno) : null;
   if (detailZ) {
@@ -896,7 +919,8 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
     const stOdd = stavOddeleni(z);
     const hlavniAkce = soub ? null : akceFaze(z).find(([l, , hl]) => hl && l !== "Vygenerovat smlouvu") || null;
     const pocetPozn = (poznZ[z.id] || []).filter((p) => !p.system).length;
-    const menu = [["prehled", "Přehled"], ["nabidka", `Nabídka${hz?.skupina?.length > 1 ? ` (${hz.skupina.length} varianty)` : ""}`], ["elektrarna", fve ? "Informace elektrárny" : "Informace k zakázce"], ["komunikace", `Komunikace${pocetPozn ? ` (${pocetPozn})` : ""}`]];
+    const kd = kartaData[z.id] || {};
+    const menu = [["prehled", "Přehled"], ["nabidka", `Nabídka${hz?.skupina?.length > 1 ? ` (${hz.skupina.length} varianty)` : ""}`], ["elektrarna", fve ? "Informace elektrárny" : "Informace k zakázce"], ["komunikace", `Komunikace${pocetPozn ? ` (${pocetPozn})` : ""}`], ["penize", "Peníze"], ["fotky", `Fotky${kd.fotky?.length ? ` (${kd.fotky.length})` : ""}`]];
     const karta = { background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: 14 };
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 12, textAlign: "left" }}>
@@ -1194,6 +1218,17 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
 
         {zalozka === "komunikace" && (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            <div style={{ ...karta, padding: 12 }}>
+              <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>Odeslané nabídky e-mailem</div>
+              {!(kd.odeslane || []).length ? <div style={{ fontSize: 13, color: C.mu }}>{kd.odeslane ? "Zatím žádná nabídka neodešla." : "Načítám…"}</div>
+                : kd.odeslane.map((o) => (
+                  <div key={o.id} style={{ display: "flex", gap: 10, flexWrap: "wrap", padding: "6px 0", borderBottom: "1px solid #f1f5f9", fontSize: 13 }}>
+                    <span style={{ color: C.sub, minWidth: 90 }}>{new Date(o.created_at).toLocaleDateString("cs-CZ")}</span>
+                    <span style={{ flex: 1 }}>✉ Nabídka <b>{o.cislo || "—"}</b>{o.cena ? ` · ${kc(o.cena)} s DPH` : ""}</span>
+                    {o.odeslal && <span style={{ color: C.sub }}>{o.odeslal}</span>}
+                  </div>
+                ))}
+            </div>
             {/* Komunikace: zápis poznámky a celá historie */}
             <div style={{ ...karta, padding: 12 }}>
               <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>Poznámky a komunikace</div>
@@ -1207,6 +1242,102 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
           </div>
         )}
 
+        {zalozka === "penize" && (() => {
+          const fak = (kd.faktury || []).filter((i) => i.invoice_type !== "přijatá");
+          const cena = hz && !hz.odhad ? (hz.schvalena ? hz.max : hz.min) : 0;
+          const sDph = hz?.q && !hz.odhad ? konecnaCenaNabidky((hz.varianty.find((q) => q.status === "Schváleno") || hz.q).data).s : null;
+          const fakturovano = fak.reduce((a, i) => a + (Number(i.amount) || 0), 0);
+          const zaplaceno = fak.filter((i) => i.status === "Zaplacena");
+          const radek = (l, v, b) => <div style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "7px 0", borderBottom: "1px solid #f1f5f9", fontSize: 14 }}><span style={{ color: C.sub }}>{l}</span><b style={{ color: b || C.text, fontVariantNumeric: "tabular-nums" }}>{v}</b></div>;
+          return (
+            <div className="po-lead" style={{ gridTemplateColumns: "minmax(260px,380px) minmax(0,1fr)" }}>
+              <div style={karta}>
+                <b style={{ fontSize: 15 }}>Cena a fakturace</b>
+                {radek(hz?.schvalena ? "Cena (schválená varianta)" : hz?.varianty?.length > 1 ? "Cena (nejlevnější varianta)" : "Cena podle nabídky", cena ? `${kc(cena)} bez DPH` : "zatím bez nabídky")}
+                {sDph ? radek("s DPH", kc(sDph)) : null}
+                {radek("Vyfakturováno", fak.length ? `${kc(fakturovano)} bez DPH` : "nic")}
+                {radek("Zaplacené faktury", fak.length ? `${zaplaceno.length} z ${fak.length}` : "—", fak.length && zaplaceno.length < fak.length ? C.org : undefined)}
+                {cena > 0 && radek("Zbývá vyfakturovat", kc(Math.max(0, cena - fakturovano)), cena - fakturovano > 0 ? "#0369a1" : "#15803d")}
+                {z.contract_id && (
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 10 }}>
+                    <button type="button" style={btnS(fakturaOkno === "zaloha")} onClick={() => setFakturaOkno(fakturaOkno === "zaloha" ? null : "zaloha")}>🧾 Vystavit zálohovou fakturu</button>
+                    <button type="button" style={btnS(fakturaOkno === "konecna")} onClick={() => setFakturaOkno(fakturaOkno === "konecna" ? null : "konecna")}>🧾 Vystavit konečnou fakturu</button>
+                    <button type="button" style={btnS(false)} onClick={() => akce.otevrit(z.id)}>Platby a ekonomika v zakázce ↗</button>
+                  </div>
+                )}
+                {!z.contract_id && <div style={{ fontSize: 12, color: C.mu, marginTop: 8 }}>Fakturu půjde vystavit, až bude z leadu zakázka (po podpisu smlouvy).</div>}
+              </div>
+              <div style={karta}>
+                <b style={{ fontSize: 15 }}>Faktury</b>
+                {!z.contract_id ? <div style={{ fontSize: 13, color: C.mu, marginTop: 6 }}>Faktury půjdou vystavit, až bude z leadu zakázka (po podpisu smlouvy).</div>
+                  : !kd.faktury ? <div style={{ fontSize: 13, color: C.mu, marginTop: 6 }}>Načítám…</div>
+                  : !fak.length ? <div style={{ fontSize: 13, color: C.mu, marginTop: 6 }}>Zatím žádná faktura.</div>
+                  : fak.sort((a, b) => String(a.issued || "").localeCompare(String(b.issued || ""))).map((i) => {
+                    const po = i.status !== "Zaplacena" && i.due && i.due < dnes;
+                    return (
+                      <div key={i.id} style={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto auto", gap: 10, alignItems: "center", padding: "8px 0", borderBottom: "1px solid #f1f5f9", fontSize: 13 }}>
+                        <span><b>{i.cislo_ucetni || i.number}</b>{i.is_deposit ? " · záloha" : ""}<span style={{ display: "block", color: C.sub, fontSize: 12 }}>vystaveno {i.issued ? fmtDen(i.issued) : "—"}{i.due ? ` · splatnost ${fmtDen(i.due)}` : ""}</span></span>
+                        <b style={{ fontVariantNumeric: "tabular-nums" }}>{kc(Number(i.amount) || 0)}</b>
+                        <span style={{ fontSize: 12, fontWeight: 700, borderRadius: 7, padding: "2px 8px", whiteSpace: "nowrap", background: i.status === "Zaplacena" ? "#dcfce7" : po ? C.redBg : C.orgBg, color: i.status === "Zaplacena" ? "#166534" : po ? C.red : C.org }}>{i.status === "Zaplacena" ? "zaplaceno" : po ? "po splatnosti" : "čeká"}</span>
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          );
+        })()}
+
+        {zalozka === "penize" && fakturaOkno && z.contract_id && (() => {
+          const qf = hz?.varianty?.find((q) => q.status === "Schváleno") || hz?.q || null;
+          const spolecne = { zak: z, contract: akce.kontrakt?.(z.contract_id), zakaznik: c, cenaBezDph: konecnaCenaNabidky(qf?.data).bez || Number(z.hodnota) || 0, dphPct: Number(qf?.data?.zakaznik?.dph ?? 21), onZavrit: () => setFakturaOkno(null) };
+          const pridej = (row) => setKartaData((m) => ({ ...m, [z.id]: { ...(m[z.id] || {}), faktury: [...(m[z.id]?.faktury || []), row] } }));
+          return (
+            <div style={karta}>
+              {fakturaOkno === "zaloha"
+                ? <ZalohovaFaktura {...spolecne} onVystaveno={async (row, proc) => { setFakturaOkno(null); pridej(row); const cislo = row.cislo_ucetni || row.number; await akce.poFakture?.(z, `Vystavena zálohová faktura ${cislo} (${String(proc).replace(".", ",")} %).`, `✓ Zálohová faktura ${cislo} vystavená — najdeš ji ve Fakturaci`); }} />
+                : <DofakturaceFaktura {...spolecne} onVystaveno={async (row) => { setFakturaOkno(null); pridej(row); const cislo = row.cislo_ucetni || row.number; await akce.poFakture?.(z, `Vystavena konečná faktura ${cislo} (dofakturace zbývající částky).`, `✓ Konečná faktura ${cislo} vystavená — najdeš ji ve Fakturaci`); }} />}
+            </div>
+          );
+        })()}
+
+        {zalozka === "fotky" && (() => {
+          const obr = (p) => /\.(jpe?g|png|gif|webp|heic|heif|bmp|avif)$/i.test(String(p.storage_path || p.url || "").split("?")[0]) && !["Dokumenty", "Předávací protokol", "Smlouva", "Revize", "Formulář"].includes(p.category);
+          const fotky = (kd.fotky || []).filter(obr), dok = (kd.fotky || []).filter((p) => !obr(p));
+          const podle = {};
+          for (const p of fotky) (podle[p.category || "Ostatní"] ||= []).push(p);
+          return (
+            <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+              {!kd.fotky && <div style={{ ...karta, color: C.mu }}>Načítám…</div>}
+              {kd.fotky && !kd.fotky.length && <div style={{ ...karta, color: C.sub, fontSize: 14 }}>Zatím žádné fotky ani soubory. Nahrávají se v zakázce u úkolů (obhlídka, montáž…).</div>}
+              {Object.entries(podle).map(([kat, ps]) => (
+                <div key={kat} style={karta}>
+                  <b style={{ fontSize: 14 }}>{kat} ({ps.length})</b>
+                  <div className="po-fotky">
+                    {ps.map((p, j) => (
+                      <button key={p.id} type="button" onClick={() => setProhlizec({ fotky: ps, i: j })} aria-label={`Zobrazit fotku ${j + 1} z ${ps.length} (${kat})`}>
+                        <OneDriveThumb itemId={p.item_id} fallbackUrl={p.url} cesta={p.storage_path} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", display: "block" }} />
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+              {dok.length > 0 && (
+                <div style={karta}>
+                  <b style={{ fontSize: 14 }}>Dokumenty ({dok.length})</b>
+                  {dok.map((p) => (
+                    <div key={p.id} style={{ padding: "6px 0", borderBottom: "1px solid #f1f5f9", fontSize: 13 }}>
+                      📄 <StorageLink href={p.url} target="_blank" rel="noopener noreferrer" style={{ color: "#0369a1", fontWeight: 600 }}>{String(p.storage_path || p.url || "soubor").replace(/^onedrive:/, "").split("/").pop().split("?")[0]}</StorageLink>
+                      <span style={{ color: C.sub }}> · {p.category || "soubor"}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+              <div><button type="button" style={btnS(false)} onClick={() => akce.otevrit(z.id)}>Nahrát fotky a dokumenty v zakázce ↗</button></div>
+            </div>
+          );
+        })()}
+        {prohlizec && <ProhlizecFotek fotky={prohlizec.fotky} i={prohlizec.i} onI={(i) => setProhlizec((p) => ({ ...p, i }))} onClose={() => setProhlizec(null)} />}
+
         {zalozka === "elektrarna" && (
           <SpecifikaceZakazky key={`sp-${z.id}-${z.quote_id || 0}`} z={z} quote={hz?.q || null} kontext={kontextNazvu?.(z)} onUlozit={(p) => akce.ulozitPodklady(z, p)} />
         )}
@@ -1214,7 +1345,6 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
     );
   }
 
-  const kc = (v) => `${Math.round(v).toLocaleString("cs-CZ")} Kč`;
   const suma = (ks) => ks.reduce((x, z) => { const hz = hodnotaObchodu(z, quotes); return x + (hz && !hz.odhad ? hz.min : 0); }, 0); // jen ceny z nabídek, bez odhadu
   const kpiRada = () => {
         const vReseni = zaklad.filter(BLOKY.k_reseni), poT = vReseni.filter((z) => pasmo(z) === 0).length;

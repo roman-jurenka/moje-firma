@@ -14,6 +14,13 @@ const priprav = async (context, page) => {
     { ...vzor, id: 950, customer_id: 950, nazev: "FVE karta", typ: "FVE", faze: "obhlidka", contract_id: null, quote_id: null, created_at: iso(-5), faze_od: iso(-2), dalsi_krok: "Obhlídka u zákazníka", dalsi_krok_termin: den(1) },
     { ...vzor, id: 951, customer_id: 951, nazev: "FVE předaná", typ: "FVE", faze: "zaloha", contract_id: null, quote_id: null, created_at: iso(-40), faze_od: iso(-3), dalsi_krok_termin: null },
   ];
+  db.contracts.push({ id: 952, customer_id: 951, name: "Zakázka předaná", status: "Probíhá", price: 300000, code: "26FVE099", type: "FVE" });
+  db.zakazky_prubeh[1].contract_id = 952;
+  db.quotes = [{ id: 953, name: "Nabídka karta", customer_id: 951, status: "Schváleno", type: "FVE", cislo: "N26-099", vystaveno: den(-20), created_at: iso(-20), data: { zakaznik: { cilovaCena: 300000, cenaSDph: 363000, dph: 21 } } }];
+  db.zakazky_prubeh[1].quote_id = 953;
+  db.invoices.push({ id: 954, number: "202699099", customer_id: 951, contract_id: 952, amount: 100000, tax: 21000, status: "Zaplacena", issued: den(-10), due: den(-3), invoice_type: "vydaná", is_deposit: true });
+  db.nabidky_odeslane = [{ id: 955, quote_id: 953, cislo: "N26-099", cena: 363000, odeslal: "Testovací Admin", created_at: iso(-19) }];
+  db.contract_photos = [{ id: 956, prubeh_id: 951, contract_id: 952, category: "Obhlídka", url: "data:image/png;base64,iVBORw0KGgo=", storage_path: "fotka.png", created_at: iso(-15) }];
   db.zakazky_poznamky = [1, 2, 3, 4].map((n) => ({ id: 960 + n, prubeh_id: 950, kdo: "Test", text: `poznámka ${n}`, system: false, datum: den(-n), created_at: iso(-n) }));
   const chyby = hlidat(page);
   await page.goto("/");
@@ -45,6 +52,26 @@ test("karta zakázky: osa, další krok, komunikace", async ({ context, page }, 
   await expect(page.getByLabel("Průběh zakázky").locator("[aria-current=step]").first()).toHaveText("Záloha");
   await expect(page.locator(".po-dalsi")).toContainText("Back office: Záloha");
   await expect(page.getByRole("button", { name: "Prohráno…" })).toHaveCount(0);
+  await page.getByRole("tab", { name: "Peníze" }).click();
+  await expect(page.getByText("300 000 Kč bez DPH").first()).toBeVisible();
+  await expect(page.getByText("Zbývá vyfakturovat")).toBeVisible();
+  await expect(page.getByText("200 000 Kč", { exact: true })).toBeVisible();
+  await expect(page.getByText("zaplaceno", { exact: true })).toBeVisible();
+  await page.screenshot({ path: info.outputPath("karta-penize.png"), fullPage: true });
+  // vystavení zálohové faktury přímo z karty
+  await page.getByRole("button", { name: "🧾 Vystavit zálohovou fakturu" }).click();
+  await page.getByRole("button", { name: /Vystavit zálohu/ }).click();
+  await expect(page.getByText("Zaplacené faktury").locator("..")).toContainText("1 z 2");
+  await page.screenshot({ path: info.outputPath("karta-faktura.png"), fullPage: true });
+  await page.getByRole("tab", { name: "Fotky (1)" }).click();
+  await expect(page.getByText("Obhlídka (1)")).toBeVisible();
+  await page.getByRole("tab", { name: "Komunikace" }).click();
+  await expect(page.getByText("Odeslané nabídky e-mailem")).toBeVisible();
+  await expect(page.getByText("363 000 Kč s DPH", { exact: false })).toBeVisible();
+  // z back office (panel zakázky) tlačítkem zpět na kartu
+  await page.locator(".po-dalsi").getByRole("button", { name: "Back office ↗" }).click();
+  await page.getByRole("button", { name: "🗂 Karta zakázky" }).click();
+  await expect(page.locator(".po-dalsi")).toContainText("Zakázka je předaná");
   await page.screenshot({ path: info.outputPath("karta-predana.png"), fullPage: true });
   expect(chyby).toEqual([]);
 });
