@@ -206,11 +206,11 @@ function SearchSelect({ options, value, onChange, placeholder = "— vyberte —
 // založení účtů). Tohle je jen mapování jméno/username -> e-mail pro Auth,
 // a kosmetická role pro tlačítko "Rychlé přihlášení" před přihlášením.
 const AUTH_USERS = [
-  { username: "roman",   email: "roman@proudos.app",   role: "admin",    name: "Roman Jurenka" },
-  { username: "sarlota", email: "sarlota@proudos.app", role: "employee", name: "Šarlota Jurenková" },
-  { username: "vaclav",  email: "vaclav@proudos.app",  role: "employee", name: "Václav Jahn" },
-  { username: "david",   email: "david@proudos.app",   role: "employee", name: "David Winige" },
-  { username: "honza",   email: "honza@proudos.app",   role: "employee", name: "Honza Vlček" },
+  { username: "roman",   role: "admin",    name: "Roman Jurenka" },
+  { username: "sarlota", role: "employee", name: "Šarlota Jurenková" },
+  { username: "vaclav",  role: "employee", name: "Václav Jahn" },
+  { username: "david",   role: "employee", name: "David Winige" },
+  { username: "honza",   role: "employee", name: "Honza Vlček" },
 ];
 
 const ROLES = {
@@ -9134,10 +9134,11 @@ export default function App() {
   const [passErr, setPassErr] = useState("");
   const [passSaving, setPassSaving] = useState(false);
 
-  // login_directory je veřejně čitelné (i bez přihlášení), aby šlo podle jména/uživatelského
-  // jména dohledat email pro přihlášení. Nový přístup se sem přidá automaticky z HR.
+  // Seznam jmen pro přihlašovací obrazovku. E-maily se do prohlížeče neposílají
+  // (dřív byla login_directory veřejně čitelná). Nový přístup se přidá automaticky z HR.
   useEffect(() => {
-    supabase.from("login_directory").select("*").then(({ data }) => setLoginDirectory(data || []));
+    // Jen jména (bez e-mailů) — přihlášení samo řeší funkce „prihlaseni“ na serveru.
+    supabase.rpc("prihlaseni_jmena").then(({ data }) => setLoginDirectory(data || []));
   }, []);
 
   // Sloučený seznam pro přihlášení: nově založení lidé z HR (login_directory) + původní pevný seznam
@@ -9145,14 +9146,15 @@ export default function App() {
     ...AUTH_USERS,
     ...loginDirectory
       .filter(d => !AUTH_USERS.some(u => u.username === d.username))
-      .map(d => ({ username: d.username, email: d.email, name: d.name, role: d.role || "employee" })),
+      .filter(d => !AUTH_USERS.some(u => u.name === d.name))
+      .map(d => ({ username: d.username, name: d.name, role: d.role || "employee" })),
   ];
 
   // Sestaví currentUser z profilu podle přihlášeného Supabase Auth uživatele
   const loadProfileUser = async (authUser) => {
     const { data: profile } = await supabase.from("profiles").select("*").eq("id", authUser.id).single();
     const { data: perm } = await supabase.from("user_permissions").select("*").eq("profile_id", authUser.id).maybeSingle();
-    const fallback = ALL_LOGIN_USERS.find(u => u.email.toLowerCase() === (authUser.email || "").toLowerCase());
+    const fallback = null; // e-maily už v prohlížeči nejsou; jméno a role jdou z profilu
     const role = profile?.role || fallback?.role || "employee";
     const user = {
       id: profile?.employee_id ?? authUser.id,
@@ -9215,11 +9217,15 @@ export default function App() {
     const name = loginName.trim();
     if (!name || !loginPass) { setLoginErr("Zadejte jméno i heslo."); return; }
 
-    const match = ALL_LOGIN_USERS.find(u => u.name.toLowerCase() === name.toLowerCase() || u.username.toLowerCase() === name.toLowerCase());
-    if (!match) { setLoginErr("Zaměstnanec nenalezen."); return; }
-
-    const { data, error } = await supabase.auth.signInWithPassword({ email: match.email, password: loginPass });
-    if (error || !data?.user) { setLoginErr("Nesprávné heslo."); return; }
+    // Jméno → e-mail se dohledá na serveru (funkce „prihlaseni“), prohlížeč e-maily nezná.
+    const { data: tok, error: chyba } = await supabase.functions.invoke("prihlaseni", { body: { jmeno: name, heslo: loginPass } });
+    if (chyba || !tok?.access_token) {
+      let zprava = "Nesprávné heslo.";
+      try { const j = await chyba?.context?.json?.(); if (j?.error) zprava = j.error; } catch { /* ponech výchozí */ }
+      setLoginErr(zprava); return;
+    }
+    const { data, error } = await supabase.auth.setSession({ access_token: tok.access_token, refresh_token: tok.refresh_token });
+    if (error || !data?.user) { setLoginErr("Přihlášení se nepovedlo."); return; }
 
     await loadProfileUser(data.user);
   };
