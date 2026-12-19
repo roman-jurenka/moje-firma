@@ -109,7 +109,7 @@ function card(r) {
   const [lab, cls] = STAV[r.stav] || [r.stav, 's-gray'];
   return `<button class="card" data-id="${r.id}"><div class="meta"><span>${r.typ === 'pokyn' ? 'Pokyn' : 'Poznámka'} · ${esc(r.projekt || 'automaticky')} · ${cas(r.vytvoreno)}</span>
     <span class="pill ${cls}">${lab}</span></div><div class="txt">${esc(r.obsah)}</div>
-    ${r.odpoved_eivy ? `<div class="ans"><b>Eiva:</b> ${esc(r.odpoved_eivy)}</div>` : ''}${r.foto_url ? '<div class="hint">Fotka přiložena</div>' : ''}</button>`;
+    ${r.odpoved_eivy ? `<div class="ans"><b>Eiva:</b> ${esc(r.odpoved_eivy)}</div>` : ''}${r.foto_url || r.foto_onedrive ? '<div class="hint">Fotka přiložena</div>' : ''}</button>`;
 }
 
 function prehledHtml() {
@@ -209,7 +209,9 @@ async function renderDetail() {
         ${r.stav === 'ke schválení' ? '<div class="warn">Nic se nezapíše, dokud to neschválíš. Zápis proběhne při dalším „Zpracuj“.</div>' : ''}</div></div>` : ''}
       ${r.uprava ? `<div class="field"><div class="lbl">TVOJE ÚPRAVA</div><div class="ans">${esc(r.uprava)}</div></div>` : ''}
       ${tlacitka}</main>`;
-  if (r.foto_url) {
+  if (r.foto_onedrive) {
+    const el = document.getElementById('img'); if (el) el.innerHTML = `<a class="sec" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${esc(r.foto_onedrive)}" target="_blank" rel="noopener">📷 Fotka je na OneDrive – otevřít</a>`;
+  } else if (r.foto_url) {
     const { data } = await sb.storage.from('eiva-inbox').createSignedUrl(r.foto_url, 600);
     const el = document.getElementById('img'); if (data && el) el.innerHTML = `<img class="detimg" src="${data.signedUrl}" alt="Fotka k požadavku">`;
   }
