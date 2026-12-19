@@ -28,7 +28,7 @@ const icon = {
 };
 
 const st = { view: 'zadat', typ: 'pokyn', projekt: null, text: '', foto: null, fotoUrl: null, filter: 'vse', rows: [], detail: null, busy: false, user: null,
-  akce: [], oblastF: 'vse', formAkce: null, ukoly: [], lide: [], ukolF: 'otevrene', formUkol: null };
+  akce: [], tyden: 0, oblastF: 'vse', formAkce: null, ukoly: [], lide: [], ukolF: 'otevrene', formUkol: null };
 
 function toast(msg) {
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
@@ -51,8 +51,13 @@ async function nacti() {
   st.rows = data || [];
 }
 
+function dnyTydne() {
+  const d = new Date(); d.setHours(12, 0, 0, 0);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7) + st.tyden * 7); // pondělí
+  return Array.from({ length: 7 }, (_, i) => { const x = new Date(d); x.setDate(d.getDate() + i); return ymd(x); });
+}
 async function nactiKalendar() {
-  const od = ymd(new Date(Date.now() - 86400000)); const doD = ymd(new Date(Date.now() + 30 * 86400000));
+  const dny = dnyTydne(); const od = dny[0]; const doD = dny[6];
   const { data, error } = await sb.from('calendar_events').select('*').gte('date', od).lte('date', doD).order('date').order('cas_od', { nullsFirst: true });
   if (error) return toast('Kalendář se nenačetl: ' + error.message);
   st.akce = data || [];
@@ -123,10 +128,13 @@ function prehledHtml() {
 function kalendarHtml() {
   const F = [['vse', 'Vše'], ...Object.entries(OBLAST).map(([k, v]) => [k, v[0]])];
   const dnes = ymd(new Date());
-  const akce = st.akce.filter((a) => a.date >= dnes && (st.oblastF === 'vse' || a.oblast === st.oblastF));
-  const dny = {}; akce.forEach((a) => (dny[a.date] ||= []).push(a));
-  const den = (d) => { const x = new Date(d + 'T12:00'); const rel = d === dnes ? 'Dnes' : d === ymd(new Date(Date.now() + 86400000)) ? 'Zítra' : DNY[x.getDay()];
-    return `${rel} ${x.getDate()}. ${x.getMonth() + 1}.`; };
+  const zitra = ymd(new Date(Date.now() + 86400000));
+  const akce = st.akce.filter((a) => st.oblastF === 'vse' || a.oblast === st.oblastF);
+  const DNY_PLNE = ['Neděle', 'Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota'];
+  const tyden = dnyTydne();
+  const kratce = (d) => { const x = new Date(d + 'T12:00'); return `${x.getDate()}. ${x.getMonth() + 1}.`; };
+  const den = (d) => { const x = new Date(d + 'T12:00');
+    return `${DNY_PLNE[x.getDay()]} ${x.getDate()}. ${x.getMonth() + 1}.${d === dnes ? ' · dnes' : d === zitra ? ' · zítra' : ''}`; };
   const karta = (a) => { const o = OBLAST[a.oblast]; const cas = a.cas_od ? a.cas_od.slice(0, 5) + (a.cas_do ? '–' + a.cas_do.slice(0, 5) : '') : 'celý den';
     return `<div class="card"><div class="meta"><span>${cas}${a.employee_name ? ' · ' + esc(a.employee_name) : ''}</span>
       <span class="pill" style="${o ? `background:${o[2]};color:${o[1]}` : ''}">${esc(o ? o[0] : a.work_type || 'Akce')}</span></div>
@@ -137,7 +145,11 @@ function kalendarHtml() {
       <button class="mini" data-upravit-akci="${a.id}">Upravit</button></div>`; };
   return `<main><button class="primary" data-a="novaakce">+ Nová akce</button>
     <div class="chips scroll">${F.map(([k, l]) => `<button class="chip ${st.oblastF === k ? 'on' : ''}" data-of="${k}">${l}</button>`).join('')}</div>
-    ${Object.keys(dny).length ? Object.entries(dny).map(([d, list]) => `<div class="lbl">${den(d)}</div>${list.map(karta).join('')}`).join('') : '<div class="empty">Na 30 dní dopředu nic naplánováno.</div>'}</main>`;
+    <div class="tyden"><button class="mini" data-tyden="-1" aria-label="Předchozí týden">‹</button>
+      <b>${kratce(tyden[0])} – ${kratce(tyden[6])}</b>
+      ${st.tyden ? '<button class="mini" data-tyden="0">Dnes</button>' : ''}<button class="mini" data-tyden="1" aria-label="Další týden">›</button></div>
+    ${tyden.map((d) => { const list = akce.filter((a) => a.date === d);
+      return `<div class="den ${d === dnes ? 'dnes' : ''} ${d < dnes ? 'minuly' : ''}"><div class="lbl">${den(d)}</div>${list.length ? list.map(karta).join('') : '<div class="hint volno">volno</div>'}</div>`; }).join('')}</main>`;
 }
 
 function renderFormAkce() {
@@ -262,6 +274,8 @@ app.addEventListener('submit', async (e) => {
         message: `${ja}: ${zaznam.title} · ${new Date(f.date + 'T12:00').toLocaleDateString('cs-CZ')}${f.cas_od ? ' ' + f.cas_od : ''}${zaznam.address ? ' · ' + zaznam.address : ''}`,
         link_type: 'calendar', link_id: ulozeno?.id ?? null });
     }
+    { const d0 = new Date(); d0.setHours(12, 0, 0, 0); d0.setDate(d0.getDate() - ((d0.getDay() + 6) % 7));
+      st.tyden = Math.floor((new Date(f.date + 'T12:00') - d0) / (7 * 86400000)); }
     st.formAkce = null; await nactiKalendar(); render(); toast('Uloženo do kalendáře');
   }
   if (e.target.id === 'fukol') {
@@ -298,6 +312,7 @@ app.addEventListener('click', async (e) => {
   if (a === 'kalendar') { st.view = a; await Promise.all([nactiKalendar(), nactiLidi()]); return render(); }
   if (a === 'ukoly') { st.view = a; await Promise.all([nactiUkoly(), nactiLidi()]); return render(); }
   if (b.dataset.of) { st.oblastF = b.dataset.of; return render(); }
+  if (b.dataset.tyden !== undefined) { st.tyden = b.dataset.tyden === '0' ? 0 : st.tyden + Number(b.dataset.tyden); await nactiKalendar(); return render(); }
   if (b.dataset.uf) { st.ukolF = b.dataset.uf; return render(); }
   if (b.dataset.fo) { ulozFormAkce(); st.formAkce.oblast = b.dataset.fo; return render(); }
   if (a === 'novaakce') { st.formAkce = { oblast: 'obchod', title: '', date: ymd(new Date()), cas_od: '', cas_do: '', address: '', contact_name: '', contact_phone: '', employee_id: st.mojeId || '', work_description: '' }; return render(); }
