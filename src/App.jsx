@@ -2665,7 +2665,7 @@ function Customers({ customers, setCustomers, invoices, deals, communication, se
   };
 
   const openEdit = (c) => {
-    setEditC({ id: c.id, name: c.name || "", company: c.company || "", email: c.email || "", phone: c.phone || "", tag: c.tag || "Nový", customer_type: c.customer_type || "Koncový zákazník", ico: c.ico || "", dic: c.dic || "", sidlo: c.sidlo || "", ares_at: c.ares_at || null, hodinova_sazba: c.hodinova_sazba ?? "" });
+    setEditC({ id: c.id, name: c.name || "", company: c.company || "", email: c.email || "", phone: c.phone || "", tag: c.tag || "Nový", customer_type: c.customer_type || "Koncový zákazník", ico: c.ico || "", dic: c.dic || "", sidlo: c.sidlo || "", ares_at: c.ares_at || null, hodinova_sazba: c.hodinova_sazba ?? "", bez_prirazky: !!c.bez_prirazky });
     setModal({ type: "editCustomer", data: c });
   };
 
@@ -2679,8 +2679,9 @@ function Customers({ customers, setCustomers, invoices, deals, communication, se
       name: editC.name, company: editC.company, email: editC.email,
       phone: editC.phone, tag: editC.tag, customer_type: editC.customer_type, ...firma,
       hodinova_sazba: sazba,
+      bez_prirazky: !!editC.bez_prirazky,
     }).eq("id", editC.id);
-    setCustomers(customers.map(c => c.id === editC.id ? { ...c, ...editC, ...firma, hodinova_sazba: sazba } : c));
+    setCustomers(customers.map(c => c.id === editC.id ? { ...c, ...editC, ...firma, hodinova_sazba: sazba, bez_prirazky: !!editC.bez_prirazky } : c));
     closeModal();
   };
 
@@ -2941,6 +2942,10 @@ function Customers({ customers, setCustomers, invoices, deals, communication, se
             {editC.customer_type === "Firma" && <FirmaAres hodnoty={editC} onZmena={p => setEditC(v => ({ ...v, ...p }))} />}
             <label style={S.label}>Standardní hodinová sazba (Kč/h bez DPH)</label>
             <input style={S.input} inputMode="decimal" placeholder="např. 600" value={editC.hodinova_sazba ?? ""} onChange={e => setEditC({ ...editC, hodinova_sazba: e.target.value })} />
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, margin: "10px 0 4px", cursor: "pointer" }}>
+              <input type="checkbox" checked={!!editC.bez_prirazky} onChange={e => setEditC({ ...editC, bez_prirazky: e.target.checked })} />
+              Materiál bez přirážky (jinak +30 %)
+            </label>
             <label style={S.label}>Štítek</label>
             <select style={S.select} value={editC.tag} onChange={e => setEditC({ ...editC, tag: e.target.value })}>
               {["Nový", "Aktivní", "VIP"].map(t => <option key={t}>{t}</option>)}

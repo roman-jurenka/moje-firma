@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { login, logout, isConnected, getUser, backupToOneDrive, connectSharedAccount, getLastBackupInfo, recordBackupStatus } from "./onedrive.js";
+import { login, isConnected, getUser, backupToOneDrive, connectSharedAccount, getLastBackupInfo, recordBackupStatus } from "./onedrive.js";
 import * as ui from "./ui.js";
 
 const S = {
@@ -37,12 +37,6 @@ export default function OneDrivePanel({ supabase }) {
   const handleLogin = () => {
     setError(null);
     login();
-  };
-
-  const handleLogout = () => {
-    logout();
-    setConnected(false);
-    setUser({ name: null, email: null });
   };
 
   const handleBackup = async () => {
@@ -126,7 +120,7 @@ export default function OneDrivePanel({ supabase }) {
           </div>
           <div style={{ flex: 1 }} />
           {!checking && (connected
-            ? <button style={S.btn("#475569")} onClick={handleLogout}>Odpojit (jen v tomto prohlížeči)</button>
+            ? <button style={S.btn("#475569")} onClick={handleLogin} title="Přihlásí jiný Microsoft účet a nastaví ho jako firemní OneDrive pro všechny">🔄 Změnit účet</button>
             : <button style={S.btn("#0078d4")} onClick={handleLogin}>🔗 Připojit OneDrive</button>
           )}
         </div>
