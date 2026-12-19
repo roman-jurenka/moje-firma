@@ -1048,6 +1048,13 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
     // Návrat z přihlášení Facebookem (state „fb-…“) — kód převezme záložka Facebook leady
     } else if (new URLSearchParams(window.location.search).get("state")?.startsWith("fb-")) {
       setTab("facebook");
+    // Návrat z připojení OneDrivu přes server (funkce onedrive-auth)
+    } else if (new URLSearchParams(window.location.search).get("onedrive")) {
+      handleOAuthCallback().then(ok => {
+        if (ok) console.log("✅ OneDrive připojeno");
+        else alert("OneDrive se nepodařilo připojit. Zkus to prosím znovu v záložce ☁️ OneDrive.");
+        setTab("onedrive");
+      });
     // Zpracuj OneDrive OAuth callback hned při načtení appky
     } else if (window.location.search.includes("code=")) {
       handleOAuthCallback().then(ok => {

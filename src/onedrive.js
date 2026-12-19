@@ -1,14 +1,9 @@
 // ─── OneDrive Integration — OAuth2 PKCE + Microsoft Graph API ────────────────
 // Osobní Microsoft účet (consumers tenant)
-// Nastav CLIENT_ID po registraci aplikace v Azure portálu
+// Přihlášení drží server (supabase/functions/onedrive-auth), tady jen Graph API.
 
 import { supabase } from "./supabase.js";
 
-export const OD_CLIENT_ID = "acc593cf-5c70-408d-bc5d-ccb99a043972";
-const TENANT = "common"; // multitenant — funguje pro firemní i osobní účty
-const REDIRECT_URI = window.location.origin + "/";
-const SCOPES = "User.Read Files.ReadWrite offline_access";
-const AUTH_BASE = `https://login.microsoftonline.com/${TENANT}/oauth2/v2.0`;
 const GRAPH = "https://graph.microsoft.com/v1.0";
 const FOLDER_ROOT = "FirmaCRM";
 
@@ -16,19 +11,6 @@ const FOLDER_ROOT = "FirmaCRM";
 // (uložené v Supabase), místo aby se každý přihlašoval zvlášť.
 const SETTINGS_TABLE = "app_settings";
 const SHARED_KEY = "onedrive_shared";
-
-// ─── PKCE helpers ─────────────────────────────────────────────────────────────
-function base64url(buffer) {
-  return btoa(String.fromCharCode(...new Uint8Array(buffer)))
-    .replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
-}
-
-async function generatePKCE() {
-  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
-  const hash = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
-  const challenge = base64url(hash);
-  return { verifier, challenge };
-}
 
 // ─── Token storage ────────────────────────────────────────────────────────────
 const LS = {
@@ -45,177 +27,88 @@ export function getUser() {
   return { name: LS.get("user_name"), email: LS.get("user_email") };
 }
 
-// ─── LOGIN ────────────────────────────────────────────────────────────────────
-export async function login() {
-  if (!OD_CLIENT_ID) {
-    alert("OneDrive není nakonfigurováno — vlož CLIENT_ID do src/onedrive.js");
-    return;
-  }
-  const { verifier, challenge } = await generatePKCE();
-  const state = base64url(crypto.getRandomValues(new Uint8Array(8)));
-  LS.set("pkce_verifier", verifier);
-  LS.set("pkce_state", state);
+// ─── PŘIHLÁŠENÍ PŘES SERVER (Supabase funkce onedrive-auth) ──────────────────
+// Dřív se appka přihlašovala přímo z prohlížeče. Microsoft takové aplikaci
+// (SPA) dává refresh token platný jen 24 hodin, proto se OneDrive pořád
+// odpojoval. Teď token drží server: prohlížeč si od něj jen bere krátký
+// access token. Připojuje administrátor jednou, ostatní ho sdílejí.
+const FUNKCE = "onedrive-auth";
 
-  const params = new URLSearchParams({
-    client_id: OD_CLIENT_ID,
-    response_type: "code",
-    redirect_uri: REDIRECT_URI,
-    scope: SCOPES,
-    state,
-    code_challenge: challenge,
-    code_challenge_method: "S256",
-    response_mode: "query",
-  });
-  window.location.href = `${AUTH_BASE}/authorize?${params}`;
+async function zavolat(body) {
+  const { data, error } = await supabase.functions.invoke(FUNKCE, { body });
+  if (error) {
+    let zprava = error.message;
+    try { const j = await error.context?.json?.(); if (j?.error) zprava = j.error; } catch { /* necháme původní */ }
+    throw new Error(zprava);
+  }
+  return data;
 }
 
-// ─── CALLBACK — zavolej po přesměrování zpět do aplikace ─────────────────────
+export async function login() {
+  try {
+    const { url } = await zavolat({ action: "start", navrat: window.location.origin + "/" });
+    window.location.href = url;
+  } catch (e) {
+    alert("OneDrive se nepodařilo začít připojovat: " + e.message);
+  }
+}
+
+// Návrat ze serveru: ?onedrive=ok | chyba-… | zruseno
 export async function handleOAuthCallback() {
   const params = new URLSearchParams(window.location.search);
-  const code = params.get("code");
-  const state = params.get("state");
-  if (!code) return false;
-  if (state !== LS.get("pkce_state")) { console.error("PKCE state mismatch"); return false; }
-
-  const verifier = LS.get("pkce_verifier");
-  const body = new URLSearchParams({
-    client_id: OD_CLIENT_ID,
-    grant_type: "authorization_code",
-    code,
-    redirect_uri: REDIRECT_URI,
-    code_verifier: verifier,
-  });
-
-  const res = await fetch(`${AUTH_BASE}/token`, { method: "POST", body, headers: { "Content-Type": "application/x-www-form-urlencoded" } });
-  const data = await res.json();
-  if (data.error) { console.error("Token error:", data); return false; }
-
-  LS.set("access_token", data.access_token);
-  LS.set("refresh_token", data.refresh_token);
-  LS.set("token_expires", Date.now() + data.expires_in * 1000);
-
-  // Načíst profil uživatele
-  const me = await graphGet("/me");
-  LS.set("user_name", me.displayName || me.userPrincipalName);
-  LS.set("user_email", me.mail || me.userPrincipalName);
-
-  LS.del("pkce_verifier");
-  LS.del("pkce_state");
-
-  // Toto přihlášení se automaticky stává firemním sdíleným účtem —
-  // ostatní zaměstnanci se k němu připojí bez vlastního přihlašování.
-  LS.set("shared_mode", true);
-  await pushSharedToken();
-
-  // Vyčistit URL od OAuth parametrů
-  window.history.replaceState({}, "", window.location.pathname);
-  return true;
+  const vysledek = params.get("onedrive");
+  if (!vysledek) return false;
+  params.delete("onedrive");
+  const zbytek = params.toString();
+  window.history.replaceState({}, "", window.location.pathname + (zbytek ? "?" + zbytek : ""));
+  if (vysledek !== "ok") { console.warn("OneDrive připojení:", vysledek); return false; }
+  logout();
+  return connectSharedAccount();
 }
 
-// ─── LOGOUT ───────────────────────────────────────────────────────────────────
+// ─── LOGOUT (jen v tomto prohlížeči — firemní připojení na serveru zůstává) ──
 export function logout() {
   ["access_token", "refresh_token", "token_expires", "user_name", "user_email", "shared_mode"].forEach(k => LS.del(k));
 }
 
-// ─── SDÍLENÝ FIREMNÍ ÚČET (Supabase) ──────────────────────────────────────────
-// Uloží aktuální refresh token jako firemní sdílený účet
-async function pushSharedToken() {
-  try {
-    await supabase.from(SETTINGS_TABLE).upsert({
-      key: SHARED_KEY,
-      value: {
-        refresh_token: LS.get("refresh_token"),
-        user_name: LS.get("user_name"),
-        user_email: LS.get("user_email"),
-      },
-      updated_at: new Date().toISOString(),
-    });
-  } catch (e) {
-    console.warn("Nepodařilo se uložit sdílený OneDrive účet:", e.message);
-  }
-}
-
-// Info o firemním účtu (i bez připojení v tomto prohlížeči)
+// Info o firemním účtu (jméno, e-mail; tokeny v app_settings nejsou)
 export async function getSharedAccountInfo() {
   const { data } = await supabase.from(SETTINGS_TABLE).select("value").eq("key", SHARED_KEY).maybeSingle();
   return data?.value || null;
 }
 
-// Načte firemní sdílený účet do tohoto prohlížeče (pokud tu ještě není žádné
-// vlastní připojení). Volá se automaticky při otevření OneDrive/fotek.
+// Načte firemní připojení ze serveru do tohoto prohlížeče.
 export async function connectSharedAccount() {
   if (isConnected()) return true;
-  const shared = await getSharedAccountInfo();
-  if (!shared?.refresh_token) return false;
-  LS.set("refresh_token", shared.refresh_token);
-  LS.set("user_name", shared.user_name);
-  LS.set("user_email", shared.user_email);
-  LS.set("token_expires", 0);
-  LS.set("shared_mode", true);
   try {
-    await getValidToken();
-    return true;
+    await getValidToken(true);
+    return isConnected();
   } catch (e) {
-    console.warn("Sdílený OneDrive účet už není platný:", e.message);
+    console.warn("OneDrive není připojený:", e.message);
     return false;
   }
 }
 
-// ─── TOKEN REFRESH ────────────────────────────────────────────────────────────
-// Uživatelsky srozumitelná hláška — nahrazuje syrový text od Microsoftu
-// (AADSTS70000, Trace ID, Correlation ID...), který appka dřív jen doslova
-// přeposílala do alert() okna bez jakéhokoli návodu, co s tím.
-const RECONNECT_MSG = "Připojení k OneDrive vypršelo — přihlas se prosím znovu v záložce ☁️ OneDrive.";
-
-// Když Microsoft odmítne token obnovit jako neplatný/expirovaný
-// (invalid_grant — sem spadá i AADSTS70000 "grant is expired"), dál ho
-// nemá smysl nabízet: appka by ho zkoušela pořád dokola a každý
-// zaměstnanec by narážel na stejnou chybu. Smažeme ho proto lokálně i ve
-// sdíleném úložišti (Supabase), ať appka rovnou ukáže "Nepřipojeno" a
-// nabídne tlačítko "Připojit OneDrive" místo opakované chyby.
-async function clearInvalidSharedToken() {
-  const wasShared = LS.get("shared_mode");
-  logout();
-  if (wasShared) {
-    try { await supabase.from(SETTINGS_TABLE).delete().eq("key", SHARED_KEY); }
-    catch (e) { console.warn("Nepodařilo se smazat neplatný sdílený OneDrive token:", e.message); }
-  }
-}
-
-async function getValidToken() {
+// ─── ACCESS TOKEN ze serveru ─────────────────────────────────────────────────
+let probihajici = null;
+async function getValidToken(vynutit = false) {
   const expires = LS.get("token_expires") || 0;
-  if (Date.now() < expires - 60000) return LS.get("access_token");
-
-  const refresh = LS.get("refresh_token");
-  if (!refresh) throw new Error("Nejsi přihlášen k OneDrive");
-
-  const body = new URLSearchParams({
-    client_id: OD_CLIENT_ID,
-    grant_type: "refresh_token",
-    refresh_token: refresh,
-    scope: SCOPES,
-  });
-  const res = await fetch(`${AUTH_BASE}/token`, { method: "POST", body, headers: { "Content-Type": "application/x-www-form-urlencoded" } });
-  const data = await res.json();
-  if (data.error) {
-    // invalid_grant = token už se obnovit nedá (mj. AADSTS70000) — vyčistíme
-    // ho (viz clearInvalidSharedToken výše) a appce dáme srozumitelnou
-    // hlášku místo syrového Microsoft textu.
-    if (data.error === "invalid_grant") {
-      await clearInvalidSharedToken();
-      throw new Error(RECONNECT_MSG);
-    }
-    throw new Error("Obnovení OneDrive tokenu selhalo: " + (data.error_description || data.error));
+  if (!vynutit && LS.get("access_token") && Date.now() < expires - 60000) return LS.get("access_token");
+  if (!probihajici) {
+    probihajici = zavolat({ action: "token" }).finally(() => { probihajici = null; });
   }
-
+  let data;
+  try {
+    data = await probihajici;
+  } catch (e) {
+    logout();
+    throw e;
+  }
   LS.set("access_token", data.access_token);
-  if (data.refresh_token) LS.set("refresh_token", data.refresh_token);
-  LS.set("token_expires", Date.now() + data.expires_in * 1000);
-
-  // Microsoft refresh token po použití rotuje — pokud tenhle prohlížeč běží
-  // jako firemní sdílený účet, ulož nový token zpět, ať zůstane platný i pro ostatní.
-  if (LS.get("shared_mode")) await pushSharedToken();
-
+  LS.set("token_expires", new Date(data.expires_at).getTime());
+  LS.set("user_name", data.user_name || "OneDrive");
+  LS.set("user_email", data.user_email || "");
+  LS.set("shared_mode", true);
   return data.access_token;
 }
 
