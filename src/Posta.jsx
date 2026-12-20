@@ -444,6 +444,84 @@ function Sprava({ druh, polozky, onZmena, currentUser }) {
   );
 }
 
+// ─── Eiva: třídění pošty a učení ─────────────────────────────────────────────
+// Eiva (hodinové zpracování) třídí nové e-maily a k poptávkám píše koncept odpovědi.
+// Tady ji Roman opravuje a učí: změna kategorie a vlastní pravidla se ukládají do
+// posta_eiva_pravidla, co skutečně odešle oproti jejímu návrhu, ukládá funkce posta
+// do posta_eiva_navrhy. Eiva obojí čte před každým tříděním.
+const EIVA_KATEGORIE = {
+  zakaznik: ["Zákazník", "#1B4F9C", "#E3EDFB"], dodavatel: ["Dodavatel", "#1E6B3A", "#E2F2E7"], faktura: ["Faktura", "#8A5300", "#FDF0D5"],
+  urad: ["Úřad", "#6B3FA0", "#EEE6F8"], interni: ["Interní", "#3B4756", "#E6E8EC"], reklama: ["Reklama", "#9A3A0A", "#FBE4D8"], ostatni: ["Ostatní", "#3B4756", "#F1F4F8"],
+};
+function EivaUceni({ zprava, koncept, onOtevritKoncept, onZmenaKategorie }) {
+  const [kat, setKat] = useState(zprava.eiva_kategorie || "");
+  const [text, setText] = useState("");
+  const [rozsah, setRozsah] = useState("odesilatel");
+  const [typ, setTyp] = useState("odpoved");
+  const [pravidla, setPravidla] = useState([]);
+  const [stav, setStav] = useState("");
+  const email = String(zprava.od_email || "").toLowerCase();
+  const domena = email.includes("@") ? "@" + email.split("@")[1] : "";
+  const nactiPravidla = useCallback(async () => {
+    const { data } = await supabase.from("posta_eiva_pravidla").select("*").eq("aktivni", true)
+      .in("odesilatel", [email, domena].filter(Boolean)).order("created_at", { ascending: false });
+    setPravidla(data || []);
+  }, [email, domena]);
+  useEffect(() => { Promise.resolve().then(nactiPravidla); }, [nactiPravidla]);
+  const zmenKategorii = async (nova) => {
+    setKat(nova);
+    const { error } = await supabase.from("posta_zpravy").update({ eiva_kategorie: nova || null, eiva_kdy: new Date().toISOString() }).eq("id", zprava.id);
+    if (error) return setStav("Chyba: " + error.message);
+    onZmenaKategorie?.(nova);
+    if (nova && email) {
+      await supabase.from("posta_eiva_pravidla").insert({ typ: "kategorie", odesilatel: email, zprava_id: zprava.id,
+        pravidlo: `E-maily od ${zprava.od_jmeno ? zprava.od_jmeno + " " : ""}<${email}> zařazuj jako „${EIVA_KATEGORIE[nova][0]}“.` });
+      nactiPravidla();
+    }
+    setStav("✓ Eiva si zapamatovala kategorii");
+  };
+  const ulozPravidlo = async () => {
+    const t = text.trim(); if (!t) return;
+    const { error } = await supabase.from("posta_eiva_pravidla").insert({ typ, pravidlo: t, zprava_id: zprava.id,
+      odesilatel: rozsah === "odesilatel" ? email : rozsah === "domena" ? domena : null });
+    if (error) return setStav("Chyba: " + error.message);
+    setText(""); setStav("✓ Pravidlo uloženo – Eiva ho použije od příštího e-mailu"); nactiPravidla();
+  };
+  const vypnout = async (p) => { await supabase.from("posta_eiva_pravidla").update({ aktivni: false }).eq("id", p.id); nactiPravidla(); };
+  const sel = { border: `1px solid ${barvy.okraj}`, borderRadius: 6, padding: "4px 6px", fontSize: 12.5, fontFamily: pismo, background: "#fff" };
+  return (
+    <div style={{ background: "#F6F8FB", border: `1px solid ${barvy.okrajJemny}`, borderRadius: 8, padding: "10px 12px", margin: "10px 0", fontSize: 13, display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, alignItems: "center" }}>
+        <b style={{ color: barvy.text }}>⚡ Eiva</b>
+        <span style={{ color: barvy.textSlaby }}>Kategorie:</span>
+        <select value={kat} onChange={(e) => zmenKategorii(e.target.value)} style={sel} aria-label="Kategorie e-mailu">
+          <option value="">— netříděno —</option>
+          {Object.entries(EIVA_KATEGORIE).map(([k, v]) => <option key={k} value={k}>{v[0]}</option>)}
+        </select>
+        {koncept && <button type="button" onClick={() => onOtevritKoncept(koncept)} style={{ border: "none", background: barvy.primarni, color: "#fff", borderRadius: 6, padding: "5px 10px", cursor: "pointer", fontSize: 12.5, fontFamily: pismo, fontWeight: 700 }}>
+          <i className="ti ti-pencil" /> Eiva připravila odpověď – upravit a odeslat</button>}
+      </div>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+        <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") ulozPravidlo(); }}
+          placeholder="Nauč Eivu, např. „Takovým poptávkám nabídni obhlídku zdarma do týdne“" style={{ ...sel, flex: "1 1 260px", padding: "6px 8px" }} aria-label="Pravidlo pro Eivu" />
+        <select value={typ} onChange={(e) => setTyp(e.target.value)} style={sel} aria-label="Typ pravidla">
+          <option value="odpoved">pro odpovědi</option><option value="kategorie">pro třídění</option><option value="obecne">obecně</option>
+        </select>
+        <select value={rozsah} onChange={(e) => setRozsah(e.target.value)} style={sel} aria-label="Platí pro">
+          <option value="odesilatel">jen tento odesílatel</option>{domena && <option value="domena">celá doména {domena}</option>}<option value="vse">všechny e-maily</option>
+        </select>
+        <button type="button" onClick={ulozPravidlo} disabled={!text.trim()} style={{ ...sel, cursor: "pointer", fontWeight: 700, color: barvy.primarni }}>Uložit</button>
+      </div>
+      {stav && <div style={{ color: "#067647", fontSize: 12.5 }}>{stav}</div>}
+      {pravidla.length > 0 && <div style={{ display: "flex", flexDirection: "column", gap: 3 }}>
+        {pravidla.slice(0, 5).map((p) => <div key={p.id} style={{ display: "flex", gap: 6, alignItems: "baseline", color: barvy.textMekky, fontSize: 12.5 }}>
+          <span style={{ flex: 1 }}>• {p.pravidlo}</span>
+          <button type="button" onClick={() => vypnout(p)} title="Zrušit pravidlo" style={{ border: "none", background: "none", color: barvy.textSlaby, cursor: "pointer" }}><i className="ti ti-x" /></button></div>)}
+      </div>}
+    </div>
+  );
+}
+
 export default function Posta({ customers = [], currentUser, otevritId = null, slozkaStart = "prijate" }) {
   const [slozka, setSlozka] = useState(slozkaStart);
   const [zpravy, setZpravy] = useState([]);
@@ -489,7 +567,7 @@ export default function Posta({ customers = [], currentUser, otevritId = null, s
   const nacti = useCallback(async () => {
     if (slozka === "rozepsane" || slozka === "sablony" || slozka === "podpisy") { setNacitam(false); return; }
     const [{ data, error }, { count }, { data: st }] = await Promise.all([
-      supabase.from("posta_zpravy").select("id, slozka, od_email, od_jmeno, komu, predmet, datum, nahled, precteno, oznaceno, prilohy, customer_id")
+      supabase.from("posta_zpravy").select("id, slozka, od_email, od_jmeno, komu, predmet, datum, nahled, precteno, oznaceno, prilohy, customer_id, eiva_kategorie")
         .eq("slozka", slozka).eq("smazano", false).order("datum", { ascending: false }).limit(500),
       supabase.from("posta_zpravy").select("id", { count: "exact", head: true }).eq("slozka", "prijate").eq("smazano", false).eq("precteno", false),
       supabase.from("posta_stav").select("*"),
@@ -652,6 +730,7 @@ export default function Posta({ customers = [], currentUser, otevritId = null, s
                 </div>
                 <div className="posta-nahled" style={{ fontSize: 12, color: barvy.textSlaby, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{z.nahled}</div>
                 {zak && <span style={{ display: "inline-block", marginTop: 4, fontSize: 11, background: "#FFF4E8", color: "#9A4A06", borderRadius: 4, padding: "1px 6px" }}><i className="ti ti-user" /> {zak.name}</span>}
+                {z.eiva_kategorie && EIVA_KATEGORIE[z.eiva_kategorie] && <span title="Zařadila Eiva" style={{ display: "inline-block", marginTop: 4, marginLeft: zak ? 4 : 0, fontSize: 11, borderRadius: 4, padding: "1px 6px", background: EIVA_KATEGORIE[z.eiva_kategorie][2], color: EIVA_KATEGORIE[z.eiva_kategorie][1] }}>{EIVA_KATEGORIE[z.eiva_kategorie][0]}</span>}
               </div>
             );
           })}
@@ -702,6 +781,8 @@ export default function Posta({ customers = [], currentUser, otevritId = null, s
         <div className="posta-datum" style={{ fontSize: 12, color: barvy.textSlaby, flexShrink: 0 }}>{fmtDlouze(detail.datum)}</div>
       </div>
       <Prilohy prilohy={detail.prilohy} />
+      {detail.slozka === "prijate" && <EivaUceni key={detail.id} zprava={detail} koncept={koncepty.find((k) => k.odpoved_na_id === detail.id)}
+        onOtevritKoncept={otevriKoncept} onZmenaKategorie={(kat) => setZpravy((zz) => zz.map((x) => (x.id === detail.id ? { ...x, eiva_kategorie: kat } : x)))} />}
       {detail.html && !obrazky[detail.id] && /<img[^>]+src=["']?https?:/i.test(detail.html) && (
         <div style={{ background: barvy.pozadi, borderRadius: 6, padding: "6px 10px", fontSize: 12.5, color: barvy.textMekky, margin: "8px 0" }}>
           Obrázky z internetu jsou kvůli soukromí zablokované. <button type="button" onClick={() => setObrazky((o) => ({ ...o, [detail.id]: true }))} style={{ border: "none", background: "none", color: barvy.primarni, cursor: "pointer", fontWeight: 700, fontFamily: pismo, fontSize: 12.5, padding: 0 }}>Zobrazit obrázky</button>
