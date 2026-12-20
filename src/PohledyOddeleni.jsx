@@ -18,6 +18,7 @@ import { radkyPorovnani, stahnoutPorovnani } from "./porovnaniNabidek.js";
 import { typoveProjekty, projektById, kontextProjektu, doporucenyProjekt } from "./typoveProjekty.js";
 import EditorProjektu from "./EditorProjektu.jsx";
 import ProhlizecFotek from "./ProhlizecFotek.jsx";
+import EmailyKlienta from "./EmailyKlienta.jsx";
 import ZalohovaFaktura from "./ZalohovaFaktura.jsx";
 import DofakturaceFaktura from "./DofakturaceFaktura.jsx";
 import { OneDriveThumb, StorageLink } from "./storageUrl.jsx";
@@ -64,7 +65,7 @@ const CSS = `
 .po-fz:hover{filter:brightness(.95);outline:2px solid #86efac}
 .po-stavy{display:flex;gap:2px;overflow-x:auto;border-bottom:1px solid #e2e8f0;padding:0 6px;scrollbar-width:thin}.po-stav{display:flex;align-items:center;gap:7px;border:none;border-bottom:3px solid transparent;background:none;padding:11px 12px 9px;font-size:14px;cursor:pointer;font-family:inherit;white-space:nowrap}.po-stav:hover{background:#f8fafc}.po-stav:focus-visible{outline:2px solid #0369a1;outline-offset:-2px}.po-stav-n{min-width:22px;text-align:center;font-size:12px;font-weight:700;border-radius:999px;padding:1px 7px;font-variant-numeric:tabular-nums}.po-filtry{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:10px 12px;background:#f8fafc}.po-fl{display:flex;align-items:center;gap:6px;font-size:13px;color:#64748b}.po-fl>select{padding:6px 8px;min-width:120px}.po-mv{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:130px;max-width:220px;padding:6px 8px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;font:inherit;font-size:13px;cursor:pointer}.po-mv:focus-visible{outline:2px solid #0369a1;outline-offset:1px}.po-mv-menu{position:absolute;top:100%;right:0;z-index:30;margin-top:4px;min-width:220px;max-height:320px;overflow-y:auto;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 8px 24px rgba(15,23,42,.14);padding:4px}.po-mv-pol{display:flex;align-items:center;gap:8px;padding:8px 10px;font-size:14px;color:#0f172a;cursor:pointer;border-radius:6px;white-space:nowrap}.po-mv-pol:hover{background:#f1f5f9}.po-mv-pol>input{width:16px;height:16px;margin:0}@media (max-width:640px){.po-fl{flex:1 1 140px}.po-fl>select,.po-fl>.po-mv{flex:1;max-width:none}.po-mv-menu{left:0;right:auto}}
 .po-pr-r{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr);gap:10px;padding:10px 14px;border-top:1px solid #eef0f3;cursor:pointer;align-items:start;font-size:14px}.po-pr-r:hover{background:#f8fafc}.po-pr-r:focus-visible{outline:2px solid #0369a1;outline-offset:-2px}.po-pr-odd{display:flex;flex-direction:column;gap:5px;text-align:left;border:1px solid #e2e8f0;border-left:4px solid;border-radius:8px;padding:7px 10px;cursor:pointer;font-family:inherit;min-width:0}.po-pr-odd:hover{filter:brightness(.97)}.po-pr-odd:focus-visible{outline:2px solid #0369a1;outline-offset:1px}@media (max-width:760px){.po-pr-r{grid-template-columns:1fr 1fr}.po-pr-r>span:first-child{grid-column:1/-1}}
-.po-kpi{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.po-kpi-b{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;background:#fff;border:2px solid transparent;border-radius:14px;padding:14px 18px;cursor:pointer;box-shadow:0 1px 3px rgba(15,23,42,.06);min-width:0}.po-kpi-b:hover{border-color:#cbd5e1}.po-kpi-b:focus-visible{outline:2px solid #0369a1;outline-offset:2px}.po-kpi-b[aria-pressed=true]{border-color:#0f172a}.po-kpi-t{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#475569}.po-kpi-n{font-size:28px;font-weight:800;line-height:1.1;color:#0f172a;font-variant-numeric:tabular-nums}.po-kpi-s{font-size:13px;color:#475569;overflow-wrap:anywhere}@media(max-width:1180px){.po-kpi{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(max-width:640px){.po-kpi{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.po-kpi-b{padding:10px 12px}.po-kpi-n{font-size:22px}}
+.po-kpi{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}.po-kpi-b{all:unset;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;background:#fff;border:2px solid transparent;border-radius:14px;padding:14px 18px;cursor:pointer;box-shadow:0 1px 3px rgba(15,23,42,.06);min-width:0}.po-kpi-b:hover{border-color:#cbd5e1}.po-kpi-b:focus-visible{outline:2px solid #0369a1;outline-offset:2px}.po-kpi-b[aria-pressed=true]{border-color:#0f172a}.po-kpi-t{font-size:11px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:#475569}.po-kpi-n{font-size:28px;font-weight:800;line-height:1.1;color:#0f172a;font-variant-numeric:tabular-nums}.po-kpi-s{font-size:13px;color:#475569;overflow-wrap:anywhere}.po-kpi4{grid-template-columns:repeat(4,minmax(0,1fr))}@media(max-width:1180px){.po-kpi{grid-template-columns:repeat(3,minmax(0,1fr))}.po-kpi4{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:640px){.po-kpi{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.po-kpi-b{padding:10px 12px}.po-kpi-n{font-size:22px}}
 .po-domov{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr);gap:14px;align-items:start}.po-dr{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:12px;align-items:center;padding:11px 16px;border-top:1px solid #f1f5f9;cursor:pointer;font-size:14px}.po-dr:hover{background:#f8fafc}.po-dr:focus-visible{outline:2px solid #0369a1;outline-offset:-2px}.po-dr-tl{text-decoration:none;display:inline-block}@media(max-width:900px){.po-domov{grid-template-columns:1fr}}@media(max-width:560px){.po-dr{grid-template-columns:minmax(0,1fr) auto}.po-dr>:first-child{grid-column:1/-1}.po-dr>:nth-child(2){justify-self:start}}
 .po-osa{display:flex;gap:3px;margin-top:10px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}.po-dalsi{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#f0f9ff;border:1px solid #bae6fd;border-radius:12px;padding:10px 14px;margin-top:10px;font-size:14px}
 .po-fotky{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:8px;margin-top:8px}.po-fotky>button{display:block;aspect-ratio:1;padding:0;border-radius:10px;overflow:hidden;border:1px solid #e2e8f0;cursor:zoom-in;background:#f1f5f9}
@@ -1218,6 +1219,11 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
 
         {zalozka === "komunikace" && (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+            {akce.posta && (
+              <div style={{ ...karta, padding: 12 }}>
+                <EmailyKlienta customer={zakaznik(z.customer_id) || { id: z.customer_id }} onOtevritVPoste={akce.posta.otevrit} onNapsat={akce.posta.napsat} />
+              </div>
+            )}
             <div style={{ ...karta, padding: 12 }}>
               <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 6 }}>Odeslané nabídky e-mailem</div>
               {!(kd.odeslane || []).length ? <div style={{ fontSize: 13, color: C.mu }}>{kd.odeslane ? "Zatím žádná nabídka neodešla." : "Načítám…"}</div>
@@ -1838,7 +1844,7 @@ export function VyberProjektu({ z, hot, kontext, akce, onUpravit }) {
   );
 }
 
-function BackOffice({ rows, quotes = [], poznamky, zakaznik, ja, dnes, autoZ, kodZakazky, akce }) {
+function BackOffice({ rows, quotes = [], poznamky, zakaznik, ja, dnes, autoZ, kodZakazky, akce, domov = false }) {
   const [editor, setEditor] = useState(null); // { z, projekt }
   const o = oddeleniById.bo;
   const [tab, setTabS] = useState(() => ulozene("bo_tab", "prehled"));
@@ -1951,6 +1957,155 @@ function BackOffice({ rows, quotes = [], poznamky, zakaznik, ja, dnes, autoZ, ko
     </div>
   );
   const aktivniOblast = BO_OBLASTI.find((x) => x.id === tab);
+
+  // Úvodní obrazovka back office: co dnes udělat, podle naléhavosti.
+  if (domov) {
+    const krestni = String(ja || "").split(/\s+/)[0];
+    const hod = new Date().getHours();
+    const pozdrav = hod < 10 ? "Dobré ráno" : hod < 18 ? "Dobrý den" : "Dobrý večer";
+    const za3 = new Date(Date.parse(dnes) + 3 * 864e5).toISOString().slice(0, 10);
+    // nejnaléhavější nehotová složka zakázky
+    const hlavniOblast = (p) => {
+      const ks = BO_OBLASTI.map((x) => ({ x, s: p.ob[x.id] })).filter(({ s }) => !hotovaOblast(s));
+      return ks.find(({ s }) => s.zpozdeni) || ks.find(({ s }) => s.stav === "resit") || ks[0] || null;
+    };
+    const poT = (p) => !p.hotovo && ((p.termin && p.termin < dnes) || BO_OBLASTI.some((x) => p.ob[x.id].zpozdeni));
+    const brzy = (p) => !p.hotovo && p.termin && p.termin >= dnes && p.termin <= za3;
+    const nasRada = (p) => !p.hotovo && BO_OBLASTI.some((x) => p.ob[x.id].stav === "resit");
+    const cekaSe = (p) => !p.hotovo && !nasRada(p);
+    const podleTerminu = (a, b) => (a.termin || "9999").localeCompare(b.termin || "9999");
+    const vidim = new Set();
+    const skup = (ks) => ks.filter((p) => !vidim.has(p.z.id) && vidim.add(p.z.id)).sort(podleTerminu);
+    const skupinyD = [
+      ["Ve zpoždění", C.red, skup(polozky.filter(poT))],
+      ["Připraveno k předání do realizace", "#15803d", skup(pripravene)],
+      ["Termín do 3 dnů", C.org, skup(polozky.filter(brzy))],
+      ["Na řadě jsme my", "#075985", skup(polozky.filter(nasRada))],
+    ].filter(([, , ks]) => ks.length);
+    const cekajiciNaNekoho = polozky.filter(cekaSe);
+    const stitek = (p) => {
+      if (p.hotovo) return ["vše hotovo", "#dcfce7", "#166534"];
+      const t = p.termin;
+      if (poT(p)) { const n = t && t < dnes ? dnuOd(t, dnes) : 0; return [n ? `${n} ${n === 1 ? "den" : n < 5 ? "dny" : "dní"} po termínu` : "po termínu", C.redBg, C.red]; }
+      if (t && t <= za3) return [t === dnes ? "dnes" : `do ${fmtDen(t)}`, C.orgBg, C.org];
+      return [t ? `termín ${fmtDen(t)}` : "bez termínu", "#e0f2fe", "#075985"];
+    };
+    const prejit = (slozka) => (akce.prejitNaOddeleni ? akce.prejitNaOddeleni("bo", slozka) : setTab(slozka));
+    const kpi = [
+      ["Ve zpoždění", polozky.filter(poT).length, "složka nebo zakázka po termínu", "prehled", C.red],
+      ["K předání do realizace", pripravene.length, "všechny složky hotové", "prehled", "#166534"],
+      ["Termín do 3 dnů", polozky.filter(brzy).length, "hlídat, ať nesklouzne", "prehled", C.org],
+      ["Čeká se na někoho", cekajiciNaNekoho.length, "distributor, záloha, projektant…", "prehled", "#92400e"],
+    ];
+    const pocetDnes = skupinyD.slice(0, 3).reduce((n, [, , ks]) => n + ks.length, 0);
+    return (
+      <div style={{ display: "flex", flexDirection: "column", gap: 14, textAlign: "left" }}>
+        <style>{CSS}</style>
+        <div style={{ display: "flex", gap: 12, alignItems: "flex-end", flexWrap: "wrap" }}>
+          <div style={{ flex: "1 1 260px" }}>
+            <div style={{ fontSize: 22, fontWeight: 800, color: C.text }}>{pozdrav}{krestni ? `, ${krestni}` : ""}</div>
+            <div style={{ fontSize: 14, color: C.sub }}>{pocetDnes ? `Back office: ${pocetDnes}× potřeba řešit hned — nahoře to, co hoří nejvíc.` : "Nic nehoří. Můžeš posunout rozpracované zakázky."}</div>
+          </div>
+          <div role="group" aria-label="Čí zakázky" style={{ display: "flex", gap: 6 }}>
+            <button type="button" style={chip(jen === "moje", o.barva)} aria-pressed={jen === "moje"} onClick={() => setJen("moje")}>Moje</button>
+            <button type="button" style={chip(jen === "vse", o.barva)} aria-pressed={jen === "vse"} onClick={() => setJen("vse")}>Všechny</button>
+          </div>
+        </div>
+        <div className="po-kpi po-kpi4" aria-label="Přehled back office">
+          {kpi.map(([l, n, pod, slozka, barva]) => (
+            <button key={l} type="button" className="po-kpi-b" onClick={() => prejit(slozka)} title="Otevřít back office">
+              <span className="po-kpi-t">{l}</span>
+              <span className="po-kpi-n" style={{ color: n ? barva : C.text }}>{n}</span>
+              <span className="po-kpi-s">{pod}</span>
+            </button>
+          ))}
+        </div>
+        <div className="po-domov">
+          <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, overflow: "hidden" }}>
+            <div style={{ padding: "12px 16px", borderBottom: `1px solid ${C.line}`, display: "flex", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
+              <b style={{ fontSize: 15 }}>Co udělat dnes</b><span style={{ fontSize: 12, color: C.sub }}>seřazeno podle naléhavosti · klik na řádek rozbalí úkoly</span>
+            </div>
+            {!skupinyD.length && <div style={{ padding: 20, color: C.sub, fontSize: 14 }}>Hotovo — nic po termínu, nic k předání. 👍</div>}
+            {skupinyD.map(([nadpis, barva, ks]) => (
+              <div key={nadpis}>
+                <div className="po-pas" style={{ color: barva }}>{nadpis} ({ks.length})</div>
+                {ks.map((p) => {
+                  const c = zakaznik(p.z.customer_id);
+                  const h = hlavniOblast(p);
+                  const [st, stBg, stC] = stitek(p);
+                  const kdo = kdoZ(p.z, p.st);
+                  return (
+                    <div key={p.z.id}>
+                      <div className="po-dr" {...rozbal(p.z.id)} style={{ background: otevreno === p.z.id ? C.bg : undefined }}>
+                        <span style={{ minWidth: 0 }}>
+                          <b style={{ display: "block", overflowWrap: "anywhere" }}>{[p.z.nazev || c?.name, kodZakazky(p.z)].filter(Boolean).join(" · ")}</b>
+                          <span style={{ display: "block", fontSize: 12.5, color: C.sub, overflowWrap: "anywhere" }}>
+                            {[h ? `${h.x.ikona} ${h.x.nazev}: ${h.s.text}` : "všechny složky hotové", jen === "vse" && kdo ? kdo : ""].filter(Boolean).join(" · ")}
+                          </span>
+                        </span>
+                        <span style={{ background: stBg, color: stC, fontWeight: 700, fontSize: 12, borderRadius: 7, padding: "2px 8px", whiteSpace: "nowrap" }}>{st}</span>
+                        {p.hotovo
+                          ? <span className="po-dr-tl">{tlacitkoPredat(p)}</span>
+                          : <button type="button" className="po-dr-tl" style={btnS(true, o.barva)} onClick={(e) => { e.stopPropagation(); akce.otevrit(p.z.id, "bo"); }}>Otevřít ↗</button>}
+                      </div>
+                      {otevreno === p.z.id && detail(p, BO_OBLASTI)}
+                    </div>
+                  );
+                })}
+              </div>
+            ))}
+          </div>
+          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+            <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: "12px 16px" }}>
+              <b style={{ fontSize: 15 }}>Složky</b>
+              {BO_OBLASTI.map((x) => {
+                const pc = pocty(x.id);
+                return (
+                  <button key={x.id} type="button" onClick={() => prejit(x.id)} aria-label={`Otevřít složku ${x.nazev}`}
+                    style={{ all: "unset", boxSizing: "border-box", width: "100%", cursor: "pointer", display: "flex", justifyContent: "space-between", gap: 10, padding: "8px 0", borderBottom: "1px solid #f1f5f9", fontSize: 14 }}>
+                    <span>{x.ikona} {x.nazev}</span>
+                    <span style={{ display: "flex", alignItems: "center" }}>
+                      <b style={{ fontVariantNumeric: "tabular-nums", color: pc.celkem ? C.text : "#166534" }}>{pc.celkem || "✓"}</b>
+                      {odznak(pc.zpozdeni, C.redBg, C.red, "ve zpoždění")}{odznak(pc.ceka, "#fef3c7", "#92400e", "čeká se")}
+                    </span>
+                  </button>
+                );
+              })}
+              <div style={{ fontSize: 12, color: C.sub, marginTop: 8 }}>číslo = rozpracované · <b style={{ color: C.red }}>červeně</b> po termínu · <b style={{ color: "#92400e" }}>žlutě</b> čeká se</div>
+            </div>
+            {cekajiciNaNekoho.length > 0 && (
+              <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: "12px 16px" }}>
+                <b style={{ fontSize: 15 }}>⏳ Čeká se na někoho ({cekajiciNaNekoho.length})</b>
+                {cekajiciNaNekoho.slice(0, 6).map((p) => {
+                  const h = hlavniOblast(p);
+                  return (
+                    <button key={p.z.id} type="button" onClick={() => akce.otevrit(p.z.id, "bo")}
+                      style={{ all: "unset", boxSizing: "border-box", width: "100%", cursor: "pointer", display: "block", padding: "7px 0", borderBottom: "1px solid #f1f5f9", fontSize: 13.5 }}>
+                      <b style={{ display: "block", overflowWrap: "anywhere" }}>{p.z.nazev}</b>
+                      <span style={{ color: "#92400e", fontSize: 12.5 }}>{h ? h.s.text : ""}</span>
+                    </button>
+                  );
+                })}
+                {cekajiciNaNekoho.length > 6 && <div style={{ fontSize: 12, color: C.sub, marginTop: 6 }}>a dalších {cekajiciNaNekoho.length - 6}</div>}
+              </div>
+            )}
+            <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: "12px 16px" }}>
+              <b style={{ fontSize: 15 }}>Rychle</b>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 10 }}>
+                <button type="button" style={btnS(false)} onClick={() => prejit("prehled")}>Celý back office</button>
+              </div>
+            </div>
+          </div>
+        </div>
+        {editor && (
+          <EditorProjektu projekt={editor.projekt} z={editor.z} zakaznik={zakaznik(editor.z.customer_id)} kodZakazky={kodZakazky(editor.z)}
+            quote={quotes.find((q) => q.id === editor.z.quote_id) || null} ja={ja}
+            onUlozit={(hodnoty) => akce.ulozitProjekt?.(editor.z, editor.projekt.id, hodnoty)}
+            onZavrit={() => setEditor(null)} />
+        )}
+      </div>
+    );
+  }
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 12, textAlign: "left" }}>

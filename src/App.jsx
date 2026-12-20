@@ -8,6 +8,7 @@ import ZakazkaSheet from "./ZakazkaSheet.jsx";
 import FotoUpload from "./FotoUpload.jsx";
 import Pricing from "./Pricing.jsx";
 import Prubeh from "./Prubeh.jsx";
+import EmailyKlienta from "./EmailyKlienta.jsx";
 import KopieDochazky from "./KopieDochazky.jsx";
 import OneDrivePanel from "./OneDrivePanel.jsx";
 import PodpisyModule, { SignFlow } from "./Podpisy.jsx";
@@ -812,6 +813,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
   };
   const [postaOtevrit, setPostaOtevrit] = useState(null); // {id} — otevřít zprávu v Poště (z oznámení), {slozka} — otevřít složku
   useEffect(() => { if (tab !== "posta") setPostaOtevrit(null); }, [tab]);
+  const postaAkce = { otevrit: (id) => { setPostaOtevrit({ id }); setTab("posta"); }, napsat: (komu) => { setPostaOtevrit({ komu }); setTab("posta"); } };
   const [postaNeprectene, setPostaNeprectene] = useState(0);
   const [novaVPrubehu, setNovaVPrubehu] = useState(false);
   const [servisPrubehId, setServisPrubehId] = useState(null); // otevřít ticket servisní zakázky z Průběhu // z Ekonomiky „+ Nová zakázka“ → formulář nové poptávky v Průběhu
@@ -1655,8 +1657,8 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
               employees={zamestnanci} setAttendance={setAttendance} todayRecord={todayRecord} onPrichod={checkin}
               onOtevritPrubeh={allowedTabs.includes("prubeh") ? (id) => { setPrubehInitialId(id); setTab("prubeh"); } : null} /> : <MujDen currentUser={currentUser} employees={zamestnanci} attendance={attendance} setAttendance={setAttendance} todayRecord={todayRecord} onPrichod={checkin} setTab={setTab}
             tasks={tasks} onToggleTask={toggleTaskGlobal} onOtevritPrubeh={allowedTabs.includes("prubeh") ? (id) => { setPrubehInitialId(id); setTab("prubeh"); } : null} />)}
-            {["ob", "bo", "re"].includes(v) && <Prubeh onOtevritKartu={sPostou.includes("obchod") ? otevritKartu : null}
-              key={"domov-" + v} pohled={v} domov={v === "ob"}
+            {["ob", "bo", "re"].includes(v) && <Prubeh onOtevritKartu={sPostou.includes("obchod") ? otevritKartu : null} posta={sPostou.includes("posta") ? postaAkce : null}
+              key={"domov-" + v} pohled={v} domov={v === "ob" || v === "bo"}
               customers={customers} employees={zamestnanci} currentUser={currentUser}
               tasks={tasks} setTasks={setTasks} calendarEvents={calendarEvents} setCalendarEvents={setCalendarEvents}
               dealMsgs={dealMsgs} setDealMsgs={setDealMsgs} contractMsgs={contractMsgs} setContractMsgs={setContractMsgs}
@@ -1666,6 +1668,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
               onOtevritNaceneni={(id) => { if (id) setPricingInitialId(id); setNavratZNaceneni("dashboard"); setTab("pricing"); }}
               onNacenit={(navrh) => { setPricingNavrh(navrh); setNavratZNaceneni("dashboard"); setTab("pricing"); }}
               onPrejitNaLeady={(stav) => { try { localStorage.setItem("obchod_stav", stav); } catch { /* bez paměti */ } setTab("obchod"); }}
+              onPrejitNaOddeleni={(odd, slozka) => { try { if (odd === "bo") localStorage.setItem("bo_tab", slozka || "prehled"); } catch { /* bez paměti */ } setTab(odd === "bo" ? "backoffice" : "realizace"); }}
             />}
             {v === "firma" && myEmpId && todayRecord && !todayRecord.checkout && !zam && (
               <PracePruh todayRecord={todayRecord} onOtevrit={() => setRychle(true)} onFotky={() => setTab("fotoupload")} />
@@ -1692,6 +1695,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
           contracts={contracts} tasks={tasks} dealMsgs={dealMsgs} contractMsgs={contractMsgs}
           search={search} setSearch={setSearch}
           modal={modal} setModal={setModal} closeModal={closeModal}
+          posta={sPostou.includes("posta") ? postaAkce : null}
         />}
 
         {/* ── NACENĚNÍ ── */}
@@ -1770,7 +1774,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
         {tab === "uctenky" && <ReceiptsModule currentUser={currentUser} contracts={contracts || []} customers={customers} />}
 
         {tab === "navrh3d" && allowedTabs.includes("navrh3d") && <Navrh3D currentUser={currentUser} />}
-        {tab === "posta" && sPostou.includes("posta") && <Posta key={postaOtevrit?.id || "posta"} customers={customers} currentUser={currentUser} otevritId={postaOtevrit?.id || null} slozkaStart={postaOtevrit?.slozka} />}
+        {tab === "posta" && sPostou.includes("posta") && <Posta key={postaOtevrit?.id || postaOtevrit?.komu || "posta"} customers={customers} currentUser={currentUser} otevritId={postaOtevrit?.id || null} slozkaStart={postaOtevrit?.slozka} novyKomu={postaOtevrit?.komu || null} />}
         {tab === "tkf" && sPostou.includes("tkf") && <TechnickeKontroly customers={customers} contracts={contracts} currentUser={currentUser}
           onZakazkaZalozena={(k) => setContracts(prev => [k, ...prev])} onOtevritPrubeh={(id) => { setPrubehInitialId(id); setTab("prubeh"); }} />}
         {tab === "statika" && allowedTabs.includes("statika") && <StatikaFve contracts={contracts} customers={customers} currentUser={currentUser} />}
@@ -1907,7 +1911,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
         )}
 
         {/* ── PRŮBĚH ZAKÁZEK (Obchod → Back office → Realizace) ── */}
-        {tab === "prubeh" && <Prubeh onOtevritKartu={sPostou.includes("obchod") ? otevritKartu : null}
+        {tab === "prubeh" && <Prubeh onOtevritKartu={sPostou.includes("obchod") ? otevritKartu : null} posta={sPostou.includes("posta") ? postaAkce : null}
           customers={customers} employees={zamestnanci} currentUser={currentUser}
           tasks={tasks} setTasks={setTasks} calendarEvents={calendarEvents} setCalendarEvents={setCalendarEvents}
           dealMsgs={dealMsgs} setDealMsgs={setDealMsgs} contractMsgs={contractMsgs} setContractMsgs={setContractMsgs}
@@ -1921,7 +1925,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
         />}
 
         {/* ── OBCHOD / BACK OFFICE / REALIZACE (pohledy oddělení nad Průběhem) ── */}
-        {["obchod", "backoffice", "realizace"].includes(tab) && sPostou.includes(tab) && <Prubeh onOtevritKartu={sPostou.includes("obchod") ? otevritKartu : null}
+        {["obchod", "backoffice", "realizace"].includes(tab) && sPostou.includes(tab) && <Prubeh onOtevritKartu={sPostou.includes("obchod") ? otevritKartu : null} posta={sPostou.includes("posta") ? postaAkce : null}
           key={tab} pohled={{ obchod: "ob", backoffice: "bo", realizace: "re" }[tab]}
           customers={customers} employees={zamestnanci} currentUser={currentUser}
           tasks={tasks} setTasks={setTasks} calendarEvents={calendarEvents} setCalendarEvents={setCalendarEvents}
@@ -2576,7 +2580,8 @@ function getCustomerCommunication({ communication, dealMsgs, contractMsgs, deals
   return items.sort((a, b) => b.ts - a.ts);
 }
 
-function Customers({ customers, setCustomers, invoices, deals, communication, setCommunication, contracts, tasks, dealMsgs, contractMsgs, search, setSearch, modal, setModal, closeModal }) {
+function Customers({ customers, setCustomers, invoices, deals, communication, setCommunication, contracts, tasks, dealMsgs, contractMsgs, search, setSearch, modal, setModal, closeModal, posta = null }) {
+  const [emailyU, setEmailyU] = useState(null); // id zákazníka s rozbalenými e-maily
   const [newC, setNewC] = useState({ name: "", company: "", email: "", phone: "", tag: "Nový", customer_type: "Koncový zákazník", ico: "", dic: "", sidlo: "", ares_at: null });
   const [editC, setEditC] = useState({ name: "", company: "", email: "", phone: "", tag: "Nový", customer_type: "Koncový zákazník", ico: "", dic: "", sidlo: "", ares_at: null });
   // Údaje firem z ARES: při otevření Zákazníků se na pozadí ověří firmy s IČO,
@@ -2741,6 +2746,7 @@ function Customers({ customers, setCustomers, invoices, deals, communication, se
                 {!c.archived && (
                   <button onClick={() => openEdit(c)} style={{ ...S.btnGhost, padding: "6px 14px", fontSize: 12 }}>✏️ Upravit zákazníka</button>
                 )}
+                {posta && <button type="button" aria-expanded={emailyU === c.id} onClick={() => setEmailyU(emailyU === c.id ? null : c.id)} style={{ ...S.btnGhost, padding: "6px 14px", fontSize: 12, ...(emailyU === c.id ? { background: "#e0f2fe", borderColor: "#0369a1", color: "#075985" } : {}) }}>✉️ E-maily</button>}
                 {c.archived ? (
                   <button onClick={() => restoreCustomer(c.id)} style={{ ...S.btn("#34d399"), padding: "6px 14px", fontSize: 12 }}>↺ Obnovit zákazníka</button>
                 ) : (
@@ -2748,6 +2754,11 @@ function Customers({ customers, setCustomers, invoices, deals, communication, se
                 )}
               </div>
 
+              {posta && emailyU === c.id && (
+                <div style={{ marginBottom: 16, padding: 12, background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 10 }}>
+                  <EmailyKlienta customer={c} onOtevritVPoste={posta.otevrit} onNapsat={posta.napsat} />
+                </div>
+              )}
               <SectionTitle>💬 Poslední komunikace ({custComm.length})</SectionTitle>
               <div style={{ display: "flex", gap: 8, marginBottom: 10 }}>
                 <input style={{ ...S.input, marginBottom: 0, flex: 1 }} placeholder="Rychlá zpráva / poznámka ke kontaktu..." value={quickMsg}

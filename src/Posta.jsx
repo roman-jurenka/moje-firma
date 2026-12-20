@@ -62,7 +62,7 @@ const POSTA_MOBIL = `
 }
 `;
 
-function TeloZpravy({ zprava, obrazky }) {
+export function TeloZpravy({ zprava, obrazky }) {
   const [cidStav, setCidStav] = useState({ id: null, mapa: {} });
   useEffect(() => {
     let zruseno = false;
@@ -444,7 +444,7 @@ function Sprava({ druh, polozky, onZmena, currentUser }) {
   );
 }
 
-export default function Posta({ customers = [], currentUser, otevritId = null, slozkaStart = "prijate" }) {
+export default function Posta({ customers = [], currentUser, otevritId = null, slozkaStart = "prijate", novyKomu = null }) {
   const [slozka, setSlozka] = useState(slozkaStart);
   const [zpravy, setZpravy] = useState([]);
   const [nacitam, setNacitam] = useState(true);
@@ -453,7 +453,7 @@ export default function Posta({ customers = [], currentUser, otevritId = null, s
   const [vybranaId, setVybranaId] = useState(otevritId); // z oznámení „nový e-mail“ rovnou otevřít zprávu
   const [hledat, setHledat] = useState("");
   const [jenNeprectene, setJenNeprectene] = useState(false);
-  const [psani, setPsani] = useState(null);
+  const [psani, setPsani] = useState(() => (novyKomu ? { komu: novyKomu } : null)); // z karty zákazníka „Napsat e-mail“
   const [oznameni, setOznameni] = useState(null);
   useEffect(() => { if (!oznameni) return; const t = setTimeout(() => setOznameni(null), 20000); return () => clearTimeout(t); }, [oznameni]);
   const [obrazky, setObrazky] = useState({});

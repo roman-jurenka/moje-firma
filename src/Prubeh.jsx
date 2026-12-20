@@ -198,7 +198,7 @@ export default function Prubeh({
   tasks = [], setTasks, dealMsgs = [], setDealMsgs, contractMsgs = [], setContractMsgs,
   calendarEvents = [], setCalendarEvents,
   initialId, onClearInitial, onDealZalozen, onZakaznikZalozen, novaPoptavka, onNovaZobrazena,
-  pohled = null, onNacenit, onOtevritServis, domov = false, onPrejitNaLeady, onOtevritKartu,
+  pohled = null, onNacenit, onOtevritServis, domov = false, onPrejitNaLeady, onOtevritKartu, onPrejitNaOddeleni, posta = null,
 }) {
   const ja = currentUser?.name || "";
   const [rows, setRows] = useState([]);
@@ -1277,6 +1277,8 @@ export default function Prubeh({
     poFakture: async (zak, text, hlaska) => { await pridatPoznamku(zak, text, true); ukazHlasku(hlaska); },
     novaPoptavka: () => setNova({ nazev: "", customer_id: "", typ: "", hodnota: "", obchodnik: ja, termin: "", adresa: "", zakRezim: null, zakHledat: "", novyZak: { name: "", phone: "", email: "", adresa: "" }, telefonZak: null, kontakt: { jmeno: "", telefon: "", vztah: "" } }),
     ...(onPrejitNaLeady ? { prejitNaLeady: onPrejitNaLeady } : {}),
+    ...(onPrejitNaOddeleni ? { prejitNaOddeleni: onPrejitNaOddeleni } : {}),
+    ...(posta ? { posta } : {}),
     zapsatPoznamku, obchod: obchodAkce, zmenitObchodnika, nacenit: nacenitZObchodu,
     ulozitPodklady: async (zak, podklady) => {
       const ok = await uloz(zak, { podklady: sSlozenymi(podklady, kontextNazvu(zak)) }, "Specifikace / podklady pro realizaci upravené.");
@@ -2654,7 +2656,7 @@ export default function Prubeh({
             <PohledObchod rows={rows} quotes={quotes} poznamky={poznamky} zakaznik={zakaznik} zakaznici={customers} kontextNazvu={kontextNazvu} ja={ja} lide={lide} dnes={dnes} currentUser={currentUser} akce={akcePohledu} domov={domov} />
           ) : (
             <PohledOddeleni odd={pohled} rows={rows} quotes={quotes} poznamky={poznamky} zakaznik={zakaznik} ja={ja} dnes={dnes} autoZ={autoZ}
-              calendarEvents={calendarEvents} kodZakazky={(r) => contractById(r.contract_id)?.code} akce={akcePohledu} />
+              calendarEvents={calendarEvents} kodZakazky={(r) => contractById(r.contract_id)?.code} akce={akcePohledu} domov={domov} />
           )}
         </div>
       ) : <>
