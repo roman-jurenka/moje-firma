@@ -28,7 +28,7 @@ const icon = {
 };
 
 const st = { view: 'zadat', typ: 'pokyn', projekt: null, text: '', foto: null, fotoUrl: null, filter: 'vse', rows: [], detail: null, busy: false, user: null,
-  akce: [], tyden: 0, oblastF: 'vse', formAkce: null, ukoly: [], lide: [], ukolF: 'otevrene', formUkol: null };
+  akce: [], ukolyTyden: [], tyden: 0, oblastF: 'vse', kdoF: 'vse', formAkce: null, ukoly: [], lide: [], ukolF: 'otevrene', formUkol: null };
 
 function toast(msg) {
   const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg; document.body.appendChild(t);
@@ -58,9 +58,13 @@ function dnyTydne() {
 }
 async function nactiKalendar() {
   const dny = dnyTydne(); const od = dny[0]; const doD = dny[6];
-  const { data, error } = await sb.from('calendar_events').select('*').gte('date', od).lte('date', doD).order('date').order('cas_od', { nullsFirst: true });
+  const [{ data, error }, { data: uk }] = await Promise.all([
+    sb.from('calendar_events').select('*').gte('date', od).lte('date', doD).order('date').order('cas_od', { nullsFirst: true }),
+    sb.from('tasks').select('id,title,due,assigned_to,created_by,done,priority').gte('due', od).lte('due', doD + 'T23:59'),
+  ]);
   if (error) return toast('Kalendář se nenačetl: ' + error.message);
   st.akce = data || [];
+  st.ukolyTyden = uk || [];
 }
 async function nactiUkoly() {
   const { data, error } = await sb.from('tasks').select('*').order('created_at', { ascending: false }).limit(300);
@@ -129,27 +133,36 @@ function kalendarHtml() {
   const F = [['vse', 'Vše'], ...Object.entries(OBLAST).map(([k, v]) => [k, v[0]])];
   const dnes = ymd(new Date());
   const zitra = ymd(new Date(Date.now() + 86400000));
-  const akce = st.akce.filter((a) => st.oblastF === 'vse' || a.oblast === st.oblastF);
+  const ja = st.lide.find((l) => l.id === st.mojeId)?.name || '';
+  const kdoOk = (pro, od) => st.kdoF === 'vse' || (st.kdoF === 'moje' ? pro === ja : od === ja);
+  const akce = st.akce.filter((a) => (st.oblastF === 'vse' || a.oblast === st.oblastF) && kdoOk(a.employee_name, a.zadal_jmeno));
+  const ukoly = st.oblastF === 'vse' || st.oblastF === 'ukoly' ? st.ukolyTyden.filter((u) => kdoOk(u.assigned_to, u.created_by)) : [];
+  const kdo = (pro, od) => [pro ? `pro <b>${esc(pro === ja ? 'mě' : pro)}</b>` : '', od && od !== pro ? `od ${esc(od === ja ? 'mě' : od)}` : ''].filter(Boolean).join(' · ');
   const DNY_PLNE = ['Neděle', 'Pondělí', 'Úterý', 'Středa', 'Čtvrtek', 'Pátek', 'Sobota'];
   const tyden = dnyTydne();
   const kratce = (d) => { const x = new Date(d + 'T12:00'); return `${x.getDate()}. ${x.getMonth() + 1}.`; };
   const den = (d) => { const x = new Date(d + 'T12:00');
     return `${DNY_PLNE[x.getDay()]} ${x.getDate()}. ${x.getMonth() + 1}.${d === dnes ? ' · dnes' : d === zitra ? ' · zítra' : ''}`; };
   const karta = (a) => { const o = OBLAST[a.oblast]; const cas = a.cas_od ? a.cas_od.slice(0, 5) + (a.cas_do ? '–' + a.cas_do.slice(0, 5) : '') : 'celý den';
-    return `<div class="card"><div class="meta"><span>${cas}${a.employee_name ? ' · ' + esc(a.employee_name) : ''}</span>
+    return `<div class="card"><div class="meta"><span>${cas}${kdo(a.employee_name, a.zadal_jmeno) ? ' · ' + kdo(a.employee_name, a.zadal_jmeno) : ''}</span>
       <span class="pill" style="${o ? `background:${o[2]};color:${o[1]}` : ''}">${esc(o ? o[0] : a.work_type || 'Akce')}</span></div>
       <div class="txt">${esc(a.title || a.customer_name || a.work_type)}</div>
       ${a.work_description ? `<div class="hint">${esc(a.work_description)}</div>` : ''}
       <div class="links">${a.address ? `<a href="https://mapy.cz/zakladni?q=${encodeURIComponent(a.address)}" target="_blank" rel="noopener">📍 ${esc(a.address)}</a>` : ''}
       ${a.contact_phone ? `<a href="tel:${esc(a.contact_phone.replace(/\s/g, ''))}">📞 ${esc(a.contact_name || a.contact_phone)}</a>` : ''}</div>
       <button class="mini" data-upravit-akci="${a.id}">Upravit</button></div>`; };
+  const ukolKarta = (u) => `<div class="card task ${u.done ? 'done' : ''}"><button class="tick" data-hotovo-kal="${u.id}" aria-label="${u.done ? 'Vrátit' : 'Hotovo'}">${u.done ? '✓' : ''}</button>
+    <div style="flex:1"><div class="meta"><span>Úkol${kdo(u.assigned_to, u.created_by) ? ' · ' + kdo(u.assigned_to, u.created_by) : ''}</span>${u.priority === 'Vysoká' ? '<span class="pill s-info">vysoká</span>' : ''}</div>
+    <div class="txt">${esc(u.title)}</div></div></div>`;
+  const K = [['vse', 'Všichni'], ['moje', 'Moje'], ['odemne', 'Zadal(a) jsem']];
   return `<main><button class="primary" data-a="novaakce">+ Nová akce</button>
-    <div class="chips scroll">${F.map(([k, l]) => `<button class="chip ${st.oblastF === k ? 'on' : ''}" data-of="${k}">${l}</button>`).join('')}</div>
+    <div class="chips scroll">${K.map(([k, l]) => `<button class="chip ${st.kdoF === k ? 'on' : ''}" data-kf="${k}">${l}</button>`).join('')}</div>
+    <div class="chips scroll">${[...F, ['ukoly', 'Jen úkoly']].map(([k, l]) => `<button class="chip ${st.oblastF === k ? 'on' : ''}" data-of="${k}">${l}</button>`).join('')}</div>
     <div class="tyden"><button class="mini" data-tyden="-1" aria-label="Předchozí týden">‹</button>
       <b>${kratce(tyden[0])} – ${kratce(tyden[6])}</b>
       ${st.tyden ? '<button class="mini" data-tyden="0">Dnes</button>' : ''}<button class="mini" data-tyden="1" aria-label="Další týden">›</button></div>
-    ${tyden.map((d) => { const list = akce.filter((a) => a.date === d);
-      return `<div class="den ${d === dnes ? 'dnes' : ''} ${d < dnes ? 'minuly' : ''}"><div class="lbl">${den(d)}</div>${list.length ? list.map(karta).join('') : '<div class="hint volno">volno</div>'}</div>`; }).join('')}</main>`;
+    ${tyden.map((d) => { const list = st.oblastF === 'ukoly' ? [] : akce.filter((a) => a.date === d); const ul = ukoly.filter((u) => String(u.due).slice(0, 10) === d);
+      return `<div class="den ${d === dnes ? 'dnes' : ''} ${d < dnes ? 'minuly' : ''}"><div class="lbl">${den(d)}</div>${list.length || ul.length ? list.map(karta).join('') + ul.map(ukolKarta).join('') : '<div class="hint volno">volno</div>'}</div>`; }).join('')}</main>`;
 }
 
 function renderFormAkce() {
@@ -265,6 +278,7 @@ app.addEventListener('submit', async (e) => {
     const zaznam = { oblast: f.oblast, work_type: OBLAST[f.oblast][3], title: f.title.trim(), date: f.date, cas_od: f.cas_od || null, cas_do: f.cas_do || null,
       address: f.address.trim() || null, contact_name: f.contact_name.trim() || null, contact_phone: f.contact_phone.trim() || null,
       employee_id: clovek ? clovek.id : null, employee_name: clovek ? clovek.name : null, work_description: f.work_description.trim() || null };
+    if (!f.id) zaznam.zadal_jmeno = st.lide.find((l) => l.id === st.mojeId)?.name || null;
     const { data: ulozeno, error } = f.id ? await sb.from('calendar_events').update(zaznam).eq('id', f.id).select().single() : await sb.from('calendar_events').insert(zaznam).select().single();
     if (error) return toast('Neuloženo: ' + error.message);
     // Upozornění na telefon stejně jako ve FirmaCRM (tabulka notifications → push), jen když akci dostal někdo jiný
@@ -314,6 +328,10 @@ app.addEventListener('click', async (e) => {
   if (b.dataset.of) { st.oblastF = b.dataset.of; return render(); }
   if (b.dataset.tyden !== undefined) { st.tyden = b.dataset.tyden === '0' ? 0 : st.tyden + Number(b.dataset.tyden); await nactiKalendar(); return render(); }
   if (b.dataset.uf) { st.ukolF = b.dataset.uf; return render(); }
+  if (b.dataset.kf) { st.kdoF = b.dataset.kf; return render(); }
+  if (b.dataset.hotovoKal) { const u = st.ukolyTyden.find((x) => String(x.id) === b.dataset.hotovoKal);
+    const { error } = await sb.from('tasks').update({ done: !u.done }).eq('id', u.id); if (error) return toast('Chyba: ' + error.message);
+    u.done = !u.done; render(); return toast(u.done ? 'Hotovo ✓' : 'Vráceno mezi otevřené'); }
   if (b.dataset.fo) { ulozFormAkce(); st.formAkce.oblast = b.dataset.fo; return render(); }
   if (a === 'novaakce') { st.formAkce = { oblast: 'obchod', title: '', date: ymd(new Date()), cas_od: '', cas_do: '', address: '', contact_name: '', contact_phone: '', employee_id: st.mojeId || '', work_description: '' }; return render(); }
   if (b.dataset.upravitAkci) { const x = st.akce.find((r) => String(r.id) === b.dataset.upravitAkci); st.formAkce = { ...x, puvodni_kdo: x.employee_id, cas_od: x.cas_od?.slice(0, 5) || '', cas_do: x.cas_do?.slice(0, 5) || '', oblast: x.oblast || 'realizace' }; return render(); }
