@@ -207,11 +207,11 @@ function SearchSelect({ options, value, onChange, placeholder = "— vyberte —
 // založení účtů). Tohle je jen mapování jméno/username -> e-mail pro Auth,
 // a kosmetická role pro tlačítko "Rychlé přihlášení" před přihlášením.
 const AUTH_USERS = [
-  { username: "roman",   email: "roman@proudos.app",   role: "admin",    name: "Roman Jurenka" },
-  { username: "sarlota", email: "sarlota@proudos.app", role: "employee", name: "Šarlota Jurenková" },
-  { username: "vaclav",  email: "vaclav@proudos.app",  role: "employee", name: "Václav Jahn" },
-  { username: "david",   email: "david@proudos.app",   role: "employee", name: "David Winige" },
-  { username: "honza",   email: "honza@proudos.app",   role: "employee", name: "Honza Vlček" },
+  { username: "roman",   role: "admin",    name: "Roman Jurenka" },
+  { username: "sarlota", role: "employee", name: "Šarlota Jurenková" },
+  { username: "vaclav",  role: "employee", name: "Václav Jahn" },
+  { username: "david",   role: "employee", name: "David Winige" },
+  { username: "honza",   role: "employee", name: "Honza Vlček" },
 ];
 
 const ROLES = {
@@ -1050,6 +1050,13 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
     // Návrat z přihlášení Facebookem (state „fb-…“) — kód převezme záložka Facebook leady
     } else if (new URLSearchParams(window.location.search).get("state")?.startsWith("fb-")) {
       setTab("facebook");
+    // Návrat z připojení OneDrivu přes server (funkce onedrive-auth)
+    } else if (new URLSearchParams(window.location.search).get("onedrive")) {
+      handleOAuthCallback().then(ok => {
+        if (ok) console.log("✅ OneDrive připojeno");
+        else alert("OneDrive se nepodařilo připojit. Zkus to prosím znovu v záložce ☁️ OneDrive.");
+        setTab("onedrive");
+      });
     // Zpracuj OneDrive OAuth callback hned při načtení appky
     } else if (window.location.search.includes("code=")) {
       handleOAuthCallback().then(ok => {
@@ -2663,18 +2670,23 @@ function Customers({ customers, setCustomers, invoices, deals, communication, se
   };
 
   const openEdit = (c) => {
-    setEditC({ id: c.id, name: c.name || "", company: c.company || "", email: c.email || "", phone: c.phone || "", tag: c.tag || "Nový", customer_type: c.customer_type || "Koncový zákazník", ico: c.ico || "", dic: c.dic || "", sidlo: c.sidlo || "", ares_at: c.ares_at || null });
+    setEditC({ id: c.id, name: c.name || "", company: c.company || "", email: c.email || "", phone: c.phone || "", tag: c.tag || "Nový", customer_type: c.customer_type || "Koncový zákazník", ico: c.ico || "", dic: c.dic || "", sidlo: c.sidlo || "", ares_at: c.ares_at || null, hodinova_sazba: c.hodinova_sazba ?? "", bez_prirazky: !!c.bez_prirazky });
     setModal({ type: "editCustomer", data: c });
   };
 
   const saveEdit = async () => {
     if (!editC.name) return;
     const firma = udajeFirmy(editC);
+    // Standardní hodinová sazba zákazníka (Kč/h bez DPH); prázdné = bez sazby.
+    const sazbaText = String(editC.hodinova_sazba ?? "").replace(",", ".").trim();
+    const sazba = sazbaText === "" || isNaN(Number(sazbaText)) ? null : Number(sazbaText);
     await supabase.from("customers").update({
       name: editC.name, company: editC.company, email: editC.email,
       phone: editC.phone, tag: editC.tag, customer_type: editC.customer_type, ...firma,
+      hodinova_sazba: sazba,
+      bez_prirazky: !!editC.bez_prirazky,
     }).eq("id", editC.id);
-    setCustomers(customers.map(c => c.id === editC.id ? { ...c, ...editC, ...firma } : c));
+    setCustomers(customers.map(c => c.id === editC.id ? { ...c, ...editC, ...firma, hodinova_sazba: sazba, bez_prirazky: !!editC.bez_prirazky } : c));
     closeModal();
   };
 
@@ -2939,6 +2951,12 @@ function Customers({ customers, setCustomers, invoices, deals, communication, se
               <div key={k}><label style={S.label}>{l}</label><input style={S.input} value={editC[k]} onChange={e => setEditC({ ...editC, [k]: e.target.value })} /></div>
             ))}
             {editC.customer_type === "Firma" && <FirmaAres hodnoty={editC} onZmena={p => setEditC(v => ({ ...v, ...p }))} />}
+            <label style={S.label}>Standardní hodinová sazba (Kč/h bez DPH)</label>
+            <input style={S.input} inputMode="decimal" placeholder="např. 600" value={editC.hodinova_sazba ?? ""} onChange={e => setEditC({ ...editC, hodinova_sazba: e.target.value })} />
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, margin: "10px 0 4px", cursor: "pointer" }}>
+              <input type="checkbox" checked={!!editC.bez_prirazky} onChange={e => setEditC({ ...editC, bez_prirazky: e.target.checked })} />
+              Materiál bez přirážky (jinak +30 %)
+            </label>
             <label style={S.label}>Štítek</label>
             <select style={S.select} value={editC.tag} onChange={e => setEditC({ ...editC, tag: e.target.value })}>
               {["Nový", "Aktivní", "VIP"].map(t => <option key={t}>{t}</option>)}
@@ -9139,10 +9157,11 @@ export default function App() {
   const [passErr, setPassErr] = useState("");
   const [passSaving, setPassSaving] = useState(false);
 
-  // login_directory je veřejně čitelné (i bez přihlášení), aby šlo podle jména/uživatelského
-  // jména dohledat email pro přihlášení. Nový přístup se sem přidá automaticky z HR.
+  // Seznam jmen pro přihlašovací obrazovku. E-maily se do prohlížeče neposílají
+  // (dřív byla login_directory veřejně čitelná). Nový přístup se přidá automaticky z HR.
   useEffect(() => {
-    supabase.from("login_directory").select("*").then(({ data }) => setLoginDirectory(data || []));
+    // Jen jména (bez e-mailů) — přihlášení samo řeší funkce „prihlaseni“ na serveru.
+    supabase.rpc("prihlaseni_jmena").then(({ data }) => setLoginDirectory(data || []));
   }, []);
 
   // Sloučený seznam pro přihlášení: nově založení lidé z HR (login_directory) + původní pevný seznam
@@ -9150,14 +9169,15 @@ export default function App() {
     ...AUTH_USERS,
     ...loginDirectory
       .filter(d => !AUTH_USERS.some(u => u.username === d.username))
-      .map(d => ({ username: d.username, email: d.email, name: d.name, role: d.role || "employee" })),
+      .filter(d => !AUTH_USERS.some(u => u.name === d.name))
+      .map(d => ({ username: d.username, name: d.name, role: d.role || "employee" })),
   ];
 
   // Sestaví currentUser z profilu podle přihlášeného Supabase Auth uživatele
   const loadProfileUser = async (authUser) => {
     const { data: profile } = await supabase.from("profiles").select("*").eq("id", authUser.id).single();
     const { data: perm } = await supabase.from("user_permissions").select("*").eq("profile_id", authUser.id).maybeSingle();
-    const fallback = ALL_LOGIN_USERS.find(u => u.email.toLowerCase() === (authUser.email || "").toLowerCase());
+    const fallback = null; // e-maily už v prohlížeči nejsou; jméno a role jdou z profilu
     const role = profile?.role || fallback?.role || "employee";
     const user = {
       id: profile?.employee_id ?? authUser.id,
@@ -9220,11 +9240,15 @@ export default function App() {
     const name = loginName.trim();
     if (!name || !loginPass) { setLoginErr("Zadejte jméno i heslo."); return; }
 
-    const match = ALL_LOGIN_USERS.find(u => u.name.toLowerCase() === name.toLowerCase() || u.username.toLowerCase() === name.toLowerCase());
-    if (!match) { setLoginErr("Zaměstnanec nenalezen."); return; }
-
-    const { data, error } = await supabase.auth.signInWithPassword({ email: match.email, password: loginPass });
-    if (error || !data?.user) { setLoginErr("Nesprávné heslo."); return; }
+    // Jméno → e-mail se dohledá na serveru (funkce „prihlaseni“), prohlížeč e-maily nezná.
+    const { data: tok, error: chyba } = await supabase.functions.invoke("prihlaseni", { body: { jmeno: name, heslo: loginPass } });
+    if (chyba || !tok?.access_token) {
+      let zprava = "Nesprávné heslo.";
+      try { const j = await chyba?.context?.json?.(); if (j?.error) zprava = j.error; } catch { /* ponech výchozí */ }
+      setLoginErr(zprava); return;
+    }
+    const { data, error } = await supabase.auth.setSession({ access_token: tok.access_token, refresh_token: tok.refresh_token });
+    if (error || !data?.user) { setLoginErr("Přihlášení se nepovedlo."); return; }
 
     await loadProfileUser(data.user);
   };
