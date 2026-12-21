@@ -24,10 +24,11 @@ const icon = {
   mic: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>',
   cal: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   check: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12l5 5L20 6"/></svg>',
+  sun: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5 19 19M5 19l1.5-1.5M17.5 6.5 19 5"/></svg>',
   back: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>'
 };
 
-const st = { view: 'zadat', typ: 'pokyn', projekt: null, text: '', foto: null, fotoUrl: null, filter: 'vse', rows: [], detail: null, busy: false, user: null,
+const st = { view: 'dnes', dnes: { akce: [], ukoly: [] }, rozbal: {}, typ: 'pokyn', projekt: null, text: '', foto: null, fotoUrl: null, filter: 'vse', rows: [], detail: null, busy: false, user: null,
   akce: [], ukolyTyden: [], tyden: 0, oblastF: 'vse', kdoF: 'vse', formAkce: null, ukoly: [], lide: [], ukolF: 'otevrene', formUkol: null };
 
 function toast(msg) {
@@ -66,6 +67,25 @@ async function nactiKalendar() {
   st.akce = data || [];
   st.ukolyTyden = uk || [];
 }
+const jaJmeno = () => st.lide.find((l) => l.id === st.mojeId)?.name || '';
+async function nactiDnes() {
+  const d = ymd(new Date()); const z = ymd(new Date(Date.now() + 86400000));
+  const [{ data: ak }, { data: uk }] = await Promise.all([
+    sb.from('calendar_events').select('*').gte('date', d).lte('date', z).order('date').order('cas_od', { nullsFirst: true }),
+    sb.from('tasks').select('id,title,due,due_cas,assigned_to,created_by,done,priority,description').eq('done', false).order('due', { nullsFirst: false }),
+  ]);
+  st.dnes = { akce: ak || [], ukoly: uk || [] };
+}
+// Stejná akce pro víc lidí (stejný název, den a čas) = jedna karta se jmény.
+function sloucit(akce) {
+  const m = new Map();
+  for (const a of akce) {
+    const k = [a.date, a.cas_od || '', (a.title || '').trim().toLowerCase()].join('|');
+    if (!m.has(k)) m.set(k, { ...a, lidi: [] });
+    if (a.employee_name && !m.get(k).lidi.includes(a.employee_name)) m.get(k).lidi.push(a.employee_name);
+  }
+  return [...m.values()];
+}
 async function nactiUkoly() {
   const { data, error } = await sb.from('tasks').select('*').order('created_at', { ascending: false }).limit(300);
   if (error) return toast('Úkoly se nenačetly: ' + error.message);
@@ -76,7 +96,7 @@ async function nactiLidi() {
   const { data } = await sb.from('employees').select('id,name').or('archived.is.null,archived.eq.false').order('name');
   st.lide = data || [];
 }
-const NAZEV = { zadat: 'Eiva · Inbox', prehled: 'Požadavky', kalendar: 'Kalendář', ukoly: 'Úkoly' };
+const NAZEV = { dnes: 'Můj den', zadat: 'Eiva · Inbox', prehled: 'Požadavky', kalendar: 'Kalendář', ukoly: 'Úkoly' };
 
 function render() {
   if (!st.user) return renderLogin();
@@ -86,15 +106,87 @@ function render() {
   const nove = st.rows.filter((r) => r.stav === 'nový').length;
   const head = `<header><div class="hrow"><div class="brand"><div class="logo" style="color:#14202E">${icon.bolt}</div>
     <div><h1>${NAZEV[st.view]}</h1><div class="sub">Jurenka Elektro</div></div></div>
-    <button class="hbtn" data-a="prehled">${nove} nové</button></div>
+    ${st.view === 'dnes' ? '' : `<button class="hbtn" data-a="prehled">${nove} nové</button>`}</div>
     ${st.view === 'prehled' ? `<a class="go" href="${CLAUDE_URL}" target="_blank" rel="noopener">${icon.bolt}<span><b>Zpracuj${nove ? ` (${nove} nové)` : ''}</b><small>Otevře Clauda s pokynem „Eivo, inbox“</small></span></a>` : ''}
     </header>`;
   const nb = (v, ic, l) => `<button class="${st.view === v ? 'on' : ''}" data-a="${v}">${ic}${l}</button>`;
-  const nav = `<nav>${nb('zadat', icon.plus, 'Zadat')}${nb('prehled', icon.list, 'Přehled')}${nb('kalendar', icon.cal, 'Kalendář')}${nb('ukoly', icon.check, 'Úkoly')}</nav>`;
-  const telo = { zadat: zadatHtml, prehled: prehledHtml, kalendar: kalendarHtml, ukoly: ukolyHtml }[st.view]();
+  const nav = `<nav>${nb('dnes', icon.sun, 'Dnes')}${nb('zadat', icon.plus, 'Zadat')}${nb('kalendar', icon.cal, 'Kalendář')}${nb('ukoly', icon.check, 'Úkoly')}${nb('prehled', icon.list, 'Eiva')}</nav>`;
+  const telo = { dnes: dnesHtml, zadat: zadatHtml, prehled: prehledHtml, kalendar: kalendarHtml, ukoly: ukolyHtml }[st.view]();
   app.innerHTML = head + telo + nav;
   const ta = document.getElementById('text');
   if (ta) ta.addEventListener('input', (e) => { st.text = e.target.value; });
+}
+
+function dnesHtml() {
+  const ja = jaJmeno(); const dnes = ymd(new Date());
+  const ted = new Date(); const min = ted.getHours() * 60 + ted.getMinutes();
+  const mins = (t) => (t ? Number(t.slice(0, 2)) * 60 + Number(t.slice(3, 5)) : null);
+  const zitraD = ymd(new Date(Date.now() + 86400000));
+  const skupiny = sloucit(st.dnes.akce.filter((a) => a.date === dnes));
+  const zitraMoje = sloucit(st.dnes.akce.filter((a) => a.date === zitraD)).filter((g) => g.lidi.includes(ja) || !g.lidi.length);
+  const mojeU = skupiny.filter((g) => g.lidi.includes(ja) || !g.lidi.length).sort((a, b) => (a.cas_od || '').localeCompare(b.cas_od || ''));
+  // Bez času konce: realizace trvá do 18:00, ostatní hodinu.
+  const konec = (a) => (a.cas_do ? mins(a.cas_do) : (a.cas_od ? (a.oblast === 'realizace' ? Math.max(18 * 60, mins(a.cas_od) + 60) : mins(a.cas_od) + 60) : null));
+  const probehle = mojeU.filter((a) => a.cas_od && konec(a) <= min);
+  const celodenni = mojeU.filter((a) => !a.cas_od);
+  const zbyva = mojeU.filter((a) => a.cas_od && konec(a) > min);
+  const prave = zbyva.find((a) => mins(a.cas_od) <= min);
+  const dalsi = zbyva.find((a) => mins(a.cas_od) > min);
+  const zaKolik = (a) => { const d = mins(a.cas_od) - min; return d < 60 ? `za ${d} min` : `za ${Math.floor(d / 60)} h ${d % 60 ? (d % 60) + ' min' : ''}`; };
+  const hhmm = (a) => `${a.cas_od.slice(0, 5)}${a.cas_do ? '–' + a.cas_do.slice(0, 5) : ''}`;
+  const odkazy = (a) => [a.address ? `<a href="https://mapy.cz/zakladni?q=${encodeURIComponent(a.address)}" target="_blank" rel="noopener">📍 ${esc(a.address)}</a>` : '',
+    a.contact_phone ? `<a href="tel:${esc(a.contact_phone.replace(/\s/g, ''))}">📞 ${esc(a.contact_name || '')} ${esc(a.contact_phone)}</a>` : ''].filter(Boolean).join('');
+  const sKym = (a) => { const o = a.lidi.filter((x) => x !== ja); return o.length ? ` · spolu: ${esc(o.map((x) => x.split(' ')[0]).join(', '))}` : ''; };
+  const hlavni = prave || dalsi;
+  const tedTxt = ted.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' });
+  const ukolyCas = st.dnes.ukoly.filter((u) => u.assigned_to === ja && u.due && u.due.slice(0, 10) === dnes && u.due_cas)
+    .map((u) => ({ ukol: u, id: 'u' + u.id, cas_od: u.due_cas, title: u.title, lidi: [ja] }));
+  const casove = [...mojeU.filter((a) => a.cas_od), ...ukolyCas].sort((a, b) => a.cas_od.localeCompare(b.cas_od));
+  let tedVlozen = false;
+  const milnik = (a) => {
+    const minul = a.ukol ? false : konec(a) <= min; const je = a === hlavni;
+    let pred = '';
+    if (!tedVlozen && !minul && mins(a.cas_od) > min) { tedVlozen = true; pred = `<div class="ml-ted"><span>teď ${tedTxt}</span></div>`; }
+    if (!tedVlozen && a === prave) { tedVlozen = true; }
+    if (a.ukol) { const poz = mins(a.cas_od) < min;
+      return pred + `<div class="ml uk ${poz ? 'pozde' : ''}"><div class="ml-t">${a.cas_od.slice(0, 5)}</div><div class="ml-d"></div>
+        <div class="ml-n"><span class="ml-uk"><button class="tick" data-hotovo-dnes="${a.ukol.id}" aria-label="Hotovo"></button>${esc(a.title)}</span>${poz ? '<small class="late">nestihnuto – odškrtni, až bude hotovo</small>' : '<small>úkol</small>'}</div></div>`; }
+    return pred + `<div class="ml ${minul ? 'hot' : ''} ${je ? 'akt' : ''}" data-upravit-akci-dnes="${a.id}">
+      <div class="ml-t">${a.cas_od.slice(0, 5)}</div><div class="ml-d"></div>
+      <div class="ml-n">${minul ? '✓ ' : ''}${esc(a.title)}${je ? `<small>${prave ? 'PRÁVĚ TEĎ' : zaKolik(a)}${sKym(a)}</small><div class="links">${odkazy(a)}</div>` : (sKym(a) ? `<small>${sKym(a).replace(' · ', '')}</small>` : '')}</div></div>`;
+  };
+  const linka = casove.map(milnik).join('') + (!tedVlozen && casove.length ? `<div class="ml-ted"><span>teď ${tedTxt}</span></div>` : '');
+  const hero = `<div class="milniky"><div class="ml-head">Milníky dne</div>
+    ${celodenni.map((a) => `<div class="ml-cd">Celý den: ${esc(a.title)}${sKym(a)}</div>`).join('')}
+    ${linka || '<div class="hint">Dnes nemáš v kalendáři nic.</div>'}
+    ${!hlavni ? `<div class="ml-konec">V kalendáři už dnes nic · __ZBYVA__${zitraMoje.length ? `<br>Zítra první: ${zitraMoje[0].cas_od ? zitraMoje[0].cas_od.slice(0, 5) + ' · ' : ''}${esc(zitraMoje[0].title)}` : ''}</div>` : ''}</div>`;
+  const radek = (a, cls = '') => `<button class="row ${cls}" data-upravit-akci-dnes="${a.id}"><span class="t">${a.cas_od ? hhmm(a) : 'celý den'}</span>
+      <span class="n">${esc(a.title)}<small>${sKym(a).replace(' · ', '')}${a.address ? (sKym(a) ? ' · ' : '') + esc(a.address) : ''}</small></span></button>`;
+  const osa = zbyva.filter((a) => a !== hlavni);
+  // úkoly
+  const mojeUk = st.dnes.ukoly.filter((u) => u.assigned_to === ja);
+  const poTerm = mojeUk.filter((u) => u.due && u.due.slice(0, 10) < dnes);
+  const naDnes = mojeUk.filter((u) => u.due && u.due.slice(0, 10) === dnes && !u.due_cas);
+  const bezTerm = mojeUk.filter((u) => !u.due);
+  const eivaCeka = st.rows.filter((r) => (r.stav === 'doplň info' || r.stav === 'ke schválení') && (!r.vytvoril || r.vytvoril === st.user.id)).length;
+  const ukRadek = (u, pozde) => `<div class="row task-row"><button class="tick" data-hotovo-dnes="${u.id}" aria-label="Hotovo"></button>
+      <span class="n">${esc(u.title)}${pozde ? `<small class="late">po termínu ${esc(u.due.slice(8, 10))}. ${esc(u.due.slice(5, 7))}.</small>` : ''}${u.priority === 'Vysoká' ? '<small class="late">vysoká priorita</small>' : ''}</span></div>`;
+  const udelat = [...poTerm.map((u) => ukRadek(u, true)), ...naDnes.map((u) => ukRadek(u, false))].join('')
+    + (eivaCeka ? `<button class="row task-row" data-a="prehled"><span class="tick ico">?</span><span class="n">Odpověz Eivě – ${eivaCeka} ${eivaCeka === 1 ? 'požadavek čeká' : 'požadavky čekají'}<small>ťukni pro otevření</small></span></button>` : '');
+  const pocetUdelat = poTerm.length + naDnes.length + (eivaCeka ? 1 : 0);
+  // pro info
+  const ostatni = skupiny.filter((g) => g.lidi.length && !g.lidi.includes(ja) && g.oblast !== 'osobni');
+  const sbal = (k, nadpis, n, obsah) => n ? `<div class="sekce"><button class="sh" data-rozbal="${k}">${nadpis} <span>${n}</span><b>${st.rozbal[k] ? '▾' : '▸'}</b></button>${st.rozbal[k] ? obsah : ''}</div>` : '';
+  const datum = new Date().toLocaleDateString('cs-CZ', { weekday: 'long', day: 'numeric', month: 'numeric' });
+  return `<main class="dnes">
+    <div class="den-nad">${esc(datum.charAt(0).toUpperCase() + datum.slice(1))}</div>
+    ${((n) => hero.replace('__ZBYVA__', n ? `zbývá udělat ${n} ${n === 1 ? 'úkol' : n < 5 ? 'úkoly' : 'úkolů'}` : 'vše hotovo ✓'))(pocetUdelat + ukolyCas.length)}
+    <div class="sekce ukoly-s"><div class="sh2">Udělat dnes <span>${pocetUdelat}</span></div>${udelat || '<div class="hint">Na dnešek nemáš žádný úkol.</div>'}</div>
+    ${sbal('bez', 'Úkoly bez termínu', bezTerm.length, bezTerm.map((u) => ukRadek(u, false)).join(''))}
+    ${sbal('zitra', 'Zítra', zitraMoje.length, zitraMoje.map((a) => radek(a)).join(''))}
+    ${sbal('info', 'Jen pro info – co dělají ostatní', ostatni.length, ostatni.map((a) => `<div class="row past"><span class="t">${a.cas_od ? hhmm(a) : 'celý den'}</span><span class="n">${esc(a.title)}<small>${esc(a.lidi.join(', '))}</small></span></div>`).join(''))}
+    <button class="sec" data-a="novaakce">+ Přidat akci</button>
+  </main>`;
 }
 
 function zadatHtml() {
@@ -212,7 +304,8 @@ function renderFormUkol() {
     <div class="field"><label for="u_title">Úkol</label><input type="text" id="u_title" required placeholder="Např. Objednat chrániče Zlatnický"></div>
     <div class="field"><label for="u_kdo">Komu</label><select id="u_kdo" class="sel"><option value="">— nikomu —</option>${lide}</select></div>
     <div class="two"><div class="field"><label for="u_due">Termín</label><input type="date" id="u_due"></div>
-      <div class="field"><label for="u_prio">Priorita</label><select id="u_prio" class="sel"><option>Střední</option><option>Vysoká</option><option>Nízká</option></select></div></div>
+      <div class="field"><label for="u_cas">Čas <span class="hint">(milník)</span></label><input type="time" id="u_cas"></div></div>
+    <div class="field"><div class="field"><label for="u_prio">Priorita</label><select id="u_prio" class="sel"><option>Střední</option><option>Vysoká</option><option>Nízká</option></select></div></div>
     <div class="field"><label for="u_popis">Popis</label><textarea id="u_popis" style="height:90px"></textarea></div>
     <button class="primary" type="submit">Uložit úkol</button></form></main>`;
 }
@@ -295,10 +388,10 @@ app.addEventListener('submit', async (e) => {
   if (e.target.id === 'fukol') {
     e.preventDefault(); const v = (id) => document.getElementById(id).value.trim();
     const kdo = v('u_kdo'); const ja = st.lide.find((l) => l.id === st.mojeId)?.name || null;
-    const { data: ukol, error } = await sb.from('tasks').insert({ title: v('u_title'), assigned_to: kdo || null, due: v('u_due') || null, priority: v('u_prio'),
+    const { data: ukol, error } = await sb.from('tasks').insert({ title: v('u_title'), assigned_to: kdo || null, due: v('u_due') || null, due_cas: (v('u_due') && v('u_cas')) || null, priority: v('u_prio'),
       description: v('u_popis') || null, done: false, created_by: ja, visible_to: [...new Set([kdo, ja].filter(Boolean))] }).select().single();
     if (error) return toast('Neuloženo: ' + error.message);
-    if (kdo && kdo !== ja) await sb.from('notifications').insert({ user_name: kdo, title: 'Nový úkol', message: `${ja || 'Eiva'} ti zadal: ${ukol.title}${ukol.due ? ' (do ' + new Date(ukol.due).toLocaleDateString('cs-CZ') + ')' : ''}`, link_type: 'task', link_id: ukol.id });
+    if (kdo && kdo !== ja) await sb.from('notifications').insert({ user_name: kdo, title: 'Nový úkol', message: `${ja || 'Eiva'} ti zadal: ${ukol.title}${ukol.due ? ' (do ' + new Date(ukol.due).toLocaleDateString('cs-CZ') + (ukol.due_cas ? ' ' + ukol.due_cas.slice(0, 5) : '') + ')' : ''}`, link_type: 'task', link_id: ukol.id });
     st.formUkol = null; await nactiUkoly(); render(); toast('Úkol uložen');
   }
 });
@@ -322,6 +415,12 @@ app.addEventListener('click', async (e) => {
   if (b.dataset.proj !== undefined) { st.projekt = b.dataset.proj || null; return render(); }
   if (b.dataset.f) { st.filter = b.dataset.f; return render(); }
   if (b.dataset.id) { st.detail = st.rows.find((r) => String(r.id) === b.dataset.id); return render(); }
+  if (a === 'dnes') { st.view = a; await Promise.all([nactiDnes(), nactiLidi(), nacti()]); return render(); }
+  if (b.dataset.rozbal) { st.rozbal[b.dataset.rozbal] = !st.rozbal[b.dataset.rozbal]; return render(); }
+  if (b.dataset.hotovoDnes) { const { error } = await sb.from('tasks').update({ done: true }).eq('id', b.dataset.hotovoDnes); if (error) return toast('Chyba: ' + error.message);
+    st.dnes.ukoly = st.dnes.ukoly.filter((u) => String(u.id) !== b.dataset.hotovoDnes); render(); return toast('Hotovo ✓'); }
+  if (b.dataset.upravitAkciDnes) { const x = st.dnes.akce.find((r) => String(r.id) === b.dataset.upravitAkciDnes); if (!x) return;
+    st.formAkce = { ...x, puvodni_kdo: x.employee_id, cas_od: x.cas_od?.slice(0, 5) || '', cas_do: x.cas_do?.slice(0, 5) || '', oblast: x.oblast || 'realizace' }; return render(); }
   if (a === 'zadat' || a === 'prehled') { st.view = a; if (a === 'prehled') await nacti(); return render(); }
   if (a === 'kalendar') { st.view = a; await Promise.all([nactiKalendar(), nactiLidi()]); return render(); }
   if (a === 'ukoly') { st.view = a; await Promise.all([nactiUkoly(), nactiLidi()]); return render(); }
@@ -367,11 +466,11 @@ app.addEventListener('click', async (e) => {
 });
 
 document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState === 'visible' && st.user && !st.detail && !st.formAkce && !st.formUkol) { await nacti(); render(); }
+  if (document.visibilityState === 'visible' && st.user && !st.detail && !st.formAkce && !st.formUkol) { await nacti(); if (st.view === 'dnes') await nactiDnes(); render(); }
 });
 
 sb.auth.onAuthStateChange((_ev, session) => {
   st.user = session?.user || null;
   if (st.user) sb.from('profiles').select('employee_id').eq('id', st.user.id).maybeSingle().then(({ data }) => { st.mojeId = data?.employee_id ?? null; });
-  setTimeout(async () => { if (st.user) await nacti(); render(); }, 0);
+  setTimeout(async () => { if (st.user) { const { data } = await sb.from('profiles').select('employee_id').eq('id', st.user.id).maybeSingle(); st.mojeId = data?.employee_id ?? null; await Promise.all([nacti(), nactiLidi(), nactiDnes()]); } render(); }, 0);
 });
