@@ -28,7 +28,7 @@ const icon = {
   back: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>'
 };
 
-const MAX_FOTEK = 20;
+const MAX_FOTEK = 50;
 const st = { view: 'dnes', dnes: { akce: [], ukoly: [] }, rozbal: {}, typ: 'pokyn', projekt: null, text: '', fotky: [], filter: 'vse', rows: [], detail: null, busy: false, user: null,
   akce: [], ukolyTyden: [], tyden: 0, oblastF: 'vse', kdoF: 'vse', formAkce: null, ukoly: [], lide: [], ukolF: 'otevrene', formUkol: null };
 
