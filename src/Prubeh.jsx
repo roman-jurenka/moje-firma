@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { supabase } from "./supabase.js";
+import { telefonKUlozeni } from "./telefon.js";
 import PizZip from "pizzip";
 import Docxtemplater from "docxtemplater";
 import { nahratFotkuZakazky, pocetFotekText, pocetSouboruText, jeObrazekSoubor, KATEGORIE_FOTEK } from "./fotkyZakazky.js";
@@ -1714,7 +1715,7 @@ export default function Prubeh({
     let bydliste = zakTed?.address || "";
     if (zakTed && u && !e.zakRezim && !e.customer_id) {
       if (!u.name.trim()) { alert("Jméno zákazníka nesmí být prázdné."); return false; }
-      const zmena = { name: u.name.trim(), phone: (u.phone || "").trim() || null, email: (u.email || "").trim() || null, address: (u.address || "").trim() };
+      const zmena = { name: u.name.trim(), phone: ((u.phone || "") === (zakTed.phone || "") ? u.phone : telefonKUlozeni(u.phone)) || null, email: (u.email || "").trim() || null, address: (u.address || "").trim() };
       if (["name", "phone", "email", "address"].some((k) => (zmena[k] || "") !== (zakTed[k] || ""))) {
         const { data: c, error: cErr } = await supabase.from("customers").update(zmena).eq("id", zakTed.id).select().single();
         if (cErr) { alert("Údaje zákazníka se nepodařilo uložit: " + cErr.message); return false; }
@@ -1725,7 +1726,7 @@ export default function Prubeh({
     if (e.zakRezim === "novy") bydliste = e.novyZak?.adresa?.trim() || "";
     else if (e.customer_id) bydliste = zakaznik(Number(e.customer_id))?.address || "";
     const adresaRealizace = e.stejna ? bydliste : String(e.adresa || "").trim();
-    const m = { misto_adresa: adresaRealizace || null, misto_kontakt: String(e.kontakt || "").trim() || null, misto_telefon: String(e.telefon || "").trim() || null, misto_vztah: (e.vztah || "").trim() || null };
+    const m = { misto_adresa: adresaRealizace || null, misto_kontakt: String(e.kontakt || "").trim() || null, misto_telefon: telefonKUlozeni(e.telefon) || null, misto_vztah: (e.vztah || "").trim() || null };
     // smluvní údaje (datum narození, účet) do specifikace
     if (e.smluvni) m.podklady = { ...(z.podklady || {}), smluvni: { ...(z.podklady?.smluvni || {}), ...Object.fromEntries(Object.entries(e.smluvni).map(([k, v]) => [k, String(v || "").trim()])) } };
     // změna / doplnění zákazníka (stávající nebo nový)
@@ -1734,7 +1735,7 @@ export default function Prubeh({
       const nz = e.novyZak;
       if (!nz.name.trim()) { alert("Zadej jméno nového zákazníka."); return false; }
       const { data: c, error: cErr } = await supabase.from("customers").insert({
-        name: nz.name.trim(), company: nz.company.trim() || null, phone: nz.phone.trim() || null, email: nz.email.trim() || null,
+        name: nz.name.trim(), company: nz.company.trim() || null, phone: telefonKUlozeni(nz.phone) || null, email: nz.email.trim() || null,
         address: nz.adresa.trim() || m.misto_adresa || "", tag: "Nový",
       }).select().single();
       if (cErr) { alert("Zákazníka se nepodařilo založit: " + cErr.message); return false; }
@@ -1833,7 +1834,7 @@ export default function Prubeh({
     if (nova.zakRezim === "stavajici" && nova.customer_id && nova.telefonZak != null) {
       const puvodniTel = zakaznik(Number(nova.customer_id))?.phone || "";
       if (nova.telefonZak.trim() && nova.telefonZak.trim() !== puvodniTel) {
-        const { error: tErr } = await supabase.from("customers").update({ phone: nova.telefonZak.trim() }).eq("id", Number(nova.customer_id));
+        const { error: tErr } = await supabase.from("customers").update({ phone: telefonKUlozeni(nova.telefonZak) }).eq("id", Number(nova.customer_id));
         if (tErr) { alert("Telefon zákazníka se nepodařilo uložit: " + tErr.message); return; }
       }
     }
@@ -1846,7 +1847,7 @@ export default function Prubeh({
     let customerId = nova.customer_id ? Number(nova.customer_id) : null;
     if (novyZak) {
       const { data: c, error: cErr } = await supabase.from("customers").insert({
-        name: novyZak.name, phone: novyZak.phone.trim() || null, email: novyZak.email.trim() || null,
+        name: novyZak.name, phone: telefonKUlozeni(novyZak.phone) || null, email: novyZak.email.trim() || null,
         address: (novyZak.adresa || "").trim() || nova.adresa?.trim() || "", tag: "Nový",
       }).select().single();
       if (cErr) { setPracuji(false); alert("Zákazníka se nepodařilo založit: " + cErr.message); return; }
@@ -1857,13 +1858,13 @@ export default function Prubeh({
       name: nazev, value: nova.hodnota ? Number(nova.hodnota) : null, stage: "Nový",
       customer_id: customerId, assigned_to: nova.obchodnik || ja || null, type: nova.typ,
       site_address: nova.adresa?.trim() || null,
-      site_contact_name: kontakt.jmeno?.trim() || null, site_contact_phone: kontakt.telefon?.trim() || null,
+      site_contact_name: kontakt.jmeno?.trim() || null, site_contact_phone: telefonKUlozeni(kontakt.telefon) || null,
     }).select().single();
     if (dealErr) { setPracuji(false); alert("Poptávku se nepodařilo založit: " + dealErr.message); return; }
     if (onDealZalozen) onDealZalozen(deal);
     const row = {
       deal_id: deal.id, misto_adresa: nova.adresa?.trim() || null,
-      misto_kontakt: kontakt.jmeno?.trim() || null, misto_telefon: kontakt.telefon?.trim() || null, misto_vztah: kontakt.vztah?.trim() || null,
+      misto_kontakt: kontakt.jmeno?.trim() || null, misto_telefon: telefonKUlozeni(kontakt.telefon) || null, misto_vztah: kontakt.vztah?.trim() || null,
       nazev, customer_id: customerId, typ: nova.typ,
       hodnota: nova.hodnota ? Number(nova.hodnota) : null, faze: PRVNI_FAZE, stav: "otevrena",
       vlastnik_obchod: nova.obchodnik || ja || null, dalsi_krok: FAZE[0].ukoly[0].text, dalsi_krok_kdo: nova.obchodnik || ja || null,
@@ -2945,7 +2946,7 @@ export default function Prubeh({
                   <option value="">— nezadáno —</option>
                   {ZDROJE.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
                 </select></div>
-              {nova.zdroj && <div><label style={lbl} htmlFor="pr-kampan">{nova.zdroj === "doporuceni" ? "Kdo doporučil" : nova.zdroj === "web" ? "Stránka / formulář" : nova.zdroj === "jine" ? "Odkud" : "Název kampaně"}</label>
+              {nova.zdroj && <div><label style={lbl} htmlFor="pr-kampan">{nova.zdroj === "doporuceni" ? "Kdo doporučil" : (nova.zdroj === "web" || nova.zdroj === "fve_hlidani") ? "Stránka / formulář" : nova.zdroj === "jine" ? "Odkud" : "Název kampaně"}</label>
                 <input id="pr-kampan" style={inp} value={nova.kampan || ""} onChange={(e) => setNova({ ...nova, kampan: e.target.value })} /></div>}
             </div>
             <div><label style={lbl} htmlFor="pr-adr">Místo realizace (adresa)</label><input id="pr-adr" style={inp} value={nova.adresa} placeholder="předvyplní se ze zákazníka, jde přepsat" onChange={(e) => setNova({ ...nova, adresa: e.target.value })} /></div>

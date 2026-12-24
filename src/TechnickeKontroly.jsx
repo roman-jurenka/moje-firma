@@ -5,6 +5,7 @@
 // kontroly. Postup zakázky (fáze, úkoly, fakturace) zůstává v Průběhu.
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "./supabase.js";
+import { telefonKUlozeni } from "./telefon.js";
 import * as ui from "./ui.js";
 import FormulareZakazky from "./FormulareZakazky.jsx";
 import { stavKontroly, predvyplnitKontrolu } from "./kontrolaFve.js";
@@ -111,13 +112,13 @@ export default function TechnickeKontroly({ customers = [], contracts = [], curr
     try {
       const customerId = Number(nova.customer_id);
       const nazev = nova.nazev.trim(), adresa = nova.adresa.trim() || null, ja = currentUser?.name || null;
-      const { data: deal, error: e1 } = await supabase.from("deals").insert({ name: nazev, stage: "Nový", customer_id: customerId, assigned_to: ja, type: "TKF", site_address: adresa, site_contact_name: nova.kontakt.trim() || null, site_contact_phone: nova.telefon.trim() || null }).select().single();
+      const { data: deal, error: e1 } = await supabase.from("deals").insert({ name: nazev, stage: "Nový", customer_id: customerId, assigned_to: ja, type: "TKF", site_address: adresa, site_contact_name: nova.kontakt.trim() || null, site_contact_phone: telefonKUlozeni(nova.telefon) || null }).select().single();
       if (e1) throw e1;
       const { data: k, error: e2 } = await supabase.from("contracts").insert({ name: nazev, customer_id: customerId, type: "TKF", status: "Nová", code: await kodTkf(ja), deal_id: deal.id, address: adresa }).select().single();
       if (e2) throw e2;
       const { data: z, error: e3 } = await supabase.from("zakazky_prubeh").insert({
         deal_id: deal.id, contract_id: k.id, nazev, customer_id: customerId, typ: "TKF", faze: "poptavka", stav: "otevrena",
-        misto_adresa: adresa, misto_kontakt: nova.kontakt.trim() || null, misto_telefon: nova.telefon.trim() || null,
+        misto_adresa: adresa, misto_kontakt: nova.kontakt.trim() || null, misto_telefon: telefonKUlozeni(nova.telefon) || null,
         vlastnik_obchod: ja, dalsi_krok: FAZE[0].ukoly[0].text, dalsi_krok_kdo: ja,
         dalsi_krok_termin: new Date(Date.now() + (FAZE[0].dny || 2) * 86400000).toISOString().slice(0, 10),
       }).select(SLOUPCE).single();
