@@ -1,5 +1,5 @@
 // Společný vzhled nabídek a porovnání variant: A4 se záhlavím a zápatím firmy na každé straně.
-export const FIRMA_ZAPATI = ["Jurenka Elektro s.r.o.", "Riegrova 394/17, 779 00 Olomouc", "IČ: 19147813", "Infolinka: +420 702 172 622, e-mail: info@jurenkaelektro.cz"];
+export const FIRMA_ZAPATI = ["Jurenka Elektro s.r.o.", "Věry Pánkové 829/2, 779 00 Olomouc", "IČ: 19147813", "Infolinka: +420 702 172 622, e-mail: info@jurenkaelektro.cz"];
 export const FIRMA_WEB = "www.jurenkaelektro.cz";
 export const PATICKA_HTML = `<div class="nb-paticka"><div><b>${FIRMA_ZAPATI[0]}</b><br>${FIRMA_ZAPATI.slice(1).join("<br>")}</div><div style="text-align:right"><b>${FIRMA_WEB}</b></div></div>`;
 

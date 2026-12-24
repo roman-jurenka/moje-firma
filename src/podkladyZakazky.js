@@ -314,7 +314,7 @@ export function predvyplnitZNabidky(podklady, quote, zak) {
   const fve = d.fve || null;
 
   // Instalační adresa ze zakázky („Ulice 12/3, Město, 123 45“)
-  const ZDR = { facebook: "Facebook", instagram: "Instagram", web: "Formulář webu", doporuceni: "Doporučení", jine: "Jiné" };
+  const ZDR = { facebook: "Facebook", instagram: "Instagram", web: "Formulář webu", fve_hlidani: "FVE hlídání", doporuceni: "Doporučení", jine: "Jiné" };
   if (zak?.zdroj) dopln("marketing", "puvod_leadu", [ZDR[zak.zdroj] || zak.zdroj, zak.kampan].filter(Boolean).join(" – "));
   const adr = String(zak?.misto_adresa || "").trim();
   if (adr) {

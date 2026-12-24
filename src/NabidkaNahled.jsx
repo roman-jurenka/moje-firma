@@ -47,7 +47,7 @@ const VYCHOZI_EMAIL = {
     "S pozdravem",
     "{obchodnik}",
     "Jurenka Elektro s.r.o.",
-    "Riegrova 394/17, 779 00 Olomouc",
+    "Věry Pánkové 829/2, 779 00 Olomouc",
     "IČ: 19147813",
     "{telefon} · {email}",
     "www.jurenkaelektro.cz",

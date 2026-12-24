@@ -3,6 +3,7 @@ import React, { useState, useRef, useEffect, useCallback, useMemo } from "react"
 import { financniSouhrn } from "./financeSouhrn.js";
 import { datumMistni, spawnNextRecurrence } from "./opakovaniUkolu.js";
 import { supabase } from "./supabase.js";
+import { telefonKUlozeni } from "./telefon.js";
 import Contracts from "./Contracts.jsx";
 import ZakazkaSheet from "./ZakazkaSheet.jsx";
 import FotoUpload from "./FotoUpload.jsx";
@@ -674,7 +675,7 @@ function CustomerCompleteModal({ customer, onClose, onSaved }) {
     const name = isFirma ? joinContactName(vals.contactFirst, vals.contactLast) : vals.name;
     if (!name.trim()) { alert("Jméno je potřeba vyplnit."); return; }
     setSaving(true);
-    const payload = { name, company: vals.company, email: vals.email, phone: vals.phone, address: vals.address, tag: vals.tag, customer_type: vals.customer_type, ...udajeFirmy(vals) };
+    const payload = { name, company: vals.company, email: vals.email, phone: telefonKUlozeni(vals.phone), address: vals.address, tag: vals.tag, customer_type: vals.customer_type, ...udajeFirmy(vals) };
     let result;
     if (customer?.id) {
       const { data, error } = await supabase.from("customers").update(payload).eq("id", customer.id).select().single();
@@ -2662,7 +2663,7 @@ function Customers({ customers, setCustomers, invoices, deals, communication, se
     if (!newC.name) return;
     const { data: row } = await supabase.from("customers").insert({
       name: newC.name, company: newC.company, email: newC.email,
-      phone: newC.phone, tag: newC.tag, customer_type: newC.customer_type, ...udajeFirmy(newC),
+      phone: telefonKUlozeni(newC.phone), tag: newC.tag, customer_type: newC.customer_type, ...udajeFirmy(newC),
     }).select().single();
     if (row) setCustomers([...customers, row]);
     setNewC({ name: "", company: "", email: "", phone: "", tag: "Nový", customer_type: "Koncový zákazník", ico: "", dic: "", sidlo: "", ares_at: null });
@@ -2677,16 +2678,17 @@ function Customers({ customers, setCustomers, invoices, deals, communication, se
   const saveEdit = async () => {
     if (!editC.name) return;
     const firma = udajeFirmy(editC);
+    const phone = telefonKUlozeni(editC.phone);
     // Standardní hodinová sazba zákazníka (Kč/h bez DPH); prázdné = bez sazby.
     const sazbaText = String(editC.hodinova_sazba ?? "").replace(",", ".").trim();
     const sazba = sazbaText === "" || isNaN(Number(sazbaText)) ? null : Number(sazbaText);
     await supabase.from("customers").update({
       name: editC.name, company: editC.company, email: editC.email,
-      phone: editC.phone, tag: editC.tag, customer_type: editC.customer_type, ...firma,
+      phone, tag: editC.tag, customer_type: editC.customer_type, ...firma,
       hodinova_sazba: sazba,
       bez_prirazky: !!editC.bez_prirazky,
     }).eq("id", editC.id);
-    setCustomers(customers.map(c => c.id === editC.id ? { ...c, ...editC, ...firma, hodinova_sazba: sazba, bez_prirazky: !!editC.bez_prirazky } : c));
+    setCustomers(customers.map(c => c.id === editC.id ? { ...c, ...editC, phone, ...firma, hodinova_sazba: sazba, bez_prirazky: !!editC.bez_prirazky } : c));
     closeModal();
   };
 

@@ -7,7 +7,7 @@
 // ISO 13616), takže nikde neopisujeme ručně a nemůže se překlepnout.
 export const COMPANY = {
   name: "Jurenka elektro s.r.o.",
-  addressLine: "Riegrova 394/17",
+  addressLine: "Věry Pánkové 829/2",
   city: "779 00 Olomouc",
   country: "Česká republika",
   ico: "19147813",

@@ -9,7 +9,7 @@ const x = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<"
 const n2 = (v) => (Math.round((Number(v) || 0) * 100) / 100).toFixed(2);
 const n4 = (v) => (Math.round((Number(v) || 0) * 10000) / 10000).toFixed(4);
 
-// „Riegrova 394/17, 779 00 Olomouc“ → části adresy (co nejde rozpoznat, zůstane v ulici)
+// „Věry Pánkové 829/2, 779 00 Olomouc“ → části adresy (co nejde rozpoznat, zůstane v ulici)
 function rozdelAdresu(text) {
   const t = String(text || "").replace(/\s+/g, " ").trim();
   const psc = t.match(/(\d{3})\s?(\d{2})\s+([^,]+)$/);

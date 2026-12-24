@@ -9,6 +9,7 @@
 
 import { useState, useEffect, useRef } from "react";
 import { supabase } from "./supabase.js";
+import { telefonKUlozeni } from "./telefon.js";
 import * as ui from "./ui.js";
 import { nahratFotkuZakazky, pocetFotekText } from "./fotkyZakazky.js";
 import { OneDriveThumb, StorageLink } from "./storageUrl.jsx";
@@ -186,7 +187,7 @@ export default function Servis({ contracts: zakazkyProps = [], customers: zakazn
     try {
       if (novyKlient) {
         const { data: c, error } = await supabase.from("customers").insert({
-          name: f.novyZak.name.trim(), phone: f.novyZak.phone.trim() || null, email: f.novyZak.email.trim() || null,
+          name: f.novyZak.name.trim(), phone: telefonKUlozeni(f.novyZak.phone) || null, email: f.novyZak.email.trim() || null,
           address: (f.novyZak.adresa || "").trim() || f.adresa.trim() || "", tag: "Nový",
         }).select().single();
         if (error) throw new Error("Zákazníka se nepodařilo založit: " + error.message);
@@ -206,7 +207,7 @@ export default function Servis({ contracts: zakazkyProps = [], customers: zakazn
     const zaznam = {
       contract_id: contractIdNovy, customer_id: customerIdNovy || k?.customer_id || null, nazev: f.nazev.trim(), popis: f.popis.trim() || null,
       priorita: f.priorita, placeny: f.placeny, technik_id: f.technik_id ? Number(f.technik_id) : null, termin: f.termin || null,
-      adresa: f.adresa.trim() || null, kontakt: f.kontakt.trim() || null, telefon: f.telefon.trim() || null,
+      adresa: f.adresa.trim() || null, kontakt: f.kontakt.trim() || null, telefon: telefonKUlozeni(f.telefon) || null,
     };
     // S technikem a termínem je ticket rovnou naplánovaný.
     if (!f.id && zaznam.technik_id && zaznam.termin) zaznam.stav = "Naplánovaný";

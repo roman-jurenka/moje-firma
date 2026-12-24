@@ -738,7 +738,7 @@ function UpravaZdroje({ z, onUlozit }) {
   const [zd, setZd] = useState(z.zdroj || "");
   const [kampan, setKampan] = useState(z.kampan || "");
   const zmeneno = zd !== (z.zdroj || "") || kampan.trim() !== (z.kampan || "");
-  const popisek = zd === "doporuceni" ? "Kdo doporučil" : zd === "web" ? "Stránka / formulář" : zd === "jine" ? "Odkud" : "Název kampaně";
+  const popisek = zd === "doporuceni" ? "Kdo doporučil" : (zd === "web" || zd === "fve_hlidani") ? "Stránka / formulář" : zd === "jine" ? "Odkud" : "Název kampaně";
   return (
     <div style={{ background: "#fff", border: `1px solid ${C.line}`, borderRadius: 10, padding: 12, fontSize: 13 }}>
       <div style={{ fontWeight: 700, marginBottom: 6 }}>Kampaň</div>

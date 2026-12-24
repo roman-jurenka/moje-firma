@@ -99,7 +99,7 @@ test("porovnání variant má záhlaví a zápatí firmy v PDF i ve Wordu a jde 
   await expect(p.locator(".nb-list-cislo")).toHaveText("Strana 1 / 1");
   await expect(p.locator(".nb-list-hlavicka img")).toHaveAttribute("src", "nabidka/hlavicka.png");
   fs.writeFileSync(test.info().outputPath("porovnani.html"), await p.evaluate(() => document.documentElement.outerHTML));
-  await expect(p.locator(".nb-list-paticka")).toContainText("Riegrova 394/17");
+  await expect(p.locator(".nb-list-paticka")).toContainText("Věry Pánkové 829/2");
   await expect(p.locator("tr.lisi").first()).toContainText("Baterie");
   await p.close();
 
@@ -109,7 +109,7 @@ test("porovnání variant má záhlaví a zápatí firmy v PDF i ve Wordu a jde 
   expect(d.suggestedFilename()).toMatch(/^Porovnání variant N-FVE-2026-0077.*\.docx$/);
   await d.saveAs(test.info().outputPath("porovnani.docx"));
   const zip = new PizZip(fs.readFileSync(test.info().outputPath("porovnani.docx")));
-  expect(zip.file("word/footer1.xml").asText()).toContain("Riegrova 394/17");
+  expect(zip.file("word/footer1.xml").asText()).toContain("Věry Pánkové 829/2");
   expect(zip.file("word/media/hlavicka.png").asUint8Array().length).toBeGreaterThan(10000);
   expect(zip.file("word/document.xml").asText()).toContain("Varianta 2");
 

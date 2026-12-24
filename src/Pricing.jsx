@@ -1,6 +1,7 @@
 import { pocetPanelu, zeVsechStrech } from "./strechyFve.js";
 import { useState, useEffect, useRef, Fragment } from "react";
 import { supabase } from "./supabase.js";
+import { telefonKUlozeni } from "./telefon.js";
 import FveCalculator from "./FveCalculator.jsx";
 import ReaKalkulacka from "./ReaKalkulacka.jsx";
 import { vypocetRea, prevzitPravidla, REA_FIRMY_KEY } from "./reaVypocet.js";
@@ -1206,7 +1207,7 @@ export default function Pricing({ customers, currentUser, onConvertToDeal, initi
     let zak = n.zakaznikId ? customers.find((c) => String(c.id) === n.zakaznikId) : null;
     if (!zak) {
       const { data: novy, error } = await supabase.from("customers").insert({
-        name: n.zakaznik.name.trim(), company: "", email: n.zakaznik.email.trim(), phone: n.zakaznik.phone.trim(), address: n.zakaznik.address.trim(), tag: "Nový", customer_type: "Koncový zákazník",
+        name: n.zakaznik.name.trim(), company: "", email: n.zakaznik.email.trim(), phone: telefonKUlozeni(n.zakaznik.phone), address: n.zakaznik.address.trim(), tag: "Nový", customer_type: "Koncový zákazník",
       }).select().single();
       if (error) throw new Error("Zákazníka se nepodařilo založit: " + error.message);
       zak = novy;

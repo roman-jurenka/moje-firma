@@ -16,7 +16,7 @@ const dnesCz = () => { const d = new Date(); return `${d.getDate()}. ${d.getMont
 const cislo = (v) => { const n = Number(String(v ?? "").replace(/\s/g, "").replace(",", ".")); return Number.isFinite(n) ? n : 0; };
 const fmt = (n) => (Math.round(n * 100) / 100).toLocaleString("cs-CZ");
 
-// „Bartoňov 18, 789 63 Bartoňov“ / „Riegrova 394/17, 779 00 Olomouc“ → části
+// „Bartoňov 18, 789 63 Bartoňov“ / „Věry Pánkové 829/2, 779 00 Olomouc“ → části
 export function rozdelAdresu(a) {
   const s = String(a || "").replace(/\s+/g, " ").trim();
   const psc = (s.match(/\b(\d{3}) ?(\d{2})\b/) || []).slice(1).join(" ");
