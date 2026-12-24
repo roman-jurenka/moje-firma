@@ -167,6 +167,34 @@ Deno.serve(async (req) => {
       }
     }
 
+    // ── 3) další fotky z Eivy (záznamy s víc fotkami, sloupec fotky) ──
+    let rozpocet = MAX_ZA_BEH;
+    const { data: vice } = await db.from("eiva_inbox").select("id, foto_url, foto_onedrive, fotky, vytvoreno")
+      .eq("fotky_na_onedrive", false).neq("fotky", "[]").lt("vytvoreno", hranice).order("id").limit(30);
+    for (const r of (vice || []) as { id: number; foto_url: string | null; foto_onedrive: string | null; fotky: { path: string; onedrive?: string; onedrive_id?: string }[]; vytvoreno: string }[]) {
+      if (rozpocet <= 0) break;
+      const fotky = [...r.fotky];
+      for (let i = 0; i < fotky.length && rozpocet > 0; i++) {
+        const f = fotky[i];
+        if (f.onedrive) continue;
+        if (f.path === r.foto_url) { if (r.foto_onedrive) fotky[i] = { ...f, onedrive: r.foto_onedrive }; continue; } // první fotku řeší krok 2
+        try {
+          const { bytes, typ } = await stahnout("eiva-inbox", f.path);
+          const it = await nahrat(tok, `FirmaCRM/Eiva/${r.vytvoreno.slice(0, 7)}`, `${r.id}-${f.path.split("/").pop()}`, bytes, typ || "image/jpeg");
+          fotky[i] = { ...f, onedrive: it.webUrl, onedrive_id: it.id };
+          const { error } = await db.from("eiva_inbox").update({ fotky }).eq("id", r.id);
+          if (error) throw new Error("zápis záznamu: " + error.message);
+          const { error: smaz } = await db.storage.from("eiva-inbox").remove([f.path]);
+          if (smaz) vysledek.eiva.chyby.push(`#${r.id} fotka ${i + 1} přesunuta, ale původní soubor se nesmazal: ${smaz.message}`);
+          vysledek.eiva.presunuto++; rozpocet--;
+        } catch (e) {
+          vysledek.eiva.chyby.push(`#${r.id} fotka ${i + 1}: ${(e as Error).message}`.slice(0, 200));
+        }
+      }
+      const vse = fotky.every((f) => f.onedrive);
+      await db.from("eiva_inbox").update({ fotky, fotky_na_onedrive: vse }).eq("id", r.id);
+    }
+
     vysledek.zbyva = Math.max(0, vysledek.zbyva - vysledek.zakazky.presunuto);
     await db.from("app_settings").upsert({ key: "onedrive_presun_posledni", value: { ...vysledek, kdy: new Date().toISOString() }, updated_at: new Date().toISOString() });
     return json(vysledek);

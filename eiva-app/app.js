@@ -28,7 +28,8 @@ const icon = {
   back: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>'
 };
 
-const st = { view: 'dnes', dnes: { akce: [], ukoly: [] }, rozbal: {}, typ: 'pokyn', projekt: null, text: '', foto: null, fotoUrl: null, filter: 'vse', rows: [], detail: null, busy: false, user: null,
+const MAX_FOTEK = 20;
+const st = { view: 'dnes', dnes: { akce: [], ukoly: [] }, rozbal: {}, typ: 'pokyn', projekt: null, text: '', fotky: [], filter: 'vse', rows: [], detail: null, busy: false, user: null,
   akce: [], ukolyTyden: [], tyden: 0, oblastF: 'vse', kdoF: 'vse', formAkce: null, ukoly: [], lide: [], ukolF: 'otevrene', formUkol: null };
 
 function toast(msg) {
@@ -200,9 +201,10 @@ function zadatHtml() {
     <div class="field"><div class="lbl">Projekt <span>(nepovinné – Eiva zařadí sama)</span></div>
       <div class="chips"><button class="chip ${!st.projekt ? 'on' : ''}" data-proj="">Automaticky</button>
       ${PROJEKTY.map((p) => `<button class="chip ${st.projekt === p ? 'on' : ''}" data-proj="${esc(p)}">${esc(p)}</button>`).join('')}</div></div>
-    ${st.foto ? `<div class="thumb"><img src="${st.fotoUrl}" alt="Vybraná fotka"><button data-a="bezfoto">Odebrat fotku</button></div>`
-      : `<label class="photo">${icon.cam} Přidat fotku<input type="file" accept="image/*" id="foto" hidden></label>`}
-    <button class="primary" data-a="odeslat" ${st.busy ? 'disabled' : ''}>${st.busy ? 'Ukládám…' : 'Odeslat do inboxu'}</button>
+    ${st.fotky.length ? `<div class="fgrid">${st.fotky.map((f, i) => `<div class="fbox"><img src="${f.url}" alt="Fotka ${i + 1}"><button data-bezfoto="${i}" aria-label="Odebrat fotku ${i + 1}">×</button></div>`).join('')}</div>
+      <div class="hint">${st.fotky.length} ${st.fotky.length === 1 ? 'fotka' : st.fotky.length < 5 ? 'fotky' : 'fotek'} z max. ${MAX_FOTEK}</div>` : ''}
+    ${st.fotky.length < MAX_FOTEK ? `<label class="photo">${icon.cam} ${st.fotky.length ? 'Přidat další fotky' : 'Přidat fotky (až ' + MAX_FOTEK + ')'}<input type="file" accept="image/*" id="foto" multiple hidden></label>` : ''}
+    <button class="primary" data-a="odeslat" ${st.busy ? 'disabled' : ''}>${st.busy ? (st.prubeh || 'Ukládám…') : 'Odeslat do inboxu'}</button>
   </main>`;
 }
 
@@ -210,7 +212,7 @@ function card(r) {
   const [lab, cls] = STAV[r.stav] || [r.stav, 's-gray'];
   return `<button class="card" data-id="${r.id}"><div class="meta"><span>${r.typ === 'pokyn' ? 'Pokyn' : 'Poznámka'} · ${esc(r.projekt || 'automaticky')} · ${cas(r.vytvoreno)}</span>
     <span class="pill ${cls}">${lab}</span></div><div class="txt">${esc(r.obsah)}</div>
-    ${r.odpoved_eivy ? `<div class="ans"><b>Eiva:</b> ${esc(r.odpoved_eivy)}</div>` : ''}${r.foto_url || r.foto_onedrive ? '<div class="hint">Fotka přiložena</div>' : ''}</button>`;
+    ${r.odpoved_eivy ? `<div class="ans"><b>Eiva:</b> ${esc(r.odpoved_eivy)}</div>` : ''}${((n) => n ? `<div class="hint">📷 ${n} ${n === 1 ? 'fotka' : n < 5 ? 'fotky' : 'fotek'}</div>` : '')((r.fotky && r.fotky.length) || (r.foto_url || r.foto_onedrive ? 1 : 0))}</button>`;
 }
 
 function prehledHtml() {
@@ -327,11 +329,16 @@ async function renderDetail() {
         ${r.stav === 'ke schválení' ? '<div class="warn">Nic se nezapíše, dokud to neschválíš. Zápis proběhne při dalším „Zpracuj“.</div>' : ''}</div></div>` : ''}
       ${r.uprava ? `<div class="field"><div class="lbl">TVOJE ÚPRAVA</div><div class="ans">${esc(r.uprava)}</div></div>` : ''}
       ${tlacitka}</main>`;
-  if (r.foto_onedrive) {
-    const el = document.getElementById('img'); if (el) el.innerHTML = `<a class="sec" style="display:flex;align-items:center;justify-content:center;text-decoration:none" href="${esc(r.foto_onedrive)}" target="_blank" rel="noopener">📷 Fotka je na OneDrive – otevřít</a>`;
-  } else if (r.foto_url) {
-    const { data } = await sb.storage.from('eiva-inbox').createSignedUrl(r.foto_url, 600);
-    const el = document.getElementById('img'); if (data && el) el.innerHTML = `<img class="detimg" src="${data.signedUrl}" alt="Fotka k požadavku">`;
+  const seznam = (r.fotky && r.fotky.length ? r.fotky : (r.foto_url || r.foto_onedrive ? [{ path: r.foto_url }] : []))
+    .map((f) => ({ ...f, onedrive: f.onedrive || (f.path && f.path === r.foto_url ? r.foto_onedrive : null) || (!f.path ? r.foto_onedrive : null) }));
+  const el = document.getElementById('img');
+  if (el && seznam.length) {
+    const cesty = seznam.filter((f) => !f.onedrive && f.path).map((f) => f.path);
+    const { data: podp } = cesty.length ? await sb.storage.from('eiva-inbox').createSignedUrls(cesty, 600) : { data: [] };
+    const url = new Map((podp || []).map((x) => [x.path, x.signedUrl]));
+    el.innerHTML = `<div class="fgrid det">${seznam.map((f, i) => f.onedrive
+      ? `<a class="fbox od" href="${esc(f.onedrive)}" target="_blank" rel="noopener">📷<span>OneDrive</span></a>`
+      : url.get(f.path) ? `<a class="fbox" href="${url.get(f.path)}" target="_blank" rel="noopener"><img src="${url.get(f.path)}" alt="Fotka ${i + 1}"></a>` : '').join('')}</div>`;
   }
 }
 
@@ -403,8 +410,12 @@ async function zmenStav(patch, zprava) {
 }
 
 app.addEventListener('change', async (e) => {
-  if (e.target.id === 'foto' && e.target.files[0]) {
-    st.foto = await zmensit(e.target.files[0]); st.fotoUrl = URL.createObjectURL(st.foto); render();
+  if (e.target.id === 'foto' && e.target.files.length) {
+    const vybrane = [...e.target.files]; const volno = MAX_FOTEK - st.fotky.length;
+    if (vybrane.length > volno) toast(`Najednou jde max. ${MAX_FOTEK} fotek – beru prvních ${volno}.`);
+    if (vybrane.length > 3) toast(`Připravuji ${Math.min(vybrane.length, volno)} fotek…`);
+    for (const f of vybrane.slice(0, volno)) { const blob = await zmensit(f); st.fotky.push({ blob, url: URL.createObjectURL(blob) }); }
+    render();
   }
 });
 
@@ -443,20 +454,24 @@ app.addEventListener('click', async (e) => {
     const { error } = await sb.from('tasks').update({ done: !u.done }).eq('id', u.id); if (error) return toast('Chyba: ' + error.message);
     u.done = !u.done; render(); return toast(u.done ? 'Hotovo ✓' : 'Vráceno mezi otevřené'); }
   if (a === 'zpet') { st.detail = null; return render(); }
-  if (a === 'bezfoto') { st.foto = null; st.fotoUrl = null; return render(); }
+  if (b.dataset.bezfoto !== undefined) { const [f] = st.fotky.splice(Number(b.dataset.bezfoto), 1); if (f) URL.revokeObjectURL(f.url); return render(); }
   if (a === 'odeslat') {
-    const text = st.text.trim(); if (!text && !st.foto) return toast('Napiš, co je potřeba.');
-    st.busy = true; render();
-    let foto_url = null;
-    if (st.foto) {
-      foto_url = `${st.user.id}/${Date.now()}.jpg`;
-      const { error } = await sb.storage.from('eiva-inbox').upload(foto_url, st.foto, { contentType: 'image/jpeg' });
-      if (error) { st.busy = false; render(); return toast('Fotku se nepodařilo nahrát: ' + error.message); }
-    }
-    const { error } = await sb.from('eiva_inbox').insert({ obsah: text || '(jen fotka)', typ: st.typ, projekt: st.projekt, foto_url, zdroj: st.foto ? 'foto' : 'text' });
-    st.busy = false;
+    const text = st.text.trim(); if (!text && !st.fotky.length) return toast('Napiš, co je potřeba.');
+    st.busy = true; st.prubeh = st.fotky.length ? `Nahrávám fotky 0/${st.fotky.length}…` : null; render();
+    const zaklad = `${st.user.id}/${Date.now()}`; const cesty = new Array(st.fotky.length); let hotovo = 0; let chyba = null;
+    // nahrávání po 3 souběžně, ať to na mobilních datech nezamrzne
+    let dalsi = 0;
+    const pracovnik = async () => { while (dalsi < st.fotky.length && !chyba) { const i = dalsi++; const path = `${zaklad}-${i + 1}.jpg`;
+      const { error } = await sb.storage.from('eiva-inbox').upload(path, st.fotky[i].blob, { contentType: 'image/jpeg' });
+      if (error) { chyba = error; return; } cesty[i] = path; hotovo++; st.prubeh = `Nahrávám fotky ${hotovo}/${st.fotky.length}…`;
+      const btn = app.querySelector('[data-a="odeslat"]'); if (btn) btn.textContent = st.prubeh; } };
+    await Promise.all([pracovnik(), pracovnik(), pracovnik()]);
+    if (chyba) { st.busy = false; st.prubeh = null; render(); return toast(`Nahrálo se ${hotovo} z ${st.fotky.length} fotek, zbytek ne: ${chyba.message}. Zkus odeslat znovu.`); }
+    const { error } = await sb.from('eiva_inbox').insert({ obsah: text || '(jen fotky)', typ: st.typ, projekt: st.projekt, foto_url: cesty[0] || null,
+      fotky: cesty.map((path) => ({ path })), zdroj: cesty.length ? 'foto' : 'text' });
+    st.busy = false; st.prubeh = null;
     if (error) { render(); return toast('Neuloženo: ' + error.message); }
-    st.text = ''; st.foto = null; st.fotoUrl = null; await nacti(); render(); toast('Uloženo do inboxu');
+    st.fotky.forEach((f) => URL.revokeObjectURL(f.url)); st.text = ''; st.fotky = []; await nacti(); render(); toast('Uloženo do inboxu');
   }
   const up = () => (document.getElementById('uprava')?.value || '').trim();
   if (a === 'schvalit') return zmenStav({ stav: 'schváleno', schvaleno_kdy: new Date().toISOString(), ...(up() ? { uprava: up() } : {}) }, 'Schváleno – zapíše se při dalším zpracování');
