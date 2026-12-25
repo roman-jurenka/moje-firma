@@ -3459,7 +3459,7 @@ function Invoices({ invoices, setInvoices, customers, contracts, costEntries, se
     const { data: row, error } = await supabase.from("invoices").insert({
       number: invNum, customer_id: Number(f.customerId), amount: f.amount,
       tax: f.tax, status: f.status,
-      issued: f.issued, due: f.due, items: f.items,
+      issued: f.issued, duzp: f.duzp || null, due: f.due, items: f.items,
       invoice_type: f.invoiceType, is_deposit: f.isDeposit, order_ref: f.orderRef,
       variable_symbol: (f.variableSymbol && f.variableSymbol.trim()) || (f.cisloUcetni?.trim() || invNum).replace(/\D/g, ""), contract_id: f.contractId,
       cislo_ucetni: f.cisloUcetni?.trim() || null,
@@ -3504,7 +3504,7 @@ function Invoices({ invoices, setInvoices, customers, contracts, costEntries, se
   const updateFromFlow = async (f) => {
     const { data: row, error } = await supabase.from("invoices").update({
       customer_id: Number(f.customerId), amount: f.amount, tax: f.tax, status: f.status,
-      issued: f.issued, due: f.due, items: f.items,
+      issued: f.issued, duzp: f.duzp || null, due: f.due, items: f.items,
       invoice_type: f.invoiceType, is_deposit: f.isDeposit, order_ref: f.orderRef,
       contract_id: f.contractId,
       variable_symbol: (f.variableSymbol && f.variableSymbol.trim()) || null,

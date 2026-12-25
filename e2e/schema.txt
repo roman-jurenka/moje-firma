@@ -8,7 +8,7 @@ customers: id name company email phone tag created_at email_contact address arch
 deals: id name value stage customer_id created_at assigned_to lost_reason is_repeat type site_address site_contact_name site_contact_phone
 delivery_notes: id contract_id supplier! code! margin notes created_by created_at
 employees: id name position department email salary status start_date created_at hourly_rate_cost hourly_rate_client role archived vacation_days vacation_used phone bio specialization notes_warning photo_url dovednosti bez_pauzy bez_pauzy_od
-invoices: id number customer_id amount tax status issued due created_at invoice_type variable_symbol discount_percent is_deposit order_ref contract_id customer_ico customer_dic items constant_symbol specific_symbol paid_amount updated_at promised_payment_date paid_date sent_at cislo_ucetni dilci pocitano_na_papire papir_rozpis prenesena_dph
+invoices: id number customer_id amount tax status issued due created_at invoice_type variable_symbol discount_percent is_deposit order_ref contract_id customer_ico customer_dic items constant_symbol specific_symbol paid_amount updated_at promised_payment_date paid_date sent_at cislo_ucetni dilci pocitano_na_papire papir_rozpis prenesena_dph duzp
 notifications: id user_name title message read link_type link_id created_at
 products: id name sku category price stock min_stock unit created_at price_sell image_url emas_code prirazka_pct
 profiles: id! employee_id name! role vacation_days vacation_used email

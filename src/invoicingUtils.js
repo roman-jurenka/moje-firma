@@ -140,6 +140,7 @@ export async function exportInvoicesToExcel(invoiceList, customers, invType) {
       "DPH": Number(inv.tax) || 0,
       "Celkem s DPH": info.toPay,
       "Vystaveno": inv.issued || "",
+      "DUZP": inv.is_deposit ? "" : (inv.duzp || inv.issued || ""),
       "Splatnost": inv.due || "",
       "Uhrazeno": Number(inv.paid_amount) || 0,
       "Datum úhrady": inv.paid_date || "",
@@ -148,11 +149,22 @@ export async function exportInvoicesToExcel(invoiceList, customers, invType) {
     };
   });
   const ws = XLSX.utils.json_to_sheet(rows);
-  ws["!cols"] = [{ wch: 12 }, { wch: 26 }, { wch: 14 }, { wch: 10 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 }];
+  ws["!cols"] = [{ wch: 12 }, { wch: 12 }, { wch: 26 }, { wch: 14 }, { wch: 10 }, { wch: 14 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 12 }, { wch: 14 }, { wch: 14 }, { wch: 14 }];
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, invType === "vydané" ? "Vydané faktury" : "Přijaté faktury");
   const today = new Date().toISOString().slice(0, 10);
   XLSX.writeFile(wb, `Faktury-${invType === "vydané" ? "vydane" : "prijate"}-${today}.xlsx`);
+}
+
+// Upozornění k datu plnění (DUZP): jiný měsíc = jiné DPH období, víc než 15 dní = po lhůtě pro vystavení dokladu.
+export function upozorneniDuzp(issued, duzp) {
+  if (!issued || !duzp || duzp === issued) return "";
+  const dni = Math.round((Date.parse(issued) - Date.parse(duzp)) / 86400000);
+  const [y, m] = duzp.split("-").map(Number);
+  return [
+    duzp.slice(0, 7) !== issued.slice(0, 7) ? `DPH z téhle faktury patří do období ${m}/${y}, ne do měsíce vystavení.` : "",
+    dni > 15 ? `Od plnění uplynulo ${dni} dní, doklad se má vystavit do 15 dnů. Domluv se s účetní.` : "",
+  ].filter(Boolean).join(" ");
 }
 
 // Vrátí QR data-url + variabilní symbol pro danou fakturu — používá se jak

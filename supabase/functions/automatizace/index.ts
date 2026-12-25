@@ -300,7 +300,7 @@ async function ucetniPodklady(mesic: string, n: Nastaveni) {
 
   // vydané: i zpětně datované z minulých 2 měsíců, které účetní ještě nemá
   const odVydane = [posunDny(od, -62), n.ucetni_vydane_od || ""].sort().pop()!;
-  const { data: vyd, error: eV } = await db.from("invoices").select("*").gte("issued", odVydane).lte("issued", doo).order("number");
+  const { data: vyd, error: eV } = await db.from("invoices").select("*").gte("issued", odVydane).order("number");
   if (eV) throw new Error("Vydané faktury: " + eV.message);
   const vydane = vyberVydane((vyd || []) as Record<string, unknown>[], doo, odVydane, hotovo.vydane) as Record<string, unknown>[];
   const custIds = [...new Set(vydane.map((f) => f.customer_id).filter(Boolean))];
@@ -375,7 +375,7 @@ async function ucetniOdeslat(mesic: string, rucne: boolean, doplnek = false) {
     const nazevMesice = `${MESICE[m - 1]} ${y}`;
     const kc2 = (v: unknown) => `${(Number(v) || 0).toLocaleString("cs-CZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Kč`;
     const vpravo = (t: string) => `<td style="text-align:right;white-space:nowrap">${t}</td>`;
-    const radkyVyd = p.vydane.map((f) => `<tr><td>${esc(cisloFaktury(f))}</td><td>${esc(p.zakaznik(f)?.company || p.zakaznik(f)?.name || "")}</td><td>${csDatum(String(f.issued))}</td>${vpravo(kc2(f.amount))}${vpravo(f.prenesena_dph ? "přenesená" : kc2(f.tax))}<td>${esc(f.status)}</td></tr>`).join("");
+    const radkyVyd = p.vydane.map((f) => `<tr><td>${esc(cisloFaktury(f))}</td><td>${esc(p.zakaznik(f)?.company || p.zakaznik(f)?.name || "")}</td><td>${csDatum(String(f.issued))}</td><td>${f.is_deposit ? "záloha" : csDatum(String(f.duzp || f.issued))}</td>${vpravo(kc2(f.amount))}${vpravo(f.prenesena_dph ? "přenesená" : kc2(f.tax))}<td>${esc(f.status)}</td></tr>`).join("");
     const DRUH: Record<string, string> = { faktura: "faktura", zaloha: "záloha / proforma", uctenka: "účtenka" };
     const radkyPrij = poslano.map((d) => `<tr><td>${DRUH[d.druh] || d.druh}</td><td>${esc(d.dodavatel)}</td><td>${esc(d.cislo)}</td><td style="white-space:nowrap">${csDatum(d.datum)}</td></tr>`).join("");
     const tab = (hlavicka: string[], radky: string) => radky
@@ -389,7 +389,7 @@ async function ucetniOdeslat(mesic: string, rucne: boolean, doplnek = false) {
 <li>vydané faktury: <b>${p.vydane.length}</b>, v příloze jako ISDOC</li>
 <li>přijaté doklady: <b>${poslano.length}</b>, v příloze jako PDF</li>
 </ul>
-<h3 style="font-size:15px;margin:18px 0 0">Vydané faktury</h3>${tab(["Číslo", "Odběratel", "Vystaveno", "Základ", "DPH", "Stav"], radkyVyd)}
+<h3 style="font-size:15px;margin:18px 0 0">Vydané faktury</h3>${tab(["Číslo", "Odběratel", "Vystaveno", "DUZP", "Základ", "DPH", "Stav"], radkyVyd)}
 <h3 style="font-size:15px;margin:18px 0 0">Přijaté doklady</h3>${tab(["Druh", "Dodavatel", "Číslo / soubor", "Přišlo / datum"], radkyPrij)}
 ${chybi.length ? `<p style="color:#B45309">Bez přílohy, dopošleme: ${chybi.map(esc).join(", ")}</p>` : ""}
 <p>Doklady, které přišly až po konci měsíce, jsou v ZIPu ve zvláštní složce.</p>

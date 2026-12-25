@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { supabase } from "./supabase.js";
-import { computeInvoiceTotals, fmtKc2, buildInvoicePreview, downloadInvoicePDF, getDiscountedTotal, nextInvNum, cisloFaktury } from "./invoicingUtils.js";
+import { computeInvoiceTotals, fmtKc2, buildInvoicePreview, downloadInvoicePDF, getDiscountedTotal, nextInvNum, cisloFaktury, upozorneniDuzp } from "./invoicingUtils.js";
 import * as ui from "./ui.js";
 import { StavFakturace, PapirPanel } from "./FakturaZakazka.jsx";
 
@@ -198,6 +198,7 @@ export default function InvoiceCreateFlow({ customers, contracts, costEntries, o
     orderRef: editInvoice.order_ref || "",
     issued: editInvoice.issued || new Date().toISOString().slice(0, 10),
     due: editInvoice.due || new Date().toISOString().slice(0, 10),
+    duzp: editInvoice.duzp || "", // prázdné = stejné jako datum vystavení
     status: editInvoice.status || "Čeká",
     customerIco: editInvoice.customer_ico || "", customerDic: editInvoice.customer_dic || "",
     discountPercent: editInvoice.discount_percent || 0,
@@ -210,7 +211,7 @@ export default function InvoiceCreateFlow({ customers, contracts, costEntries, o
     customerId: "", invoiceType: "vydaná", isDeposit: false, orderRef: "",
     issued: new Date().toISOString().slice(0, 10),
     due: new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10),
-    status: "Čeká", customerIco: "", customerDic: "", discountPercent: 0,
+    duzp: "", status: "Čeká", customerIco: "", customerDic: "", discountPercent: 0,
     constantSymbol: defaultConstantSymbol || "", specificSymbol: "", variableSymbol: "", cisloUcetni: "",
     dilci: false, pocitanoNaPapire: false, prenesenaDph: false,
     items: [{ desc: "", qty: 1, unit: "ks", price: "", vatRate: 21 }],
@@ -287,7 +288,7 @@ export default function InvoiceCreateFlow({ customers, contracts, costEntries, o
     try { await onSave({
       ...(isEdit ? { id: editInvoice.id } : {}),
       customerId: f.customerId, invoiceType: f.invoiceType, isDeposit: f.isDeposit,
-      orderRef: f.orderRef, issued: f.issued, due: f.due, status: f.status,
+      orderRef: f.orderRef, issued: f.issued, duzp: !f.isDeposit && f.duzp && f.duzp !== f.issued ? f.duzp : null, due: f.due, status: f.status,
       customerIco: f.customerIco, customerDic: f.customerDic, discountPercent: Number(f.discountPercent) || 0,
       constantSymbol: f.constantSymbol, specificSymbol: f.specificSymbol, variableSymbol: f.variableSymbol, cisloUcetni: f.cisloUcetni,
       items: lines.map(({ desc, qty, unit, price, vatRate }) => ({ desc, qty, unit, price, vatRate })),
@@ -463,8 +464,9 @@ export default function InvoiceCreateFlow({ customers, contracts, costEntries, o
               </label>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(135px, 1fr))", gap: 10 }}>
               <div><label style={labelStyle}>Datum vystavení</label><input disabled={locked} type="date" style={inputStyle} value={f.issued} onChange={e => set("issued", e.target.value)} /></div>
+              {!f.isDeposit && <div><label style={labelStyle} htmlFor="faktura-duzp" title="Den, kdy byla práce hotová a předaná. Podle něj se DPH řadí do měsíce.">Datum plnění (DUZP)</label><input id="faktura-duzp" disabled={locked} type="date" style={inputStyle} value={f.duzp || f.issued} onChange={e => set("duzp", e.target.value)} /></div>}
               <div><label style={labelStyle}>Datum splatnosti</label><input disabled={locked} type="date" style={inputStyle} value={f.due} onChange={e => set("due", e.target.value)} /></div>
               <div><label style={labelStyle}>Stav</label>
                 <select style={inputStyle} value={f.status} onChange={e => set("status", e.target.value)}>
@@ -472,6 +474,10 @@ export default function InvoiceCreateFlow({ customers, contracts, costEntries, o
                 </select>
               </div>
             </div>
+
+            {!f.isDeposit && upozorneniDuzp(f.issued, f.duzp) && (
+              <div style={{ background: "#fffbeb", border: "1px solid #f59e0b44", borderRadius: 8, padding: "8px 12px", fontSize: 12, color: "#b45309" }}>{upozorneniDuzp(f.issued, f.duzp)}</div>
+            )}
 
             <div style={{ display: "flex", alignItems: "center", gap: 20, marginTop: 10 }}>
               <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, cursor: locked ? "default" : "pointer" }}>

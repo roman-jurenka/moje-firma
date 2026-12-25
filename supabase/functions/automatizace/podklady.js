@@ -59,5 +59,7 @@ export function vyberDoklady(zpravy, jizOdeslane = new Set()) {
 
 // Vydané faktury do balíku: vystavené do konce měsíce a účetní je ještě nedostala.
 // Chytí i fakturu založenou po uzávěrce s datem v minulém měsíci (např. 202600063).
+// Rozhoduje dřívější z dat vystavení a plnění: práce hotová v prosinci a fakturovaná 3. ledna patří do prosince.
+const obdobi = (f) => (!f.is_deposit && f.duzp && String(f.duzp) < String(f.issued) ? String(f.duzp) : String(f.issued));
 export const vyberVydane = (faktury, doo, odKdy, jizOdeslaneId = new Set()) => faktury.filter((f) =>
-  (f.invoice_type || "vydaná") === "vydaná" && String(f.issued) <= doo && String(f.issued) >= odKdy && !jizOdeslaneId.has(f.id));
+  (f.invoice_type || "vydaná") === "vydaná" && obdobi(f) <= doo && String(f.issued) >= odKdy && !jizOdeslaneId.has(f.id));

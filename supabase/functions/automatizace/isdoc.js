@@ -135,7 +135,7 @@ export function invoiceToIsdoc(inv, customer) {
   <UUID>${uuid(String(cislo) + "|" + (inv.id || ""))}</UUID>
   <IssuingSystem>ProudOS</IssuingSystem>
   <IssueDate>${x(inv.issued)}</IssueDate>
-  <TaxPointDate>${x(inv.issued)}</TaxPointDate>
+  <TaxPointDate>${x((!zaloha && inv.duzp) || inv.issued)}</TaxPointDate>
   <VATApplicable>true</VATApplicable>
   <ElectronicPossibilityAgreementReference></ElectronicPossibilityAgreementReference>
   <Note>${x([inv.order_ref ? `Objednávka / zakázka: ${inv.order_ref}` : "", prenesena ? "Daň odvede zákazník (reverse charge) — přenesená daňová povinnost podle § 92a zákona o DPH." : ""].filter(Boolean).join(" "))}</Note>
