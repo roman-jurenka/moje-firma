@@ -52,6 +52,7 @@ import { PodkladyNahled } from "./PodkladyZakazky.jsx";
 import Navrh3D from "./Navrh3D.jsx";
 import StatikaFve from "./StatikaFve.jsx";
 import TechnickeKontroly from "./TechnickeKontroly.jsx";
+import Elektrarny from "./Elektrarny.jsx";
 import ElektroCad from "./ElektroCad.jsx";
 import Posta from "./Posta.jsx";
 import AutoDne from "./AutoDne.jsx";
@@ -446,6 +447,7 @@ const NAV = [
   { id: "statika", label: "Statika FVE", icon: "ti-building-bridge", group: "Projekce a služby" },
   { id: "elektrocad", label: "Elektro CAD", icon: "ti-schema", group: "Projekce a služby" },
   { id: "tkf", label: "Technické kontroly", icon: "ti-clipboard-check", group: "Projekce a služby" },
+  { id: "elektrarny", label: "Elektrárny", icon: "ti-solar-panel", group: "Projekce a služby" },
   { id: "finance", label: "Finanční tok", icon: "ti-cash", group: "Finance" },
   { id: "reports", label: "Reporty", icon: "ti-chart-line", group: "Finance" },
   { id: "instagram", label: "Instagram", icon: "ti-brand-instagram", group: "Marketing" },
@@ -1200,7 +1202,9 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
   const sPostouZaklad = allowedTabs.includes("invoices") && !allowedTabs.includes("posta") ? [...allowedTabs, "posta"] : allowedTabs;
   // Kdo vidí Průběh zakázek, vidí i pohledy oddělení (Obchod, Back office, Realizace).
   // Technické kontroly FVE (zakázky TKF) vidí taky každý, kdo vidí Průběh.
-  const sPostou = sPostouZaklad.includes("prubeh") ? [...new Set([...sPostouZaklad, "obchod", "backoffice", "realizace", "tkf"])] : sPostouZaklad;
+  // Elektrárny (denní kontrola FVE) jen admin, stejně jako pravidla tabulky fve_elektrarny.
+  const sPohledy = sPostouZaklad.includes("prubeh") ? [...new Set([...sPostouZaklad, "obchod", "backoffice", "realizace", "tkf"])] : sPostouZaklad;
+  const sPostou = currentUser.role === "admin" ? [...new Set([...sPohledy, "elektrarny"])] : sPohledy;
   const visibleNav = NAV.filter(n => !n.skryte && sPostou.includes(n.id));
   // počet nepřečtených e-mailů u položky Pošta v menu (obnova každé 2 minuty)
   const maPostu = sPostou.includes("posta");
@@ -1785,6 +1789,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
         {tab === "posta" && sPostou.includes("posta") && <Posta key={postaOtevrit?.id || postaOtevrit?.komu || "posta"} customers={customers} currentUser={currentUser} otevritId={postaOtevrit?.id || null} slozkaStart={postaOtevrit?.slozka} novyKomu={postaOtevrit?.komu || null} />}
         {tab === "tkf" && sPostou.includes("tkf") && <TechnickeKontroly customers={customers} contracts={contracts} currentUser={currentUser}
           onZakazkaZalozena={(k) => setContracts(prev => [k, ...prev])} onOtevritPrubeh={(id) => { setPrubehInitialId(id); setTab("prubeh"); }} />}
+        {tab === "elektrarny" && sPostou.includes("elektrarny") && <Elektrarny customers={customers} />}
         {tab === "statika" && allowedTabs.includes("statika") && <StatikaFve contracts={contracts} customers={customers} currentUser={currentUser} />}
         {tab === "elektrocad" && allowedTabs.includes("elektrocad") && <ElektroCad contracts={contracts} customers={customers} currentUser={currentUser} />}
         {tab === "instagram" && allowedTabs.includes("instagram") && <Instagram currentUser={currentUser} />}
@@ -1896,7 +1901,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
               {notifications.filter(n => !n.user_name || n.user_name === currentUser?.name).map(n => (
                 <div key={n.id} role={n.link_type ? "button" : undefined} tabIndex={n.link_type ? 0 : undefined}
                   onClick={async () => {
-                    const cil = { prubeh: "prubeh", task: "tasks", calendar: "calendar", posta: "posta" }[n.link_type];
+                    const cil = { prubeh: "prubeh", task: "tasks", calendar: "calendar", posta: "posta", fve: "elektrarny" }[n.link_type];
                     if (!cil) return;
                     if (!n.read) { await supabase.from("notifications").update({ read: true }).eq("id", n.id); setNotifications(prev => prev.map(x => x.id === n.id ? { ...x, read: true } : x)); }
                     if (cil === "prubeh") setPrubehInitialId(n.link_id);

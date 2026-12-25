@@ -163,7 +163,7 @@ export const necitelne = (page) => page.evaluate(() => {
   return [...out];
 });
 
-export const SEKCE = ["Průběh zakázek", "Kalendář", "Úkoly", "Leady a zakázky", "Pošta", "Facebook leady", "Zákazníci", "Nacenění", "Zakázky back office", "Fakturace", "Ekonomika zakázek", "Podpisy", "Zakázky realizace", "Servis", "Sklad", "Docházka", "Kniha jízd", "3D návrh FVE a hromosvodu", "Statika FVE", "Elektro CAD", "Technické kontroly", "Finanční tok", "Reporty", "Instagram", "Zaměstnanci", "Oprávnění", "Hlášení", "Návod", "Přehled"];
+export const SEKCE = ["Průběh zakázek", "Kalendář", "Úkoly", "Leady a zakázky", "Pošta", "Facebook leady", "Zákazníci", "Nacenění", "Zakázky back office", "Fakturace", "Ekonomika zakázek", "Podpisy", "Zakázky realizace", "Servis", "Sklad", "Docházka", "Kniha jízd", "3D návrh FVE a hromosvodu", "Statika FVE", "Elektro CAD", "Technické kontroly", "Elektrárny", "Finanční tok", "Reporty", "Instagram", "Zaměstnanci", "Oprávnění", "Hlášení", "Návod", "Přehled"];
 
 export async function otevrit(page, sekce) {
   const vice = page.locator(".mobile-tabbar-item", { hasText: "Více" });
