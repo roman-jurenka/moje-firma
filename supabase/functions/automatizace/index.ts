@@ -332,7 +332,7 @@ async function ucetniPodklady(mesic: string, n: Nastaveni) {
     .map((d): Prijaty => ({ druh: d.doc_type === "uctenka" ? "uctenka" : d.doc_type === "zaloha" ? "zaloha" : "faktura", dodavatel: d.supplier_name || "nepřečteno", cislo: d.invoice_number || "", datum: d.issue_date, castka: d.total_amount,
       bucket: BUCKET_FRONTA, cesta: d.pdf_storage_path, fronta_id: d.id, soubor: `${d.doc_type === "uctenka" ? "uctenka" : "doklad"}-${d.issue_date}-${bezDiakritiky(d.supplier_name || "neprecteno").slice(0, 30)}-${d.id}.pdf` }));
 
-  return { od, doo, vydane, zakaznik, isdoc, prijate: [...p.doklady.map(zPosty("faktura")), ...p.zalohy.map(zPosty("zaloha")), ...zFronty], zkontrolovat: p.zkontrolovat };
+  return { od, doo, vydane, zakaznik, isdoc, prijate: [...p.doklady.map(zPosty("faktura")), ...p.zalohy.map(zPosty("zaloha")), ...zFronty].sort((a, b) => a.datum.localeCompare(b.datum)), zkontrolovat: p.zkontrolovat };
 }
 const bezDiakritiky = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w.-]+/g, "_");
 
@@ -377,7 +377,7 @@ async function ucetniOdeslat(mesic: string, rucne: boolean, doplnek = false) {
     const vpravo = (t: string) => `<td style="text-align:right;white-space:nowrap">${t}</td>`;
     const radkyVyd = p.vydane.map((f) => `<tr><td>${esc(cisloFaktury(f))}</td><td>${esc(p.zakaznik(f)?.company || p.zakaznik(f)?.name || "")}</td><td>${csDatum(String(f.issued))}</td>${vpravo(kc2(f.amount))}${vpravo(f.prenesena_dph ? "přenesená" : kc2(f.tax))}<td>${esc(f.status)}</td></tr>`).join("");
     const DRUH: Record<string, string> = { faktura: "faktura", zaloha: "záloha / proforma", uctenka: "účtenka" };
-    const radkyPrij = poslano.map((d) => `<tr><td>${DRUH[d.druh] || d.druh}</td><td>${esc(d.dodavatel)}</td><td>${esc(d.cislo)}</td><td>${csDatum(d.datum)}</td></tr>`).join("");
+    const radkyPrij = poslano.map((d) => `<tr><td>${DRUH[d.druh] || d.druh}</td><td>${esc(d.dodavatel)}</td><td>${esc(d.cislo)}</td><td style="white-space:nowrap">${csDatum(d.datum)}</td></tr>`).join("");
     const tab = (hlavicka: string[], radky: string) => radky
       ? `<table cellpadding="5" style="border-collapse:collapse;font-size:13px;margin-top:6px" border="1" bordercolor="#E3E6EA"><tr style="background:#F5F6F8">${hlavicka.map((h) => `<th align="left">${h}</th>`).join("")}</tr>${radky}</table>`
       : `<p style="color:#6B7280;margin:4px 0">žádné</p>`;

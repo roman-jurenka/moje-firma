@@ -18,6 +18,12 @@ export const klicSouboru = (nazev, velikost = 0) => {
   return /\d{4}/.test(k) ? k : `${k}|${Number(velikost) || 0}`;
 };
 
+// Faktury posílají konkrétní lidé („Nikola Kostihová“) → doplnit doménu, ať je vidět firma.
+const odesilatel = (z) => {
+  const domena = String(z.od_email || "").split("@")[1] || "";
+  return z.od_jmeno && !String(z.od_jmeno).includes("@") ? `${z.od_jmeno} (${domena})` : domena;
+};
+
 // zpravy: [{ id, datum, od_email, od_jmeno, predmet, eiva_kategorie, text, prilohy: [{ nazev, cesta, velikost }] }]
 // jizOdeslane: Set klíčů souborů, které účetní už dostala
 // → { doklady, zalohy, zkontrolovat }  (zkontrolovat = vidí jen Roman v náhledu: faktura bez přílohy
@@ -43,7 +49,7 @@ export function vyberDoklady(zpravy, jizOdeslane = new Set()) {
       const klic = klicSouboru(nazev, p.velikost);
       if (jizOdeslane.has(klic) || videno.has(klic)) continue;
       videno.add(klic);
-      const d = { klic, zprava_id: z.id, datum: String(z.datum).slice(0, 10), od: z.od_jmeno || z.od_email, od_email: z.od_email, predmet, nazev, cesta: p.cesta, velikost: Number(p.velikost) || 0 };
+      const d = { klic, zprava_id: z.id, datum: String(z.datum).slice(0, 10), od: odesilatel(z), od_email: z.od_email, predmet, nazev, cesta: p.cesta, velikost: Number(p.velikost) || 0 };
       (ZALOHA.test(nazev) || ZALOHA.test(predmet) ? zalohy : doklady).push(d);
     }
     if (jeFaktura && !nalezeno && !PREPOSLANO.test(String(z.od_email || ""))) zkontrolovat.push({ zprava_id: z.id, datum: String(z.datum).slice(0, 10), od: z.od_jmeno || z.od_email, predmet });
