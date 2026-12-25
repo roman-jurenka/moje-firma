@@ -3,8 +3,10 @@
 // Plánované automatizace kanceláře (pg_cron každou hodinu, hlavička x-cron-secret):
 //   13) Týdenní souhrn pro vedení — v pondělí od 7:00 (Praha) e-mail adminům za minulý týden:
 //       nové poptávky, nové zakázky, prohrané, co je po termínu, kolik peněz visí, příjmy/náklady/zisk.
-//   14) Měsíční podklady pro účetní — 1. den v měsíci od 7:00: vydané faktury jako ISDOC (ZIP)
-//       a přijaté faktury a účtenky (PDF/fotky v ZIPu) za minulý měsíc, e-mailem účetní.
+//   14) Měsíční podklady pro účetní — 5. den v měsíci od 7:00: vydané faktury jako ISDOC (ZIP)
+//       a přijaté doklady za minulý měsíc (PDF z Pošty + účtenky z Fronty), e-mailem účetní.
+//       15. den odejde doplněk, jen když mezitím přibylo něco, co ještě nedostala.
+//       Co už dostala, se pozná z Odeslané pošty a z výsledků předchozích běhů (automatizace_beh).
 //       Posílá se jen když je v app_settings „automatizace“ zapnuté ucetni_zapnuto a vyplněný ucetni_email.
 // Každý běh se zapíše do tabulky automatizace_beh (klíč tyden:2026-12-07 / ucetni:2026-11),
 // takže se nic nepošle dvakrát.
@@ -20,6 +22,7 @@ import MailComposer from "npm:nodemailer@6.9.16/lib/mail-composer/index.js";
 import { Imap } from "./imap.ts";
 import { zipSync, strToU8 } from "npm:fflate@0.8.2";
 import { invoiceToIsdoc, nastavFirmu, cisloFaktury } from "./isdoc.js";
+import { vyberDoklady, vyberVydane, klicSouboru } from "./podklady.js";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const APP_URL = "https://moje-firma.vercel.app";
@@ -67,21 +70,19 @@ async function overit(req: Request): Promise<"cron" | "admin" | null> {
   return p?.role === "admin" ? "admin" : null;
 }
 
-type Nastaveni = { lead_odpoved_zapnuto?: boolean; podpis_html?: string; souhrn_zapnuto?: boolean; souhrn_komu?: string[]; ucetni_zapnuto?: boolean; ucetni_email?: string; ucetni_kopie_adminum?: boolean };
+type Nastaveni = { lead_odpoved_zapnuto?: boolean; podpis_html?: string; souhrn_zapnuto?: boolean; souhrn_komu?: string[]; ucetni_zapnuto?: boolean; ucetni_email?: string; ucetni_kopie_adminum?: boolean; ucetni_vydane_od?: string; ucetni_vydane_hotovo?: number[] };
 async function nastaveni(): Promise<Nastaveni> {
   const { data } = await db.from("app_settings").select("value").eq("key", "automatizace").maybeSingle();
   return (data?.value || {}) as Nastaveni;
 }
 
+// Firemní souhrny a kopie podkladů chodí jen na firemní e-mail (Fakturace → Údaje firmy), ne na adresy
+// u zaměstnanců: ty jsou jen zástupné (…@firma.cz je cizí doména) a finance by odešly cizímu člověku.
 async function adminEmaily(): Promise<{ jmeno: string; email: string }[]> {
-  const { data } = await db.from("profiles").select("name, email, employees(email)").eq("role", "admin");
-  const out: { jmeno: string; email: string }[] = [];
-  for (const p of (data || []) as unknown as { name: string | null; email: string | null; employees: { email: string | null } | { email: string | null }[] | null }[]) {
-    const emp = Array.isArray(p.employees) ? p.employees[0] : p.employees;
-    const email = String(p.email || emp?.email || "").trim();
-    if (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) out.push({ jmeno: p.name || "", email });
-  }
-  return out;
+  const { data, error } = await db.from("app_settings").select("value").eq("key", "firma_udaje").maybeSingle();
+  if (error) throw new Error("Údaje firmy: " + error.message);
+  const email = String((data?.value as { email?: string } | null)?.email || "").trim();
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? [{ jmeno: "", email }] : [];
 }
 
 // Odešle e-mail z firemní schránky (stejné SMTP jako Pošta) a kopii uloží do Odeslaných na serveru,
@@ -239,7 +240,7 @@ async function souhrnOdeslat(rucne: boolean) {
   if (!(await zabrat(klic))) return { stav: "uz_odeslano" };
   try {
     const komu = (n.souhrn_komu?.length ? n.souhrn_komu : (await adminEmaily()).map((a) => a.email)).filter(Boolean);
-    if (!komu.length) { await zapsat(klic, { chyba: "Žádný admin nemá e-mail." }); return { stav: "chyba", chyba: "Žádný admin nemá vyplněný e-mail." }; }
+    if (!komu.length) { await zapsat(klic, { chyba: "Chybí e-mail firmy (Fakturace → Údaje firmy)." }); return { stav: "chyba", chyba: "Chybí e-mail firmy (Fakturace → Údaje firmy)." }; }
     const d = await souhrnData(od, doo);
     await odeslatEmail(komu, `Týdenní souhrn ${csDatum(od)} – ${csDatum(doo)}`, souhrnHtml(d, od, doo), souhrnText(d, od, doo), [], [], false);
     await zapsat(klic, { komu: komu.length, leady: d.leady.length, zakazky: d.zakazky.length });
@@ -260,94 +261,168 @@ function minulyMesic(mesic?: string) {
 }
 const konecMesice = (mesic: string) => { const [y, m] = mesic.split("-").map(Number); return new Date(Date.UTC(y, m, 0)).toISOString().slice(0, 10); };
 
-async function ucetniPodklady(mesic: string) {
-  const od = `${mesic}-01`, doo = konecMesice(mesic);
+type Prijaty = { druh: string; dodavatel: string; cislo: string; datum: string; castka: number | null; bucket: string; cesta: string | null; soubor: string; klic?: string; fronta_id?: number };
+
+async function vse<T>(dotaz: (od: number, doo: number) => PromiseLike<{ data: unknown; error: { message: string } | null }>, co: string): Promise<T[]> {
+  const out: T[] = [];
+  for (let i = 0; ; i += 500) {
+    const { data, error } = await dotaz(i, i + 499);
+    if (error) throw new Error(`${co}: ${error.message}`);
+    out.push(...((data || []) as T[]));
+    if (((data || []) as T[]).length < 500) return out;
+  }
+}
+
+// Co účetní už dostala: přílohy e-mailů na její adresu (i ručně poslaných) a obsah předchozích balíků.
+async function jizOdeslano(email: string, n: Nastaveni) {
+  const soubory = new Set<string>(), vydane = new Set<number>(n.ucetni_vydane_hotovo || []), fronta = new Set<number>();
+  const posta = await vse<{ komu: { email?: string }[] | null; prilohy: { nazev?: string; velikost?: number }[] | null }>((a, b) =>
+    db.from("posta_zpravy").select("id, komu, prilohy").eq("slozka", "odeslane").order("id").range(a, b), "Odeslaná pošta");
+  for (const z of posta) {
+    if (!(z.komu || []).some((k) => String(k?.email || "").toLowerCase() === email.toLowerCase())) continue;
+    for (const p of z.prilohy || []) if (/\.pdf$/i.test(p.nazev || "")) soubory.add(klicSouboru(p.nazev, p.velikost));
+  }
+  const { data: behy, error } = await db.from("automatizace_beh").select("vysledek").like("klic", "ucetni:%");
+  if (error) throw new Error("Předchozí balíky: " + error.message);
+  for (const b of (behy || []) as { vysledek: { soubory?: string[]; vydane_ids?: number[]; fronta_ids?: number[] } | null }[]) {
+    (b.vysledek?.soubory || []).forEach((x) => soubory.add(x));
+    (b.vysledek?.vydane_ids || []).forEach((x) => vydane.add(x));
+    (b.vysledek?.fronta_ids || []).forEach((x) => fronta.add(x));
+  }
+  return { soubory, vydane, fronta };
+}
+
+async function ucetniPodklady(mesic: string, n: Nastaveni) {
+  const od = `${mesic}-01`, doo = konecMesice(mesic), konecSberu = posunDny(doo, 16);
+  const hotovo = await jizOdeslano(String(n.ucetni_email || "").trim(), n);
   const { data: firma } = await db.from("app_settings").select("value").eq("key", "firma_udaje").maybeSingle();
   if (firma?.value) nastavFirmu(firma.value);
 
-  const { data: vyd } = await db.from("invoices").select("*").gte("issued", od).lte("issued", doo).order("number");
-  const vydane = ((vyd || []) as Record<string, unknown>[]).filter((f) => ((f.invoice_type as string) || "vydaná") === "vydaná");
+  // vydané: i zpětně datované z minulých 2 měsíců, které účetní ještě nemá
+  const odVydane = [posunDny(od, -62), n.ucetni_vydane_od || ""].sort().pop()!;
+  const { data: vyd, error: eV } = await db.from("invoices").select("*").gte("issued", odVydane).lte("issued", doo).order("number");
+  if (eV) throw new Error("Vydané faktury: " + eV.message);
+  const vydane = vyberVydane((vyd || []) as Record<string, unknown>[], doo, odVydane, hotovo.vydane) as Record<string, unknown>[];
   const custIds = [...new Set(vydane.map((f) => f.customer_id).filter(Boolean))];
-  const { data: cust } = custIds.length ? await db.from("customers").select("*").in("id", custIds) : { data: [] };
+  const { data: cust, error: eC } = custIds.length ? await db.from("customers").select("*").in("id", custIds) : { data: [], error: null };
+  if (eC) throw new Error("Zákazníci: " + eC.message);
+  const zakaznik = (f: Record<string, unknown>) => ((cust || []) as Record<string, unknown>[]).find((x) => x.id === f.customer_id);
   const isdoc: Record<string, Uint8Array> = {};
   for (const f of vydane) {
-    const c = ((cust || []) as Record<string, unknown>[]).find((x) => x.id === f.customer_id);
     const nazev = `faktura-${String(cisloFaktury(f)).replace(/[^\w.-]/g, "_")}${f.status === "Storno" ? "-STORNO" : ""}.isdoc`;
-    isdoc[nazev] = strToU8(invoiceToIsdoc(f, c));
+    isdoc[nazev] = strToU8(invoiceToIsdoc(f, zakaznik(f)));
   }
 
-  const { data: prij } = await db.from("invoice_queue").select("id, doc_type, supplier_name, invoice_number, issue_date, total_amount, pdf_storage_path, fotky, status")
-    .eq("direction", "prijata").gte("issue_date", od).lte("issue_date", doo).order("issue_date");
-  const prijate = (prij || []) as { id: number; doc_type: string | null; supplier_name: string | null; invoice_number: string | null; issue_date: string; total_amount: number | null; pdf_storage_path: string | null; fotky: unknown; status: string }[];
-  return { od, doo, vydane, isdoc, prijate };
-}
+  // přijaté z Pošty (faktury za měsíc často dorazí až na začátku dalšího)
+  const zpravy = await vse<Record<string, unknown>>((a, b) => db.from("posta_zpravy")
+    .select("id, datum, od_email, od_jmeno, predmet, eiva_kategorie, smazano, prilohy")
+    .eq("slozka", "prijate").gte("datum", `${od}T00:00:00+01:00`).lt("datum", `${konecSberu}T00:00:00+01:00`).order("id").range(a, b), "Pošta");
+  const p = vyberDoklady(zpravy, hotovo.soubory);
+  const zPosty = (druh: string) => (d: { klic: string; od: string; nazev: string; datum: string; cesta: string }): Prijaty => ({
+    druh, dodavatel: d.od, cislo: d.nazev.replace(/\.pdf$/i, ""), datum: d.datum, castka: null, bucket: "posta", cesta: d.cesta, klic: d.klic,
+    soubor: `${d.datum > doo ? "prislo-po-konci-mesice/" : ""}${druh}-${d.datum}-${bezDiakritiky(d.od).slice(0, 30)}-${bezDiakritiky(d.nazev.replace(/\.pdf$/i, ""))}.pdf`,
+  });
 
-async function ucetniOdeslat(mesic: string, rucne: boolean) {
+  // účtenky a doklady vyfocené v terénu (Fronta)
+  const { data: prij, error: eF } = await db.from("invoice_queue").select("id, doc_type, supplier_name, invoice_number, issue_date, total_amount, pdf_storage_path, status")
+    .eq("direction", "prijata").eq("source", "foto").neq("status", "zamitnuta").gte("issue_date", od).lte("issue_date", doo).order("issue_date");
+  if (eF) throw new Error("Fronta: " + eF.message);
+  const zFronty = ((prij || []) as { id: number; doc_type: string | null; supplier_name: string | null; invoice_number: string | null; issue_date: string; total_amount: number | null; pdf_storage_path: string | null }[])
+    .filter((d) => !hotovo.fronta.has(d.id))
+    .map((d): Prijaty => ({ druh: d.doc_type === "uctenka" ? "uctenka" : d.doc_type === "zaloha" ? "zaloha" : "faktura", dodavatel: d.supplier_name || "nepřečteno", cislo: d.invoice_number || "", datum: d.issue_date, castka: d.total_amount,
+      bucket: BUCKET_FRONTA, cesta: d.pdf_storage_path, fronta_id: d.id, soubor: `${d.doc_type === "uctenka" ? "uctenka" : "doklad"}-${d.issue_date}-${bezDiakritiky(d.supplier_name || "neprecteno").slice(0, 30)}-${d.id}.pdf` }));
+
+  return { od, doo, vydane, zakaznik, isdoc, prijate: [...p.doklady.map(zPosty("faktura")), ...p.zalohy.map(zPosty("zaloha")), ...zFronty], zkontrolovat: p.zkontrolovat };
+}
+const bezDiakritiky = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w.-]+/g, "_");
+
+async function ucetniOdeslat(mesic: string, rucne: boolean, doplnek = false) {
   const n = await nastaveni();
   const email = String(n.ucetni_email || "").trim();
   if (!rucne && !n.ucetni_zapnuto) return { stav: "vypnuto" };
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return { stav: "chyba", chyba: "Chybí e-mail účetní (Hlášení → Automatizace)." };
-  const klic = `ucetni:${mesic}${rucne ? ":rucne:" + Date.now() : ""}`;
+  const klic = `ucetni:${mesic}${rucne ? ":rucne:" + Date.now() : doplnek ? ":doplnek" : ""}`;
   if (!(await zabrat(klic))) return { stav: "uz_odeslano" };
+  let odeslano = false;
   try {
-    const p = await ucetniPodklady(mesic);
+    const p = await ucetniPodklady(mesic, n);
+    if (!p.vydane.length && !p.prijate.length) {
+      await zapsat(klic, { nic_noveho: true });
+      if (!doplnek) await upozornitAdminy("Podklady pro účetní: nic k odeslání", `Za ${mesic} se nenašel žádný nový doklad. Zkontroluj Poštu a Fakturaci.`);
+      return { stav: "nic_noveho" };
+    }
     const prilohy: { filename: string; content: Uint8Array; contentType: string }[] = [];
     if (Object.keys(p.isdoc).length) prilohy.push({ filename: `vydane-faktury-${mesic}-isdoc.zip`, content: zipSync(p.isdoc), contentType: "application/zip" });
 
-    // přijaté doklady: PDF z fronty (účtenky mají PDF složené z fotek)
     const soubory: Record<string, Uint8Array> = {};
     let velikost = 0;
-    const chybi: string[] = [];
+    const chybi: string[] = [], poslano: Prijaty[] = [];
     for (const d of p.prijate) {
-      const popis = `${d.doc_type === "uctenka" ? "uctenka" : d.doc_type === "zaloha" ? "zaloha" : "faktura"}-${d.issue_date}-${String(d.supplier_name || "dodavatel").slice(0, 40)}-${String(d.invoice_number || d.id)}`.replace(/[^\w.-]+/g, "_");
-      if (!d.pdf_storage_path) { chybi.push(popis); continue; }
-      const { data: blob } = await db.storage.from(BUCKET_FRONTA).download(d.pdf_storage_path);
+      const popis = `${d.dodavatel} ${d.cislo}`.trim();
+      const { data: blob } = d.cesta ? await db.storage.from(d.bucket).download(d.cesta) : { data: null };
       if (!blob) { chybi.push(popis); continue; }
       const buf = new Uint8Array(await blob.arrayBuffer());
       if (velikost + buf.length > MAX_PRILOHY) { chybi.push(popis + " (nevešlo se)"); continue; }
       velikost += buf.length;
-      soubory[`${popis}.pdf`] = buf;
+      let jmeno = d.soubor;
+      for (let i = 2; soubory[jmeno]; i++) jmeno = d.soubor.replace(/\.pdf$/, `-${i}.pdf`);
+      soubory[jmeno] = buf;
+      poslano.push(d);
     }
-    if (Object.keys(soubory).length) prilohy.push({ filename: `prijate-doklady-${mesic}.zip`, content: zipSync(soubory, { level: 0 }), contentType: "application/zip" });
+    if (poslano.length) prilohy.push({ filename: `prijate-doklady-${mesic}.zip`, content: zipSync(soubory, { level: 0 }), contentType: "application/zip" });
 
     const [y, m] = mesic.split("-").map(Number);
     const nazevMesice = `${MESICE[m - 1]} ${y}`;
-    const radkyVyd = p.vydane.map((f) => `<tr><td>${esc(cisloFaktury(f))}</td><td>${csDatum(String(f.issued))}</td><td style="text-align:right">${kc((Number(f.amount) || 0) + (Number(f.tax) || 0))}</td><td>${esc(f.status)}</td></tr>`).join("");
-    const radkyPrij = p.prijate.map((d) => `<tr><td>${esc(d.doc_type === "uctenka" ? "účtenka" : d.doc_type === "zaloha" ? "záloha" : "faktura")}</td><td>${esc(d.supplier_name || "")}</td><td>${esc(d.invoice_number || "")}</td><td>${csDatum(d.issue_date)}</td><td style="text-align:right">${d.total_amount != null ? kc(d.total_amount) : ""}</td></tr>`).join("");
+    const kc2 = (v: unknown) => `${(Number(v) || 0).toLocaleString("cs-CZ", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} Kč`;
+    const vpravo = (t: string) => `<td style="text-align:right;white-space:nowrap">${t}</td>`;
+    const radkyVyd = p.vydane.map((f) => `<tr><td>${esc(cisloFaktury(f))}</td><td>${esc(p.zakaznik(f)?.company || p.zakaznik(f)?.name || "")}</td><td>${csDatum(String(f.issued))}</td>${vpravo(kc2(f.amount))}${vpravo(f.prenesena_dph ? "přenesená" : kc2(f.tax))}<td>${esc(f.status)}</td></tr>`).join("");
+    const DRUH: Record<string, string> = { faktura: "faktura", zaloha: "záloha / proforma", uctenka: "účtenka" };
+    const radkyPrij = poslano.map((d) => `<tr><td>${DRUH[d.druh] || d.druh}</td><td>${esc(d.dodavatel)}</td><td>${esc(d.cislo)}</td><td>${csDatum(d.datum)}</td></tr>`).join("");
     const tab = (hlavicka: string[], radky: string) => radky
       ? `<table cellpadding="5" style="border-collapse:collapse;font-size:13px;margin-top:6px" border="1" bordercolor="#E3E6EA"><tr style="background:#F5F6F8">${hlavicka.map((h) => `<th align="left">${h}</th>`).join("")}</tr>${radky}</table>`
       : `<p style="color:#6B7280;margin:4px 0">žádné</p>`;
+    const uvod = doplnek ? `posíláme doplnění podkladů za <b>${nazevMesice}</b>. Jsou v něm jen doklady, které jste od nás ještě nedostala:` : `posíláme podklady za <b>${nazevMesice}</b>:`;
     const html = `<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1F2937;max-width:680px">
 <p>Dobrý den,</p>
-<p>posíláme podklady za <b>${nazevMesice}</b>:</p>
+<p>${uvod}</p>
 <ul>
-<li>vydané faktury: <b>${p.vydane.length}</b> — v příloze jako ISDOC (načte Pohoda, Money S3, ABRA…)</li>
-<li>přijaté faktury, zálohy a účtenky: <b>${p.prijate.length}</b> — v příloze jako PDF${chybi.length ? ` (${chybi.length} bez souboru nebo se nevešly, viz níže)` : ""}</li>
+<li>vydané faktury: <b>${p.vydane.length}</b>, v příloze jako ISDOC</li>
+<li>přijaté doklady: <b>${poslano.length}</b>, v příloze jako PDF</li>
 </ul>
-<h3 style="font-size:15px;margin:18px 0 0">Vydané faktury</h3>${tab(["Číslo", "Vystaveno", "Celkem s DPH", "Stav"], radkyVyd)}
-<h3 style="font-size:15px;margin:18px 0 0">Přijaté doklady</h3>${tab(["Druh", "Dodavatel", "Číslo", "Datum", "Celkem"], radkyPrij)}
-${chybi.length ? `<p style="color:#B45309">Bez přílohy: ${chybi.map(esc).join(", ")}</p>` : ""}
-<p>S pozdravem<br>Jurenka elektro s.r.o.</p>
-<p style="font-size:12px;color:#6B7280">E-mail připravila automaticky aplikace ProudOS.</p>
+<h3 style="font-size:15px;margin:18px 0 0">Vydané faktury</h3>${tab(["Číslo", "Odběratel", "Vystaveno", "Základ", "DPH", "Stav"], radkyVyd)}
+<h3 style="font-size:15px;margin:18px 0 0">Přijaté doklady</h3>${tab(["Druh", "Dodavatel", "Číslo / soubor", "Přišlo / datum"], radkyPrij)}
+${chybi.length ? `<p style="color:#B45309">Bez přílohy, dopošleme: ${chybi.map(esc).join(", ")}</p>` : ""}
+<p>Doklady, které přišly až po konci měsíce, jsou v ZIPu ve zvláštní složce.</p>
+<p>S pozdravem<br>Roman Jurenka<br>Jurenka elektro s.r.o.</p>
 </div>`;
-    const text = `Dobrý den,\n\nposíláme podklady za ${nazevMesice}: vydané faktury ${p.vydane.length} (ISDOC v příloze), přijaté doklady ${p.prijate.length} (PDF v příloze).\n\nS pozdravem\nJurenka elektro s.r.o.`;
+    const text = `Dobrý den,\n\nposíláme ${doplnek ? "doplnění podkladů" : "podklady"} za ${nazevMesice}: vydané faktury ${p.vydane.length} (ISDOC v příloze), přijaté doklady ${poslano.length} (PDF v příloze).\n\nS pozdravem\nRoman Jurenka\nJurenka elektro s.r.o.`;
     const kopie = n.ucetni_kopie_adminum === false ? [] : (await adminEmaily()).map((a) => a.email).filter((e) => e.toLowerCase() !== email.toLowerCase());
-    await odeslatEmail([email], `Podklady pro účetnictví — ${nazevMesice}`, html, text, prilohy, kopie);
-    await zapsat(klic, { vydane: p.vydane.length, prijate: p.prijate.length, bez_prilohy: chybi.length });
-    return { stav: "odeslano", vydane: p.vydane.length, prijate: p.prijate.length, bez_prilohy: chybi.length };
+    await odeslatEmail([email], `Podklady pro účetnictví – ${nazevMesice}${doplnek ? " (doplnění)" : ""}`, html, text, prilohy, kopie);
+    odeslano = true;
+    const vysledek = { vydane: p.vydane.length, prijate: poslano.length, bez_prilohy: chybi.length };
+    await zapsat(klic, { ...vysledek, vydane_ids: p.vydane.map((f) => f.id), soubory: poslano.map((d) => d.klic).filter(Boolean), fronta_ids: poslano.map((d) => d.fronta_id).filter(Boolean) });
+    const kontrola = [chybi.length ? `Bez přílohy: ${chybi.length}.` : "", p.zkontrolovat.length ? `K ruční kontrole: ${p.zkontrolovat.length} (Hlášení → Automatizace → Co by se poslalo).` : ""].filter(Boolean).join(" ");
+    await upozornitAdminy(`Podklady za ${nazevMesice} odešly účetní`, `Vydané ${vysledek.vydane}, přijaté ${vysledek.prijate}. ${kontrola}`.trim());
+    return { stav: "odeslano", ...vysledek };
   } catch (e) {
-    await uvolnit(klic);
+    if (!odeslano) await uvolnit(klic); // po odeslání klíč držet, ať účetní nepřijde totéž znovu
     return { stav: "chyba", chyba: (e as Error).message };
   }
 }
 
-// Když účetní není nastavená, 1. den v měsíci jednou připomenout adminům v aplikaci.
+async function upozornitAdminy(title: string, message: string) {
+  const { data: admini } = await db.from("profiles").select("name").eq("role", "admin");
+  const rows = ((admini || []) as { name: string | null }[]).filter((a) => a.name).map((a) => ({ user_name: a.name, title, message, read: false }));
+  if (rows.length) await db.from("notifications").insert(rows);
+}
+
+// Když účetní není nastavená, 5. den v měsíci jednou připomenout adminům v aplikaci.
 async function pripomenoutNastaveni(mesic: string) {
   if (!(await zabrat(`ucetni-pripominka:${mesic}`))) return;
   const { data: admini } = await db.from("profiles").select("name").eq("role", "admin");
   const rows = ((admini || []) as { name: string | null }[]).filter((a) => a.name).map((a) => ({
     user_name: a.name, title: "Podklady pro účetní se neposlaly",
-    message: `Za ${mesic} jsou připravené, ale není nastavený e-mail účetní. Doplň ho v Hlášení → Automatizace.`, read: false,
+    message: `Za ${mesic} jsou připravené, ale odesílání je vypnuté nebo chybí e-mail účetní. Nastav to v Hlášení → Automatizace.`, read: false,
   }));
   if (rows.length) await db.from("notifications").insert(rows);
 }
@@ -472,11 +547,12 @@ Deno.serve(async (req) => {
       const { datum, hodina, den } = prahaTed();
       const out: Record<string, unknown> = { datum, hodina };
       if (den === 1 && hodina >= 7 && hodina < 12) out.souhrn = await souhrnOdeslat(false);
-      if (datum.endsWith("-01") && hodina >= 7 && hodina < 12) {
+      const doplnek = datum.endsWith("-15");
+      if ((doplnek || datum.endsWith("-05")) && hodina >= 7 && hodina < 12) {
         const mesic = minulyMesic();
         const n = await nastaveni();
-        if (n.ucetni_zapnuto && n.ucetni_email) out.ucetni = await ucetniOdeslat(mesic, false);
-        else { await pripomenoutNastaveni(mesic); out.ucetni = { stav: "nenastaveno" }; }
+        if (n.ucetni_zapnuto && n.ucetni_email) out.ucetni = await ucetniOdeslat(mesic, false, doplnek);
+        else if (!doplnek) { await pripomenoutNastaveni(mesic); out.ucetni = { stav: "nenastaveno" }; }
       }
       // pojistka k triggeru: leady z posledních 2 hodin, kterým ještě nic neodešlo
       const { data: nove } = await db.from("zakazky_prubeh").select("id").eq("faze", "poptavka").eq("stav", "otevrena").gte("created_at", new Date(Date.now() - 2 * 3600_000).toISOString());
@@ -505,8 +581,9 @@ Deno.serve(async (req) => {
     if (akce === "souhrn_odeslat") return json(await souhrnOdeslat(true));
     if (akce === "ucetni_nahled") {
       const mesic = minulyMesic(body.mesic);
-      const p = await ucetniPodklady(mesic);
-      return json({ ok: true, mesic, vydane: p.vydane.length, prijate: p.prijate.length, bez_souboru: p.prijate.filter((d) => !d.pdf_storage_path).length });
+      const p = await ucetniPodklady(mesic, await nastaveni());
+      return json({ ok: true, mesic, vydane: p.vydane.length, prijate: p.prijate.length, bez_souboru: p.prijate.filter((d) => !d.cesta).length,
+        seznam: { vydane: p.vydane.map((f) => ({ cislo: cisloFaktury(f), odberatel: p.zakaznik(f)?.name || "", datum: f.issued })), prijate: p.prijate.map((d) => ({ druh: d.druh, dodavatel: d.dodavatel, cislo: d.cislo, datum: d.datum })), zkontrolovat: p.zkontrolovat } });
     }
     if (akce === "ucetni_odeslat") return json(await ucetniOdeslat(minulyMesic(body.mesic), true));
 

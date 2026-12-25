@@ -753,6 +753,18 @@ function KontaktyIphone({ onInfo }) {
   );
 }
 
+// Náhled balíku pro účetní — stejné okno jako náhled týdenního souhrnu (HTML)
+const bezHtml = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const csDen = (iso) => { const [y, m, d] = String(iso || "").slice(0, 10).split("-"); return `${+d}. ${+m}. ${y}`; };
+function nahledPodkladu(r) {
+  const cast = (nadpis, radky) => `<h3 style="font-size:15px;margin:16px 0 4px">${nadpis} (${radky.length})</h3>${radky.length ? `<ul style="margin:0;padding-left:18px">${radky.map((x) => `<li>${x}</li>`).join("")}</ul>` : "<p style='color:#6B7280;margin:0'>žádné</p>"}`;
+  const { vydane, prijate, zkontrolovat } = r.seznam;
+  return `<div style="font-family:Segoe UI,Arial,sans-serif;font-size:14px;color:#1F2937;line-height:1.5;padding:12px"><b>Podklady za ${bezHtml(r.mesic)}: co účetní ještě nedostala</b>
+${cast("Vydané faktury", vydane.map((f) => `${bezHtml(f.cislo)} · ${bezHtml(f.odberatel)} · ${csDen(f.datum)}`))}
+${cast("Přijaté doklady", prijate.map((d) => `${bezHtml(d.dodavatel)} · ${bezHtml(d.cislo)} · ${csDen(d.datum)}${d.druh === "zaloha" ? " · záloha" : d.druh === "uctenka" ? " · účtenka" : ""}`))}
+${cast("Zkontroluj sám, neposílá se", zkontrolovat.map((z) => `${bezHtml(z.od)} · ${bezHtml(z.nazev || z.predmet)} · ${csDen(z.datum)}`))}</div>`;
+}
+
 function AutomatizaceTab({ nast, onSave, onInfo }) {
   const [a, setA] = useState(null);
   const [email, setEmail] = useState("");
@@ -844,7 +856,7 @@ function AutomatizaceTab({ nast, onSave, onInfo }) {
       <div style={card}>
         <div style={cardLabel}>Týdenní souhrn pro vedení</div>
         {prepinac(a.souhrn_zapnuto !== false, (v) => uloz({ souhrn_zapnuto: v }), "Posílat každé pondělí v 7:00 e-mailem")}
-        <div style={{ fontSize: 12, color: "#64748b", marginTop: 6 }}>Za minulý týden: nové poptávky a zakázky, prohrané, co je po termínu, kolik peněz visí a příjmy, náklady a zisk. Chodí adminům na jejich e-mail.</div>
+        <div style={{ fontSize: 12, color: "#64748b", marginTop: 6 }}>Za minulý týden: nové poptávky a zakázky, prohrané, co je po termínu, kolik peněz visí a příjmy, náklady a zisk. Chodí na firemní e-mail z Údajů firmy.</div>
         <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
           <button style={btnGhost} disabled={!!busy} onClick={async () => { const r = await spust("nahled", "souhrn_nahled"); if (r?.html) setNahled(r.html); else onInfo({ ok: false, text: r?.chyba || "Náhled se nepovedl." }); }}>{busy === "nahled" ? "Načítám…" : "👁️ Náhled"}</button>
           <button style={btnGhost} disabled={!!busy} onClick={async () => { const r = await spust("souhrn", "souhrn_odeslat"); onInfo(r?.stav === "odeslano" ? { ok: true, text: `Souhrn odeslán (${r.komu} adresát/ů).` } : { ok: false, text: r?.chyba || "Odeslání se nepovedlo." }); nacti(); }}>{busy === "souhrn" ? "Posílám…" : "Poslat mi ho teď"}</button>
@@ -853,20 +865,20 @@ function AutomatizaceTab({ nast, onSave, onInfo }) {
 
       <div style={card}>
         <div style={cardLabel}>Měsíční podklady pro účetní</div>
-        {prepinac(!!a.ucetni_zapnuto && emailOk, (v) => { if (v && !emailOk) { onInfo({ ok: false, text: "Nejdřív vyplň e-mail účetní." }); return; } uloz({ ucetni_zapnuto: v, ucetni_email: email.trim() }); }, "Posílat 1. den v měsíci v 7:00")}
+        {prepinac(!!a.ucetni_zapnuto && emailOk, (v) => { if (v && !emailOk) { onInfo({ ok: false, text: "Nejdřív vyplň e-mail účetní." }); return; } uloz({ ucetni_zapnuto: v, ucetni_email: email.trim() }); }, "Posílat 5. den v měsíci v 7:00")}
         <label style={label}>E-mail účetní</label>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="ucetni@example.cz" style={{ ...selectS, flex: "1 1 240px" }} />
           <button style={btnPrimary} disabled={email.trim() === (a.ucetni_email || "") || (email.trim() && !emailOk)} onClick={() => uloz({ ucetni_email: email.trim(), ...(email.trim() ? {} : { ucetni_zapnuto: false }) })}>Uložit</button>
         </div>
-        <div style={{ marginTop: 10 }}>{prepinac(a.ucetni_kopie_adminum !== false, (v) => uloz({ ucetni_kopie_adminum: v }), "Kopii posílat i mně (adminům)")}</div>
-        <div style={{ fontSize: 12, color: "#64748b", marginTop: 6 }}>Za minulý měsíc: vydané faktury jako ISDOC (Pohoda, Money S3, ABRA…) a přijaté faktury, zálohy a účtenky jako PDF, vše v ZIPu. Bez e-mailu se nic neposílá, jen ti 1. v měsíci přijde upozornění.</div>
+        <div style={{ marginTop: 10 }}>{prepinac(a.ucetni_kopie_adminum !== false, (v) => uloz({ ucetni_kopie_adminum: v }), "Kopii posílat i na firemní e-mail")}</div>
+        <div style={{ fontSize: 12, color: "#64748b", marginTop: 6 }}>Za minulý měsíc: vydané faktury jako ISDOC, přijaté faktury z Pošty a vyfocené účtenky jako PDF, vše v ZIPu. 15. den odejde doplnění, jen když přibylo něco nového. Co účetní už dostala, se podruhé neposílá.</div>
         <div style={{ display: "flex", gap: 8, marginTop: 12, flexWrap: "wrap" }}>
-          <button style={btnGhost} disabled={!!busy} onClick={async () => { const r = await spust("ucnahled", "ucetni_nahled"); onInfo(r?.ok ? { ok: true, text: `Za ${r.mesic}: ${r.vydane} vydaných faktur, ${r.prijate} přijatých dokladů${r.bez_souboru ? ` (${r.bez_souboru} bez PDF)` : ""}.` } : { ok: false, text: r?.chyba || "Nepovedlo se." }); }}>{busy === "ucnahled" ? "Počítám…" : "Co by se poslalo"}</button>
+          <button style={btnGhost} disabled={!!busy} onClick={async () => { const r = await spust("ucnahled", "ucetni_nahled"); if (r?.seznam) setNahled(nahledPodkladu(r)); else onInfo(r?.ok ? { ok: true, text: `Za ${r.mesic}: ${r.vydane} vydaných faktur, ${r.prijate} přijatých dokladů.` } : { ok: false, text: r?.chyba || "Nepovedlo se." }); }}>{busy === "ucnahled" ? "Počítám…" : "Co by se poslalo"}</button>
           <button style={btnGhost} disabled={!!busy || !emailOk || email.trim() !== (a.ucetni_email || "")} onClick={async () => {
             if (!confirm(`Poslat podklady za minulý měsíc teď na ${a.ucetni_email}?`)) return;
             const r = await spust("ucetni", "ucetni_odeslat");
-            onInfo(r?.stav === "odeslano" ? { ok: true, text: `Odesláno účetní: ${r.vydane} vydaných, ${r.prijate} přijatých.` } : { ok: false, text: r?.chyba || "Odeslání se nepovedlo." });
+            onInfo(r?.stav === "nic_noveho" ? { ok: true, text: "Účetní už všechno má, nic nového k odeslání." } : r?.stav === "odeslano" ? { ok: true, text: `Odesláno účetní: ${r.vydane} vydaných, ${r.prijate} přijatých.` } : { ok: false, text: r?.chyba || "Odeslání se nepovedlo." });
             nacti();
           }}>{busy === "ucetni" ? "Posílám…" : "Poslat účetní teď"}</button>
         </div>
