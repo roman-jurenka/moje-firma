@@ -85,32 +85,51 @@ const cislo = (v) => (v === null || v === undefined || v === "" || isNaN(v) ? nu
 const soucet = (a) => { const c = a.filter((x) => x !== null); return c.length ? Math.round(c.reduce((s, x) => s + x, 0) * 100) / 100 : null; };
 const cas = (t) => { if (!t) return null; const s = String(t).trim().replace(" ", "T"); const d = new Date(/(Z|[+-]\d\d:?\d\d)$/.test(s) ? s : s + "Z"); return isNaN(d) ? null : d; };
 
+// Čas od SolaXu bez pásma nepřepočítáváme, uloží se tak, jak přišel (casText).
+const casChyby = (t) => (!t ? {} : /(Z|[+-]\d\d:?\d\d)$/.test(String(t).trim()) ? { cas: cas(t)?.toISOString() ?? null } : { casText: String(t).trim().slice(0, 19) });
+
 // Vyhodnocení elektrárny: porucha > nekomunikuje > výstraha > nevyrábí > v pořádku.
-export function vyhodnotit({ typ, stridace, data, baterie = [], alarmy = [] }, ted = Date.now()) {
-  if (!stridace.length) return { stav: "nekomunikuje", text: "v SolaXu u elektrárny není žádný střídač", detail: null };
+// detail.chyby = všechny nalezené chyby: { text, kod, sn, cas | casText (kdy vznikla), casPopis }.
+export function vyhodnotit({ typ, stridace, data, baterie = [], alarmy = [], alarmyNacteny = true }, ted = Date.now()) {
   const nasob = typ === FIREMNI ? 1000 : 1; // firemní elektrárny hlásí výkon v kW
   const vykon = (d) => cislo(d.totalActivePower) ?? soucet([d.acPower1, d.acPower2, d.acPower3].map(cislo));
   const vyroba = (d) => cislo(d.MPPTTotalInputPower) ?? soucet(Object.entries(d.mpptMap || {}).filter(([n]) => /^mppt\d+power$/i.test(n)).map(([, v]) => cislo(v)));
   const casy = data.map((d) => cas(d.dataTime)).filter(Boolean);
-  const nahrano = casy.length ? new Date(Math.min(...casy)) : null;
-  const kody = data.map((d) => cislo(d.deviceStatus)).filter((x) => x !== null);
   const pv = soucet(data.map(vyroba)), ac = soucet(data.map(vykon));
   const detail = {
-    stridacu: stridace.length, stav: kody.map((x) => STAVY_STRIDACE[x] || `stav ${x}`).join(", ") || null,
+    stridacu: stridace.length, stav: data.map((d) => cislo(d.deviceStatus)).filter((x) => x !== null).map((x) => STAVY_STRIDACE[x] || `stav ${x}`).join(", ") || null,
     vykon_w: pv !== null ? Math.round(pv * nasob) : ac !== null ? Math.round(ac * nasob) : null,
     dnes_kwh: soucet(data.map((d) => cislo(d.dailyYield))), celkem_kwh: soucet(data.map((d) => cislo(d.totalYield))),
-    soc: cislo(baterie.find((b) => cislo(b.batterySOC) !== null)?.batterySOC), nahrano: nahrano?.toISOString() ?? null,
+    soc: cislo(baterie.find((b) => cislo(b.batterySOC) !== null)?.batterySOC),
+    nahrano: casy.length ? new Date(Math.min(...casy)).toISOString() : null, vystrahy_nacteny: alarmyNacteny,
   };
-  const vadny = kody.find((x) => x === 103 || x === 104);
-  if (vadny) return { stav: "porucha", text: `střídač hlásí: ${STAVY_STRIDACE[vadny]}${alarmy.length ? ` (${alarmy[0]})` : ""}`, detail };
-  const offline = stridace.filter((s) => s.onlineStatus === 0).length;
-  if (offline) return { stav: "nekomunikuje", text: stridace.length > 1 ? `${offline} z ${stridace.length} střídačů je offline` : "střídač je offline", detail };
-  const stariH = nahrano ? (ted - nahrano.getTime()) / 3600_000 : null;
-  if (stariH === null) return { stav: "nekomunikuje", text: "střídač neposílá data", detail };
-  if (stariH > 6) return { stav: "nekomunikuje", text: `poslední data před ${Math.round(stariH)} h`, detail };
-  if (alarmy.length) return { stav: "vystraha", text: `výstraha v SolaXu: ${alarmy.slice(0, 3).join(", ")}`, detail };
-  if (detail.dnes_kwh === 0 && !detail.vykon_w) return { stav: "nevyrabi", text: "dnes 0 kWh a 0 W", detail };
+  const nalezy = [];
+  const pridat = (stav, chyba) => nalezy.push({ stav, chyba });
+  if (!stridace.length) pridat("nekomunikuje", { text: "V SolaXu u elektrárny není žádný střídač" });
+  for (const s of stridace) {
+    const d = data.find((x) => String(x.deviceSn) === s.sn) || (stridace.length === 1 ? data[0] : null);
+    const kod = cislo(d?.deviceStatus), posledni = cas(d?.dataTime), cp = { cas: posledni?.toISOString() ?? null, casPopis: "poslední data" };
+    if (kod === 103 || kod === 104) pridat("porucha", { text: kod === 103 ? "Porucha střídače" : "Trvalá porucha střídače", kod, sn: s.sn });
+    if (s.onlineStatus === 0) pridat("nekomunikuje", { text: "Střídač je offline", sn: s.sn, ...cp });
+    else if (!posledni) pridat("nekomunikuje", { text: "Střídač neposílá data", sn: s.sn });
+    else if (ted - posledni.getTime() > 6 * 3600_000) pridat("nekomunikuje", { text: `Střídač neposílá data už ${Math.round((ted - posledni.getTime()) / 3600_000)} h`, sn: s.sn, ...cp });
+  }
+  for (const a of alarmy) pridat("vystraha", a);
+  if (!nalezy.some((n) => n.stav === "nekomunikuje") && detail.dnes_kwh === 0 && !detail.vykon_w) pridat("nevyrabi", { text: "Nulová výroba (dnes 0 kWh, výkon 0 W)" });
+  const poradi = ["porucha", "nekomunikuje", "vystraha", "nevyrabi"];
+  nalezy.sort((a, b) => poradi.indexOf(a.stav) - poradi.indexOf(b.stav));
+  detail.chyby = nalezy.map((n) => n.chyba);
+  if (nalezy.length) return { stav: nalezy[0].stav, text: detail.chyby.map(popisChyby).join("; "), detail };
   return { stav: "ok", text: detail.dnes_kwh === null ? "střídač běží" : `dnes ${detail.dnes_kwh} kWh`, detail };
+}
+
+export const popisChyby = (c) => c.text + (c.kod ? ` (kód ${c.kod})` : "");
+
+// „Zjištěno“ = první test, který chybu našel. U trvající chyby se přenáší z minulého testu.
+export function doplnitZjisteno(chyby, predchozi, ted = new Date().toISOString()) {
+  const klic = (c) => [c.kod || c.text.replace(/\d+/g, "#"), c.sn || "", c.cas && c.casPopis !== "poslední data" ? c.cas : c.casText || ""].join("|");
+  const drive = new Map((predchozi || []).map((c) => [klic(c), c.zjisteno]));
+  return chyby.map((c) => ({ ...c, zjisteno: drive.get(klic(c)) || ted }));
 }
 
 export async function zkontrolovat(k, { plantId, typ }) {
@@ -124,6 +143,9 @@ export async function zkontrolovat(k, { plantId, typ }) {
     baterie.push(...((await k.cti("device/realtime_data", { ...zaklad, deviceType: 2, requestSnType: 1, snList }).catch(() => [])) || []));
   }
   const al = sn.length ? await k.cti("alarm/page_alarm_info", { ...zaklad, plantId, alarmState: 1, pageNo: 1 }).catch(() => null) : null;
-  const alarmy = [...new Set((al?.records || []).map((a) => String(a.alarmName || a.errorCode || "").trim().slice(0, 60)).filter(Boolean))];
-  return vyhodnotit({ typ, stridace, data, baterie, alarmy });
+  const alarmy = (al?.records || []).slice(0, 10).map((a) => ({
+    text: String(a.alarmName || "Výstraha bez názvu").trim().slice(0, 80), kod: String(a.errorCode ?? "").trim().slice(0, 20) || null,
+    sn: a.deviceSn ? String(a.deviceSn) : null, ...casChyby(a.alarmStartTime),
+  }));
+  return vyhodnotit({ typ, stridace, data, baterie, alarmy, alarmyNacteny: !!al });
 }

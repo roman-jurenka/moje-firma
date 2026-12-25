@@ -1,6 +1,6 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { klient, seznam, zkontrolovat } from "./solax.js";
+import { doplnitZjisteno, klient, popisChyby, seznam, zkontrolovat } from "./solax.js";
 
 // fve-kontrola — jednou denně (12:40 Praha) zkontroluje hlídané elektrárny (tabulka fve_elektrarny).
 // SolaX přes Developer API (solax.js), sloupec sn = číslo elektrárny (plantId). Výsledek: stav u elektrárny
@@ -50,7 +50,9 @@ async function opravneni(req: Request) {
   return p?.role === "admin";
 }
 
-type Elektrarna = { id: number; platforma: string; ucet: string; sn: string; nazev: string | null; business_type: number };
+type Elektrarna = { id: number; platforma: string; ucet: string; sn: string; nazev: string | null; business_type: number; posledni_detail: { chyby?: Chyba[] } | null };
+type Chyba = { text: string; kod?: string | number | null; sn?: string | null; cas?: string | null; casText?: string; casPopis?: string; zjisteno?: string };
+const praha = (d: string | number | Date) => new Date(d).toLocaleString("cs-CZ", { timeZone: "Europe/Prague", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" });
 
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
@@ -63,7 +65,7 @@ Deno.serve(async (req) => {
       try { return json({ elektrarny: await seznam(ucet(telo.ucet)) }); }
       catch (e) { return json({ error: (e as Error).message }); }
     }
-    let dotaz = db.from("fve_elektrarny").select("id, platforma, ucet, sn, nazev, business_type");
+    let dotaz = db.from("fve_elektrarny").select("id, platforma, ucet, sn, nazev, business_type, posledni_detail");
     dotaz = Number(telo?.id) ? dotaz.eq("id", Number(telo.id)) : dotaz.eq("hlidat", true);
     const { data: list, error: eL } = await dotaz.order("posledni_kontrola", { ascending: true, nullsFirst: true }).order("id");
     if (eL) throw new Error(eL.message);
@@ -75,15 +77,20 @@ Deno.serve(async (req) => {
       try {
         if (e.platforma !== "solax") throw new Error(`${e.platforma}: zatím nepřipojeno`);
         v = await zkontrolovat(ucet(e.ucet), { plantId: e.sn, typ: e.business_type });
-      } catch (x) { v = { stav: "chyba_api", text: (x as Error).message, detail: null }; }
-      const { error: eU } = await db.from("fve_elektrarny").update({ posledni_stav: v.stav, posledni_detail: { ...(v.detail ?? {}), text: v.text }, posledni_kontrola: new Date().toISOString() }).eq("id", e.id);
+      } catch (x) {
+        const c: Chyba = { text: (x as Error).message, kod: (x as { kod?: number }).kod ?? null };
+        v = { stav: "chyba_api", text: popisChyby(c), detail: { chyby: [c] } };
+      }
+      const testovano = new Date().toISOString();
+      const chyby: Chyba[] = doplnitZjisteno((v.detail?.chyby as Chyba[]) ?? [], e.posledni_detail?.chyby, testovano);
+      const { error: eU } = await db.from("fve_elektrarny").update({ posledni_stav: v.stav, posledni_detail: { ...(v.detail ?? {}), text: v.text, chyby }, posledni_kontrola: testovano }).eq("id", e.id);
       if (eU) console.error("fve-kontrola zápis:", eU.message);
       hotovo++;
       if (v.stav === "ok") ok++;
-      else problemy.push(`${v.stav === "porucha" ? "🔴" : v.stav === "chyba_api" ? "⚙️" : "🟠"} ${e.nazev || e.sn}: ${v.text}`);
+      else problemy.push(`${v.stav === "porucha" ? "🔴" : v.stav === "chyba_api" ? "⚙️" : "🟠"} ${v.stav === "chyba_api" ? "NEOVĚŘENO" : "FAIL"} ${e.nazev || e.sn}: ` + chyby.slice(0, 3).map((c) => `${popisChyby(c)}, ${c.cas ? `čas chyby ${praha(c.cas)}` : c.casText ? `čas chyby ${c.casText}` : `zjištěno ${praha(c.zjisteno!)}`}`).join("; "));
     }
     if (problemy.length && zCronu) {
-      const zprava = `${problemy.length} z ${hotovo} elektráren má problém:\n` + problemy.slice(0, 15).join("\n") + (problemy.length > 15 ? `\n…a dalších ${problemy.length - 15}` : "");
+      const zprava = `${problemy.length} z ${hotovo} elektráren není OK (test ${praha(Date.now())}):\n` + problemy.slice(0, 15).join("\n") + (problemy.length > 15 ? `\n…a dalších ${problemy.length - 15}` : "");
       const { data: admini } = await db.from("profiles").select("employee_id").eq("role", "admin");
       const ids = (admini || []).map((a) => a.employee_id).filter(Boolean);
       const { data: jmena } = ids.length ? await db.from("employees").select("name").in("id", ids) : { data: [] };

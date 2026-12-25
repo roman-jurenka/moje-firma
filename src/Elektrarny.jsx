@@ -6,16 +6,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "./supabase.js";
 import * as ui from "./ui.js";
-import { klicUctu, stavElektrarny } from "./elektrarny.js";
+import { casTestu, klicUctu, stavElektrarny, vypisChyb } from "./elektrarny.js";
 import { bezDiakritiky } from "./hledani.js";
 
-const kdy = (d) => (d ? new Date(d).toLocaleString("cs-CZ", { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" }) : "zatím ne");
 const cislo = (v, j) => (v === null || v === undefined || v === "" || isNaN(v) ? null : `${Number(v).toLocaleString("cs-CZ", { maximumFractionDigits: 1 })} ${j}`);
 
 export default function Elektrarny({ customers = [] }) {
   const [rows, setRows] = useState(null);
   const [form, setForm] = useState(null); // úprava: { id, nazev, customer_id }; výběr: { ucet, seznam, vybrane, hledat }
   const [kontroluji, setKontroluji] = useState(null); // id elektrárny
+  const [rozbalene, setRozbalene] = useState([]); // id elektráren s otevřenými podrobnostmi
   const [pracuji, setPracuji] = useState(false);
   const [chyba, setChyba] = useState("");
 
@@ -30,7 +30,7 @@ export default function Elektrarny({ customers = [] }) {
   const jmeno = (id) => { const c = customers.find((x) => x.id === id); return c ? c.company || c.name : ""; };
   const serazene = useMemo(() => [...(rows || [])].sort((a, b) => stavElektrarny(a).poradi - stavElektrarny(b).poradi), [rows]);
   const hlidane = (rows || []).filter((r) => r.hlidat);
-  const problemy = hlidane.filter((r) => stavElektrarny(r).problem);
+  const pocet = (t) => hlidane.filter((r) => stavElektrarny(r).text === t).length;
 
   const volat = async (body) => {
     const { data, error } = await supabase.functions.invoke("fve-kontrola", { body });
@@ -55,6 +55,7 @@ export default function Elektrarny({ customers = [] }) {
       ? await supabase.from("fve_elektrarny").update({ nazev: form.nazev.trim() || null, customer_id: form.customer_id ? Number(form.customer_id) : null }).eq("id", form.id)
       : await supabase.from("fve_elektrarny").insert(form.seznam.filter((e) => form.vybrane.includes(e.sn)).map((e) => ({ platforma: "solax", ucet: form.ucet, sn: e.sn, nazev: e.nazev, business_type: e.business_type, vykon_kwp: e.vykon_kwp })));
     setPracuji(false);
+    if (error?.code === "23505") { setForm(null); await nacist(); setChyba("Některou z vybraných elektráren už mezitím přidal někdo jiný. Seznam je obnovený, zbylé přidej znovu."); return; }
     if (error) { setChyba("Uložení se nepovedlo: " + error.message); return; }
     setForm(null);
     nacist();
@@ -86,7 +87,7 @@ export default function Elektrarny({ customers = [] }) {
         <div style={{ marginRight: "auto" }}>
           <h2 style={ui.nadpis}>Elektrárny</h2>
           <div style={{ fontSize: 13, color: ui.barvy.textMekky, marginTop: 4 }}>
-            {rows === null ? "Načítám…" : hlidane.length ? `Hlídáme ${hlidane.length}, s problémem ${problemy.length}. Kontrola běží každý den ve 12:40.` : "Kontrola běží každý den ve 12:40, zatím ale nemá co hlídat."}
+            {rows === null ? "Načítám…" : hlidane.length ? `${pocet("OK")} OK · ${pocet("FAIL")} FAIL${pocet("NEOVĚŘENO") ? ` · ${pocet("NEOVĚŘENO")} neověřeno` : ""}. Test běží každý den ve 12:40.` : "Kontrola běží každý den ve 12:40, zatím ale nemá co hlídat."}
           </div>
         </div>
         <button type="button" style={ui.tlacitko()} onClick={novyForm}>Přidat elektrárny</button>
@@ -161,28 +162,49 @@ export default function Elektrarny({ customers = [] }) {
       )}
 
       {serazene.map((r) => {
-        const st = stavElektrarny(r), d = r.posledni_detail || {};
+        const st = stavElektrarny(r), chyby = vypisChyb(r), otevrena = rozbalene.includes(r.id), d = r.posledni_detail || {};
         const hodnoty = [["Výkon", cislo(d.vykon_w, "W")], ["Dnes", cislo(d.dnes_kwh, "kWh")], ["Baterie", cislo(d.soc, "%")]].filter(([, v]) => v !== null);
         return (
-          <div key={r.id} data-elektrarna={r.sn} style={{ ...ui.karta, padding: 14, opacity: r.hlidat ? 1 : 0.7, display: "flex", gap: 14, alignItems: "center", flexWrap: "wrap" }}>
-            <div style={{ flex: "1 1 260px", minWidth: 0 }}>
-              <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
-                <span style={{ fontWeight: 700, color: ui.barvy.text }}>{r.nazev || r.sn}</span>
-                <span style={ui.stitek(st.barva)}>{st.text}</span>
+          <div key={r.id} data-elektrarna={r.sn} style={{ ...ui.karta, padding: 0, opacity: r.hlidat ? 1 : 0.7 }}>
+            {/* Řádek seznamu: hodnocení, hlavní chyba a oba časy. Podrobnosti až po rozkliknutí. */}
+            <button type="button" aria-expanded={otevrena} onClick={() => setRozbalene((x) => (otevrena ? x.filter((y) => y !== r.id) : [...x, r.id]))}
+              style={{ display: "flex", gap: 12, alignItems: "center", width: "100%", padding: "10px 12px", background: "none", border: "none", textAlign: "left", font: "inherit", color: ui.barvy.text, cursor: "pointer" }}>
+              <span data-test-vysledek style={{ flex: "none", width: 58, padding: "8px 0", borderRadius: 8, textAlign: "center", fontWeight: 800, fontSize: st.text.length > 4 ? 8 : 15, color: "#fff", background: st.barva }}>{st.text}</span>
+              <span style={{ flex: "1 1 auto", minWidth: 0 }}>
+                <span style={{ display: "block", fontWeight: 700, fontSize: 15, overflowWrap: "anywhere" }}>{r.nazev || r.sn}</span>
+                {r.hlidat && !!chyby.length && <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: st.text === "FAIL" ? ui.barvy.chyba : ui.barvy.textMekky, overflowWrap: "anywhere" }}>{chyby[0].text}{chyby.length > 1 ? ` + ${chyby.length - 1} další` : ""}</span>}
+                <span style={{ display: "block", fontSize: 12, color: ui.barvy.textSlaby }}>
+                  {r.hlidat && !!chyby.length && <span style={{ display: "block" }}>Čas chyby: {chyby[0].vznik}</span>}
+                  <span style={{ display: "block" }} data-cas-testu>Čas testu: {casTestu(r.posledni_kontrola)}</span>
+                </span>
+              </span>
+              <span aria-hidden="true" style={{ flex: "none", fontSize: 18, color: ui.barvy.textSlaby, transform: otevrena ? "rotate(90deg)" : "none" }}>›</span>
+            </button>
+            {otevrena && <div data-detail style={{ borderTop: `1px solid ${ui.barvy.okrajJemny}`, padding: 12, display: "flex", flexDirection: "column", gap: 12 }}>
+              <div style={{ fontSize: 12, color: ui.barvy.textSlaby, overflowWrap: "anywhere" }}>{[jmeno(r.customer_id), r.vykon_kwp && cislo(r.vykon_kwp, "kWp"), `účet ${r.ucet}`].filter(Boolean).join(" · ")}</div>
+              {st.popis && !chyby.length && <div style={{ fontSize: 13, color: ui.barvy.textMekky }}>{st.popis}</div>}
+            {r.hlidat && !!chyby.length && (
+              <div data-chyby style={{ flex: "1 1 100%", display: "flex", flexDirection: "column", gap: 8 }}>
+                {chyby.map((c, i) => (
+                  <div key={i} style={{ borderLeft: `4px solid ${st.barva}`, background: ui.barvy.pozadi, borderRadius: 6, padding: "10px 12px", fontSize: 13, color: ui.barvy.textMekky, overflowWrap: "anywhere" }}>
+                    <div style={{ fontWeight: 700, fontSize: 14, color: st.text === "FAIL" ? ui.barvy.chyba : ui.barvy.text }}>{c.text}</div>
+                    <div style={{ marginTop: 4 }}>Čas chyby: <b style={{ color: ui.barvy.text }}>{c.vznik}</b></div>
+                    {c.zjisteno && <div>Poprvé zjištěno testem: {c.zjisteno}</div>}
+                    {c.stridac && <div>Střídač: {c.stridac}</div>}
+                  </div>
+                ))}
               </div>
-              <div style={{ fontSize: 12, color: ui.barvy.textSlaby, marginTop: 4, overflowWrap: "anywhere" }}>{[jmeno(r.customer_id), r.vykon_kwp && cislo(r.vykon_kwp, "kWp"), `účet ${r.ucet}`].filter(Boolean).join(" · ")}</div>
-              {d.text && st.problem && <div style={{ fontSize: 13, color: ui.barvy.textMekky, marginTop: 4 }}>{d.text}</div>}
-            </div>
-            <div style={{ display: "flex", gap: 18, fontSize: 13, color: ui.barvy.textMekky, flexWrap: "wrap" }}>
+            )}
+            {!!hodnoty.length && <div style={{ display: "flex", gap: 18, fontSize: 13, color: ui.barvy.textMekky, flexWrap: "wrap" }}>
               {hodnoty.map(([n, v]) => <div key={n}><div style={{ fontSize: 11, color: ui.barvy.textSlaby }}>{n}</div><b style={{ color: ui.barvy.text }}>{v}</b></div>)}
-              <div><div style={{ fontSize: 11, color: ui.barvy.textSlaby }}>Kontrola</div>{kdy(r.posledni_kontrola)}</div>
-            </div>
+            </div>}
             <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-              <button type="button" style={ui.tlacitkoObrys("male")} disabled={kontroluji !== null} onClick={() => zkontrolovat(r)}>{kontroluji === r.id ? "Kontroluji…" : "Zkontrolovat"}</button>
+              <button type="button" style={ui.tlacitkoObrys("male")} disabled={kontroluji !== null} onClick={() => zkontrolovat(r)}>{kontroluji === r.id ? "Testuji…" : "Otestovat"}</button>
               <button type="button" style={ui.tlacitkoObrys("male")} onClick={() => { setChyba(""); setForm({ id: r.id, nazev: r.nazev || "", customer_id: r.customer_id ? String(r.customer_id) : "" }); }}>Upravit</button>
               <button type="button" style={ui.tlacitkoObrys("male")} onClick={() => prepnout(r)}>{r.hlidat ? "Nehlídat" : "Hlídat"}</button>
               <button type="button" style={{ ...ui.tlacitkoObrys("male"), color: ui.barvy.chyba }} onClick={() => smazat(r)}>Odebrat</button>
             </div>
+            </div>}
           </div>
         );
       })}
