@@ -1,6 +1,7 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "jsr:@supabase/supabase-js@2";
 import nodemailer from "npm:nodemailer@6.9.16";
+import { odesilatel } from "./odesilatel.js";
 
 // servis-zprava-odeslat
 // Pošle podepsanou servisní zprávu (PDF z bucketu servisni-zpravy) zákazníkovi
@@ -69,10 +70,10 @@ Deno.serve(async (req: Request) => {
     const port = Number(Deno.env.get("SMTP_PORT") || 465);
     const t = nodemailer.createTransport({ host, port, secure: port === 465, auth: { user, pass } });
     await t.sendMail({
-      from: Deno.env.get("SMTP_FROM") || user,
+      from: odesilatel(Deno.env.get("SMTP_FROM"), user),
       to: z.email_komu,
       bcc: Deno.env.get("SMTP_KOPIE") || undefined,
-      replyTo: Deno.env.get("SMTP_FROM") || user,
+      replyTo: odesilatel(Deno.env.get("SMTP_FROM"), user),
       subject: predmet,
       text,
       html: text.split("\n").map((r) => esc(r) || "&nbsp;").join("<br>"),

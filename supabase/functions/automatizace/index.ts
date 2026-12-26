@@ -23,6 +23,7 @@ import { Imap } from "./imap.ts";
 import { zipSync, strToU8 } from "npm:fflate@0.8.2";
 import { invoiceToIsdoc, nastavFirmu, cisloFaktury } from "./isdoc.js";
 import { vyberDoklady, vyberVydane, klicSouboru } from "./podklady.js";
+import { odesilatel } from "./odesilatel.js";
 
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const APP_URL = "https://moje-firma.vercel.app";
@@ -92,7 +93,7 @@ async function odeslatEmail(komu: string[], predmet: string, html: string, text:
   if (!host || !user || !pass) throw new Error("Chybí SMTP nastavení (SMTP_HOST / SMTP_USER / SMTP_PASS).");
   const port = Number(Deno.env.get("SMTP_PORT") || 465);
   const mail = {
-    from: Deno.env.get("SMTP_FROM") || user, to: komu.join(", "), cc: kopie.length ? kopie.join(", ") : undefined,
+    from: odesilatel(Deno.env.get("SMTP_FROM"), user), to: komu.join(", "), cc: kopie.length ? kopie.join(", ") : undefined,
     subject: predmet, html, text,
     attachments: prilohy.map((p) => ({ filename: p.filename, content: p.content, contentType: p.contentType })),
   };

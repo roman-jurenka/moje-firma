@@ -5,6 +5,7 @@ import nodemailer from "npm:nodemailer@6.9.16";
 import MailComposer from "npm:nodemailer@6.9.16/lib/mail-composer/index.js";
 import { Imap, imapDatum } from "./imap.ts";
 import { textNaHtml, textBezZnacek } from "./format.js";
+import { odesilatel } from "./odesilatel.js";
 
 // posta — firemní schránka u WEDOSu v appce (modul Pošta).
 // Volá ji přihlášený uživatel appky se záložkou Pošta nebo Faktury (JWT), akce (POST { akce, … }):
@@ -64,7 +65,7 @@ function nastaveni() {
     smtp: {
       host: smtpHost, port: Number(Deno.env.get("SMTP_PORT") || 465),
       user: Deno.env.get("SMTP_USER") || "", pass: Deno.env.get("SMTP_PASS") || "",
-      from: Deno.env.get("SMTP_FROM") || Deno.env.get("SMTP_USER") || "",
+      from: odesilatel(Deno.env.get("SMTP_FROM"), Deno.env.get("SMTP_USER")),
     },
   };
 }
