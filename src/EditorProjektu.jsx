@@ -32,11 +32,14 @@ export default function EditorProjektu({ projekt, z, zakaznik, kodZakazky, quote
     return () => window.removeEventListener("keydown", esc);
   }, [onZavrit]);
 
+  const upozorneni = projekt.kontrola?.(h) || [];
   const zmen = (id, v) => setH((x) => ({ ...x, [id]: v }));
   const pole = (p) => (
     <label key={p.id} style={{ display: "block", fontSize: 12, color: "#475569", fontWeight: 600 }}>
       {p.label}
-      <input type={p.typ || "text"} min={p.typ === "number" ? 1 : undefined} value={h[p.id] ?? ""} onChange={(e) => zmen(p.id, e.target.value)} style={{ ...inp, marginTop: 2 }} />
+      {p.volby
+        ? <select value={h[p.id] ?? ""} onChange={(e) => zmen(p.id, e.target.value)} style={{ ...inp, marginTop: 2 }}>{p.volby.map((v) => <option key={v}>{v}</option>)}</select>
+        : <input type={p.typ || "text"} min={p.typ === "number" ? p.min ?? 1 : undefined} placeholder={p.placeholder} value={h[p.id] ?? ""} onChange={(e) => zmen(p.id, e.target.value)} style={{ ...inp, marginTop: 2 }} />}
     </label>
   );
   const vygenerovat = async () => {
@@ -68,6 +71,12 @@ export default function EditorProjektu({ projekt, z, zakaznik, kodZakazky, quote
         <div style={{ flex: 1, display: "grid", gridTemplateColumns: "minmax(260px, 340px) minmax(0, 1fr)", minHeight: 0 }}>
           <div style={{ overflowY: "auto", padding: 14, borderRight: "1px solid #e2e8f0", display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={{ fontSize: 12, color: "#475569", background: "#f1f5f9", borderRadius: 8, padding: "6px 8px" }}>Předvyplněno ze Specifikace díla, co tam chybí, z nabídky. Úpravy tady platí jen pro projekt.</div>
+            {upozorneni.length > 0 && (
+              <div role="status" style={{ fontSize: 12, color: "#92400e", background: "#fef3c7", borderRadius: 8, padding: "6px 8px" }}>
+                <b>Zkontroluj (do výkresu se nepíše)</b>
+                <ul style={{ margin: "4px 0 0", paddingLeft: 16 }}>{upozorneni.map((t) => <li key={t}>{t}</li>)}</ul>
+              </div>
+            )}
             <div style={nadpis}>Parametry</div>
             {projekt.parametry.map(pole)}
             <div style={{ ...nadpis, marginTop: 12 }}>Razítko</div>

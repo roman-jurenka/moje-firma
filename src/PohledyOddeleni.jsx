@@ -1831,7 +1831,7 @@ export function VyberProjektu({ z, hot, kontext, akce, onUpravit }) {
       </div>
       {vybrany && !projektById(vybrany) && <div style={{ marginTop: 6, fontSize: 12, color: C.sub }}>Vybráno ručně: <b>{vybrany}</b></div>}
       <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap", marginTop: 8 }}>
-        {aktivni?.sablona && <button type="button" style={btnS(true, "#15803d")} onClick={() => onUpravit(aktivni)}>✏️ Upravit a vygenerovat projekt</button>}
+        {(aktivni?.sablona || aktivni?.listy) && <button type="button" style={btnS(true, "#15803d")} onClick={() => onUpravit(aktivni)}>✏️ Upravit a vygenerovat projekt</button>}
         {kdy && <span style={{ fontSize: 12, color: C.sub }}>vygenerováno {new Date(kdy).toLocaleDateString("cs-CZ")}</span>}
         <span style={{ flex: 1 }} />
         <button type="button" onClick={() => setRucne(!rucne)} style={{ background: "none", border: "none", color: C.sub, fontSize: 12, cursor: "pointer", fontFamily: "inherit", textDecoration: "underline" }}>jiný projekt…</button>

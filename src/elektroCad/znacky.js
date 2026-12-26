@@ -380,7 +380,7 @@ function razitko(X, Y, r, firma, format) {
   // horní pás
   l(0, 16, 135, 16, 0.5); l(20, 0, 20, 16);
   t(10, 10.5, 6, r.zkratka || inicialy(r.projektant), "c");
-  t(22, 5, 2.8, [firma?.name, [firma?.addressLine, firma?.city].filter(Boolean).join(", ")].filter(Boolean).join(" "));
+  t(22, 5, 2.5, [firma?.name, [firma?.addressLine, firma?.city].filter(Boolean).join(", ")].filter(Boolean).join(" "));
   l(20, 7.5, 135, 7.5);
   [58, 96].forEach(x => l(x, 7.5, x, 16));
   [["PROJEKTANT", r.projektant, 39], ["VYPRACOVAL", r.vypracoval, 77], ["KONTROLOVAL", r.kontroloval, 115.5]].forEach(([n, v, x]) => { t(x, 10.4, 1.7, n, "c"); t(x, 14.6, 2.2, v, "c"); });

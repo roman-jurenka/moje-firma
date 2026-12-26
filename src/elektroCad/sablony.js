@@ -1,6 +1,7 @@
 // ─── Elektro CAD: nový projekt a šablony schémat ─────────────────────────────
 
 import { novyId } from "./znacky.js";
+import { vzorFullBackup } from "./jpsFullBackup.js";
 
 export function vychoziProjekt(uzivatel = "") {
   const d = new Date();
@@ -165,5 +166,7 @@ export const PREDULOZENE = [
 export const SABLONY = [
   { id: "prazdny", nazev: "Prázdný výkres", vytvor: (u) => vychoziProjekt(u) },
   { id: "fveTuv", nazev: "FVE ohřev TUV (A-Z WATER INVERTER)", vytvor: fveTuv },
+  { id: "fveFullBackup", nazev: "JPS FVE hybrid – full back-up (R-GW40), list 1", vytvor: (u) => vzorFullBackup(vychoziProjekt(u), 0) },
+  { id: "fveFullBackupDc", nazev: "JPS FVE hybrid – full back-up, list 2 (DC rozváděč)", vytvor: (u) => vzorFullBackup(vychoziProjekt(u), 1) },
   { id: "rd", nazev: "Rozvaděč RD – jednopólové schéma", vytvor: rozvadecRd },
 ];

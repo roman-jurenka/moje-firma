@@ -3,11 +3,14 @@
 // razítkem, public/projekty/*.pdf) + pole, která se do ní dopíšou: parametry
 // zakázky (panely, střídač, baterie, bojler…) a razítko. Editor (EditorProjektu.jsx)
 // ukazuje živý náhled a „Vygenerovat projekt“ uloží PDF. Další projekty = další
-// položka v TYPOVE_PROJEKTY se stejnou strukturou.
+// položka v TYPOVE_PROJEKTY se stejnou strukturou. Místo PDF šablony může mít
+// projekt „listy(h, zaklad)“ — výkres se pak celý nakreslí značkami Elektro CADu —
+// a „kontrola(h)“ s upozorněními pro editor (do výkresu se nepíšou).
 //
 // Pole: { strana (0 = první), x, y, size, sx (vodorovné zúžení písma jako ve výkresu),
 //         rot (90 = text svisle zdola nahoru), max (šířka políčka v bodech → písmo se zmenší) }
 
+import { PARAMETRY_FULLBACKUP, PODNAZEV_FULLBACKUP, listyFullBackup, kontrolaFullBackup } from "./elektroCad/jpsFullBackup.js";
 import { pocetPanelu, zeVsechStrech } from "./strechyFve.js";
 const mesicRok = (d = new Date()) => `${String(d.getMonth() + 1).padStart(2, "0")}.${d.getFullYear()}`;
 const iniciály = (jmeno) => String(jmeno || "").trim().split(/\s+/).filter(Boolean).map((w) => w[0].toUpperCase() + ".").join("");
@@ -35,6 +38,7 @@ export const TYPOVE_PROJEKTY = [
     popis: "Přehledové schéma fotovoltaického ohřevu TUV: střídač A-Z WATER INVERTER (1f), rozvaděč R-DC1T1-16P+BPAC (DC jistič B16, SPD T1+T2, přepínač SÍŤ/AUTO/FVE přes 0 — galvanicky odděleno), topná patrona, blokace relé KA1 z HDO",
     sablona: "/projekty/fve-ohrev-vody.pdf",
     soubor: "Schema_FVE_ohrev_vody",
+    firma: { x: 639.42, y: 165.43, size: 5.58, max: 162 }, // název a sídlo do razítka
     parametry: [
       { id: "panely_pocet", label: "Počet panelů", typ: "number", vychozi: (c) => c.panelyKs || 6 },
       { id: "panel_typ", label: "Typ panelu", vychozi: (c) => c.panelTyp || "AIKO 450Wp" },
@@ -77,6 +81,7 @@ export const TYPOVE_PROJEKTY = [
     popis: "Přehledové schéma hybridní FVE (ČEZ): 2 řetězce panelů, hybridní střídač s baterií, rozvaděče R-FVE-DC (DC2T2), R-FVE-Z3 (back-up zásuvky u technologie), R-FVE-M4; řízení výkonu 0/100 % a blokace tepelných spotřebičů z HDO. List 1 přehled, list 2 DC rozvaděč.",
     sablona: "/projekty/fve-hybrid-backup-zasuvky.pdf",
     soubor: "Schema_FVE_hybrid",
+    firma: { x: 81.86, y: 169.01, size: 14, max: 350 },
     parametry: [
       { id: "panel_typ", label: "Panel — výrobce a typ", vychozi: (c) => c.panelVyrobce || "Canadian Solar" },
       { id: "panel_wp", label: "Výkon panelu (Wp)", typ: "number", vychozi: (c) => c.panelWp || 450 },
@@ -147,6 +152,16 @@ export const TYPOVE_PROJEKTY = [
       ];
     })(),
   },
+  {
+    id: "FVE hybrid — full back-up celého domu (R-GW40)",
+    typy: ["FVE", "FVR"],
+    popis: "Jednopólové schéma hybridní FVE se zálohou objektu: automatika R-GW40 a DC rozváděč R-FVE-DC2T1-IKA (A-Z TRADERS), 1 až 2 stringy, baterie volitelně, přímé i nepřímé měření, nezálohované a zálohované vývody. List 1 přehled, list 2 DC rozváděč.",
+    listy: listyFullBackup,
+    kontrola: kontrolaFullBackup,
+    soubor: "JPS_FVE_full_backup",
+    parametry: PARAMETRY_FULLBACKUP,
+    razitko: [...RAZITKO_ZAKLAD, { id: "podnazev", label: "Podnázev", vychozi: () => PODNAZEV_FULLBACKUP }],
+  },
 ];
 
 export const projektById = (id) => TYPOVE_PROJEKTY.find((p) => p.id === id) || null;
@@ -209,22 +224,42 @@ export function doporucenyProjekt(kontext) {
   const b = String(kontext.backup || "");
   if (kontext.typ === "FVO") return { projekt: TYPOVE_PROJEKTY[0], duvod: "FVE ohřev vody" };
   if (/okruh|zásuv|zasuv|vybran/i.test(b)) return { projekt: TYPOVE_PROJEKTY[1], duvod: `back-up: ${b}` };
+  if (/full\s*-?\s*back|cel(ý|ého|y|eho) (d[uů]m|domu|objekt)/i.test(b)) return { projekt: TYPOVE_PROJEKTY[2], duvod: `back-up: ${b}` };
   return { projekt: null, duvod: b ? `back-up: ${b} — typový projekt pro tuto variantu zatím není` : "back-up není v nabídce ani ve specifikaci" };
 }
 
 const cache = {};
 const nacti = (url) => (cache[url] ||= fetch(url).then((r) => { if (!r.ok) throw new Error(`Soubor ${url} nenalezen`); return r.arrayBuffer(); }));
 
+// Projekt kreslený značkami Elektro CADu: každý list → PDF → jeden soubor.
+async function pdfZListu(projekt, hodnoty) {
+  const [{ PDFDocument }, { exportPdf }, { vychoziProjekt }, { COMPANY }] = await Promise.all([
+    import("pdf-lib"), import("./elektroCad/exporty.js"), import("./elektroCad/sablony.js"), import("./invoicingUtils.js"),
+  ]);
+  const doc = await PDFDocument.create();
+  for (const list of projekt.listy(hodnoty, vychoziProjekt())) {
+    const blob = await exportPdf(list, COMPANY, { sVypocty: false, vratit: true });
+    const cast = await PDFDocument.load(await blob.arrayBuffer());
+    for (const s of await doc.copyPages(cast, cast.getPageIndices())) doc.addPage(s);
+  }
+  doc.setTitle(`${projekt.id}${hodnoty.zakaznik ? " — " + hodnoty.zakaznik : ""}`);
+  doc.setProducer("ProudOS"); doc.setCreator("ProudOS");
+  return doc.save();
+}
+
 // Vygeneruje PDF projektu (Uint8Array) — šablona + dopsaná pole písmem DejaVu Sans.
 export async function vygenerovatProjektPdf(projekt, hodnoty) {
-  const [{ PDFDocument, rgb, pushGraphicsState, popGraphicsState, concatTransformationMatrix }, fontkit, sablona, pismo] = await Promise.all([
-    import("pdf-lib"), import("@pdf-lib/fontkit").then((m) => m.default || m), nacti(projekt.sablona), nacti("/fonts/DejaVuSans.ttf"),
+  if (projekt.listy) return pdfZListu(projekt, hodnoty);
+  const [{ PDFDocument, rgb, pushGraphicsState, popGraphicsState, concatTransformationMatrix }, fontkit, sablona, pismo, { COMPANY }] = await Promise.all([
+    import("pdf-lib"), import("@pdf-lib/fontkit").then((m) => m.default || m), nacti(projekt.sablona), nacti("/fonts/DejaVuSans.ttf"), import("./invoicingUtils.js"),
   ]);
   const doc = await PDFDocument.load(sablona);
   doc.registerFontkit(fontkit);
   const font = await doc.embedFont(pismo, { subset: true });
   const strany = doc.getPages();
-  for (const pole of projekt.pole) {
+  // Název a sídlo firmy nejsou nakreslené v předloze, berou se z Údajů firmy.
+  const firma = { ...projekt.firma, text: () => `${COMPANY.name} ${COMPANY.addressLine}, ${COMPANY.city}` };
+  for (const pole of projekt.firma ? [firma, ...projekt.pole] : projekt.pole) {
     const t = String(pole.text(hodnoty) ?? "").trim();
     const strana = strany[pole.strana || 0];
     if (!t || !strana) continue;
