@@ -920,8 +920,9 @@ export function PohledObchod({ rows, quotes, poznamky, zakaznik, zakaznici, kont
     const stOdd = stavOddeleni(z);
     const hlavniAkce = soub ? null : akceFaze(z).find(([l, , hl]) => hl && l !== "Vygenerovat smlouvu") || null;
     const pocetPozn = (poznZ[z.id] || []).filter((p) => !p.system).length;
+    const pocetPrip = (akce.pripominky?.zakazky || []).filter((p) => p.prubeh_id === z.id).length;
     const kd = kartaData[z.id] || {};
-    const menu = [["prehled", "Přehled"], ["nabidka", `Nabídka${hz?.skupina?.length > 1 ? ` (${hz.skupina.length} varianty)` : ""}`], ["elektrarna", fve ? "Informace elektrárny" : "Informace k zakázce"], ["komunikace", `Komunikace${pocetPozn ? ` (${pocetPozn})` : ""}`], ["penize", "Peníze"], ["fotky", `Fotky${kd.fotky?.length ? ` (${kd.fotky.length})` : ""}`]];
+    const menu = [["prehled", "Přehled"], ["nabidka", `Nabídka${hz?.skupina?.length > 1 ? ` (${hz.skupina.length} varianty)` : ""}`], ["elektrarna", fve ? "Informace elektrárny" : "Informace k zakázce"], ["komunikace", `Komunikace${pocetPozn ? ` (${pocetPozn})` : ""}`], ["penize", "Peníze"], ...(akce.pripominky ? [["pripominky", `Připomínky${pocetPrip ? ` (${pocetPrip})` : ""}`]] : []), ["fotky", `Fotky${kd.fotky?.length ? ` (${kd.fotky.length})` : ""}`]];
     const karta = { background: "#fff", border: `1px solid ${C.line}`, borderRadius: 14, padding: 14 };
     return (
       <div style={{ display: "flex", flexDirection: "column", gap: 12, textAlign: "left" }}>
@@ -1247,6 +1248,8 @@ Nabídka se označí jako schválená${sk.length > 1 ? ", ostatní varianty jako
             </div>
           </div>
         )}
+
+        {zalozka === "pripominky" && akce.pripominky?.karta(z)}
 
         {zalozka === "penize" && (() => {
           const fak = (kd.faktury || []).filter((i) => i.invoice_type !== "přijatá");

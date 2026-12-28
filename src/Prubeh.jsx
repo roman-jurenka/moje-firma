@@ -28,6 +28,9 @@ import { pocetVyplnenych, predvyplnitZNabidky, slozitAdresu, sSlozenymi, slozitN
 import { vykonKwp } from "./porovnaniNabidek.js";
 import DokumentyZakazky from "./DokumentyZakazky.jsx";
 import VyrobniCisla from "./VyrobniCisla.jsx";
+import PripominkyZakazky from "./PripominkyZakazky.jsx";
+import { popisPripominek } from "./pripominky.js";
+import { vlozitUpravy, odstavceSablony } from "./upravySmlouvy.js";
 import KnihovnaTypu from "./KnihovnaTypu.jsx";
 import FormulareZakazky from "./FormulareZakazky.jsx";
 import { FORMULARE } from "./formulareZakazky.js";
@@ -502,6 +505,16 @@ export default function Prubeh({
   };
 
   // ── Zápis do databáze ──
+  // Otevřené připomínky všech zakázek (počty u sekce Připomínky)
+  const [pripominky, setPripominky] = useState([]);
+  const nacistPripominky = useCallback(async () => {
+    const { data } = await supabase.from("zakazky_pripominky").select("id, prubeh_id, stav").not("stav", "in", "(schvaleno,zamitnuto)");
+    setPripominky(data || []);
+  }, []);
+  useEffect(() => { nacistPripominky(); }, [nacistPripominky]);
+  const kartaPripominky = (zak) => (
+    <PripominkyZakazky key={zak.id} z={zak} ja={ja} smiSchvalit={currentUser?.role === "admin"} smlouva={pripominkySmlouvy} onZmena={nacistPripominky} />
+  );
   const uloz = async (zak, patch, poznamka) => {
     const plny = { ...patch, updated_at: tedIso() };
     // Datum zápisu dalšího kroku — mění se jen s novým textem kroku
@@ -651,11 +664,16 @@ export default function Prubeh({
     const res = await fetch(`/templates/${soubor}`);
     return res.ok && !(res.headers.get("content-type") || "").includes("text/html") ? res : null;
   };
-  const zVlastniSablony = async (druh, hodnoty, nazevSouboru, typ, stahnout = true) => {
-    const res = (SABLONA_TYPU[typ] && await nactiSablonu(`${druh}_${SABLONA_TYPU[typ]}_sablona.docx`))
-      || await nactiSablonu(`${druh}_sablona.docx`);
+  const sablonaProTyp = async (druh, typ) => (SABLONA_TYPU[typ] && await nactiSablonu(`${druh}_${SABLONA_TYPU[typ]}_sablona.docx`))
+    || await nactiSablonu(`${druh}_sablona.docx`);
+  // upravy = změněné odstavce smlouvy ze sekce Připomínky (upravySmlouvy.js)
+  const zVlastniSablony = async (druh, hodnoty, nazevSouboru, typ, stahnout = true, upravy = []) => {
+    const res = await sablonaProTyp(druh, typ);
+    if (!res && upravy.length) throw new Error("tenhle typ zakázky nemá Word šablonu smlouvy, úpravy do ní nejde vložit");
     if (!res) return false;
-    const doc = new Docxtemplater(new PizZip(await res.arrayBuffer()), { paragraphLoop: true, linebreaks: true, nullGetter: () => "" });
+    const zip = new PizZip(await res.arrayBuffer());
+    vlozitUpravy(zip, upravy);
+    const doc = new Docxtemplater(zip, { paragraphLoop: true, linebreaks: true, nullGetter: () => "" });
     // údaje firmy (zápatí) vždy nejnovější z Údajů firmy, zkontrolované proti ARES
     const { znacky, rozdily } = await aktualniFirma();
     doc.render({ ...znacky, ...hodnoty });
@@ -685,15 +703,34 @@ export default function Prubeh({
   // Soubor dokumentu (smlouva / protokol / dodatek) — se stažením, nebo potichu pro opakované nahrání.
   // U protokolu je „dod“ nastavení z okna (předmět, body prohlášení); při opakovaném
   // nahrání se vezme uložené u zakázky, jinak výchozí podle nabídky.
+  // U smlouvy je „dod“ verze z Připomínek { verze, upravy }; bez ní platí naposledy schválená.
   const souborDokumentu = async (zak, druh, dod, stahnout = true) => {
     const d = { ...podkladyDokumentu(zak), protokol: druh === "protokol" ? nastaveniProtokolu(zak, dod) : null };
     const jmeno = d.zakaznik.name || zak.nazev || "";
     const cislo = d.cisloOP || d.cisloZakazky;
-    const [nazev, html] = druh === "smlouva" ? [`Smlouva o dílo ${cislo} ${jmeno}`, () => htmlSmlouvy(d)]
+    const zneni = druh === "smlouva" ? dod || zak.dokumenty?.smlouva_upravy : null;
+    const [nazev, html] = druh === "smlouva" ? [`Smlouva o dílo ${cislo} ${jmeno}${zneni?.verze > 1 ? ` v${zneni.verze}` : ""}`, () => htmlSmlouvy(d)]
       : druh === "plna_moc" ? [`Plná moc ${jmeno}`, () => htmlPlneMoci(d)]
       : druh === "protokol" ? [`Předávací protokol ${cislo} ${jmeno}`, () => htmlProtokolu(d)]
       : [`Dodatek ${dod.cislo} ${d.cisloZakazky} ${jmeno}`, () => htmlDodatku(d, dod)];
-    return (await zVlastniSablony(druh, znackySablony(d, druh === "dodatek" ? dod : undefined), nazev, zak.typ, stahnout)) || stahnoutWord(nazev, html(), stahnout);
+    return (await zVlastniSablony(druh, znackySablony(d, druh === "dodatek" ? dod : undefined), nazev, zak.typ, stahnout, zneni?.upravy || [])) || stahnoutWord(nazev, html(), stahnout);
+  };
+  // ── Připomínky k zakázce (PripominkyZakazky.jsx) ──
+  const pripominkySmlouvy = {
+    odstavce: async (zak) => {
+      const res = await sablonaProTyp("smlouva", zak.typ);
+      return res ? odstavceSablony(new PizZip(await res.arrayBuffer())) : null;
+    },
+    soubor: (zak, zneni) => souborDokumentu(zak, "smlouva", zneni, false),
+    // Schválené znění: uloží Word na OneDrive a od teď platí pro smlouvu zakázky.
+    pouzit: async (zak0, zneni, soubor) => {
+      const zak = rowsRef.current.find((x) => x.id === zak0.id) || zak0;
+      const od = await naOneDrive(zak, soubor);
+      const dokumenty = sCekanim({ ...(zak.dokumenty || {}), smlouva_upravy: zneni,
+        smlouva: { at: new Date().toISOString(), kdo: ja || null, soubor: soubor.soubor, onedrive: od.onedrive || null } }, "smlouva", null, od, soubor.soubor);
+      const ok = await uloz(zak, { dokumenty }, `Schválená smlouva verze ${zneni.verze}${od.onedrive ? " — uložená na OneDrive (Dokumenty)" : " — na OneDrive se zatím neuložila"}.`);
+      return ok ? od : null;
+    },
   };
   const vychoziNastaveniProtokolu = (zak) => {
     const fve = zak.quote_id ? quoteById(zak.quote_id)?.data?.fve : undefined;
@@ -1275,6 +1312,7 @@ export default function Prubeh({
   };
   const akcePohledu = {
     kontrakt: (id) => contractById(id),
+    pripominky: { karta: kartaPripominky, zakazky: pripominky },
     poFakture: async (zak, text, hlaska) => { await pridatPoznamku(zak, text, true); ukazHlasku(hlaska); },
     novaPoptavka: () => setNova({ nazev: "", customer_id: "", typ: "", hodnota: "", obchodnik: ja, termin: "", adresa: "", zakRezim: null, zakHledat: "", novyZak: { name: "", phone: "", email: "", adresa: "" }, telefonZak: null, kontakt: { jmeno: "", telefon: "", vztah: "" } }),
     ...(onPrejitNaLeady ? { prejitNaLeady: onPrejitNaLeady } : {}),
@@ -3898,6 +3936,7 @@ export default function Prubeh({
           onUlozeno={(dokumenty) => setRows((rs) => rs.map((r) => (r.id === z.id ? { ...r, dokumenty } : r)))}
           onNahrano={(row) => setFotkyZ((m) => ({ ...m, [z.id]: [row, ...(m[z.id] || [])] }))} /></div>,
       }] : []),
+      { id: "pripominky", label: "Připomínky", hodnota: popisPripominek(pripominky.filter((p) => p.prubeh_id === z.id)), upozorneni: pripominky.some((p) => p.prubeh_id === z.id && ["ke_schvaleni", "doplnit"].includes(p.stav)), karta: kartaPripominky(z) },
       { id: "sn", label: "Výrobní čísla", hodnota: "SN zařízení, faktura, záruka, dokumenty", karta: <div style={{ ...karta, padding: 12 }}><VyrobniCisla key={z.id} contractId={z.contract_id || null} prubehId={z.id} currentUser={currentUser} /></div> },
       { id: "kdo", label: "Kdo", hodnota: [z.vlastnik_obchod, z.vlastnik_bo, z.vlastnik_re].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(", "), karta: kKdo },
       (() => {

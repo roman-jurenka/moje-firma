@@ -47,3 +47,5 @@ signed_documents: id doc_type title employee_id contract_id data status employee
 user_permissions: profile_id nav_override can_edit_km updated_at
 posta_koncepty: id autor komu kopie predmet telo citace podpis_id prilohy odpoved_na_id created_at updated_at
 fve_elektrarny: id platforma ucet! sn! business_type vykon_kwp nazev customer_id contract_id hlidat posledni_stav posledni_detail posledni_kontrola created_at
+zakazky_pripominky: id prubeh_id! typ pozadavek! stav zadal schvalil schvaleno_kdy created_at updated_at
+zakazky_pripominky_zaznamy: id pripominka_id! druh! autor text cislo upravy soubor_nazev soubor_cesta onedrive created_at
