@@ -4,7 +4,7 @@ import { test, expect } from "@playwright/test";
 import { pripravit, otevrit, hlidat, necitelne } from "./prostredi.js";
 
 // Připomínky k zakázce: založení, návrh nové verze smlouvy, vrácení s komentářem, schválení a Word.
-const PUVODNI = "Smluvní strany se dohodly, že odměna zhotovitele dle této smlouvy je splatná na základě faktury vystavené zhotovitelem do sedmi (7) dnů od předání Díla.";
+const PUVODNI = "Zbývajících 50 % odměny včetně DPH uhradí objednatel po předání Díla na základě faktury, kterou zhotovitel vystaví do sedmi (7) dnů od předání Díla.";
 const NOVE = "Odměna je splatná ve dvou částech:\na) 50 % z částky {cenaSDph} Kč v den dodání hlavních komponent\nb) zbytek po předání Díla";
 const text = (zip) => zip.file("word/document.xml").asText().replace(/<w:br\/>/g, "\n").replace(/<[^>]+>/g, "");
 
@@ -61,8 +61,8 @@ test("připomínka ke smlouvě od založení po schválení", async ({ context, 
   fs.copyFileSync(await sta.path(), info.outputPath("smlouva.docx"));
   const t = text(new PizZip(fs.readFileSync(await sta.path())));
   expect(t).toContain("50 % z částky 242 000 Kč".replace(" 000", "\u00a0000"));
-  expect(t).not.toContain("je splatná na základě faktury vystavené zhotovitelem do sedmi");
-  expect(t).toContain("splatnost faktur vystavených zhotovitelem");
+  expect(t).not.toContain("Zbývajících 50 % odměny včetně DPH uhradí");
+  expect(t).toContain("Faktury vystavené zhotovitelem podle této smlouvy jsou splatné");
   await page.getByRole("button", { name: "Zavřít" }).click();
 
   await page.getByLabel("Tvůj komentář").fill("Doplň i rozvaděč");

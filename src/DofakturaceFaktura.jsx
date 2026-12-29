@@ -6,7 +6,7 @@
 // Fakturaci (bez uvedené sazby), DPH se neúčtuje.
 import { useEffect, useState } from "react";
 import { supabase } from "./supabase.js";
-import { computeInvoiceTotals, nextInvNum, fmtKc2, cisloFaktury } from "./invoicingUtils.js";
+import { computeInvoiceTotals, nextInvNum, fmtKc2, cisloFaktury, vychoziSplatnost } from "./invoicingUtils.js";
 
 const iso = (d) => d.toLocaleDateString("sv-SE");
 const cislo = (v) => { const t = String(v ?? "").replace(/\s/g, "").replace(",", "."); return t === "" ? NaN : Number(t); };
@@ -15,7 +15,7 @@ export default function DofakturaceFaktura({ zak, contract, zakaznik, cenaBezDph
   const [cena, setCena] = useState(String(Math.round(cenaBezDph || 0)));
   const [dph, setDph] = useState([0, 12, 21].includes(Number(dphPct)) ? Number(dphPct) : 21);
   const [prenesena, setPrenesena] = useState(false);
-  const [splatnost, setSplatnost] = useState(String(zakaznik?.payment_terms_days || 14));
+  const [splatnost, setSplatnost] = useState(String(vychoziSplatnost(zakaznik, zak?.typ)));
   const [predchozi, setPredchozi] = useState(null);
   // zálohy zákazníka nepřipojené k žádné zakázce (vystavené dřív, než zakázka měla smlouvu)
   const [volne, setVolne] = useState([]);
@@ -65,7 +65,7 @@ export default function DofakturaceFaktura({ zak, contract, zakaznik, cenaBezDph
     if (!(c > 0)) { setChyba("Doplň cenu zakázky bez DPH."); return; }
     if (total - totalTax <= 0.5) { setChyba("Není co dofakturovat — vše už je vyfakturované."); return; }
     setPracuji(true);
-    const d = new Date(), s = new Date(); s.setDate(s.getDate() + (Number(splatnost) || 14));
+    const d = new Date(), s = new Date(); s.setDate(s.getDate() + (Number(splatnost) || vychoziSplatnost(zakaznik, zak?.typ)));
     let row = null;
     for (let pokus = 0; pokus < 5 && !row; pokus++) {
       const { data: cisla } = await supabase.from("invoices").select("number, cislo_ucetni");

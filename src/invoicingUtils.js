@@ -659,3 +659,7 @@ export const nextInvNum = (invoices) => {
   }, 0);
   return `${prefix}${String(maxSeq + 1).padStart(5, "0")}`;
 };
+
+// Předvyplněná splatnost faktury (dny): vlastní u zákazníka, jinak podle smlouvy —
+// smlouva o dodání FVE (typy FVE, FVR, FVO) má 7 dní, ostatní zakázky 14.
+export const vychoziSplatnost = (zakaznik, typ) => Number(zakaznik?.payment_terms_days) || (["FVE", "FVR", "FVO"].includes(typ) ? 7 : 14);

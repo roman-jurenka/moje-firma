@@ -814,6 +814,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
     if (window.history.state?.appTab) window.history.back();
     else krokZpet();
   };
+  const [odkazNaSekci, setOdkazNaSekci] = useState(null); // ?otevrit=invoices — sekce z odkazu
   const [postaOtevrit, setPostaOtevrit] = useState(null); // {id} — otevřít zprávu v Poště (z oznámení), {slozka} — otevřít složku
   useEffect(() => { if (tab !== "posta") setPostaOtevrit(null); }, [tab]);
   const postaAkce = { otevrit: (id) => { setPostaOtevrit({ id }); setTab("posta"); }, napsat: (komu) => { setPostaOtevrit({ komu }); setTab("posta"); } };
@@ -831,6 +832,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
       if (t === "prubeh") { setPrubehInitialId(id ? Number(id) : null); setTab("prubeh"); }
       else if (t === "posta") { setPostaOtevrit(id ? { id: Number(id) } : null); setTab("posta"); }
       else if (["tasks", "calendar", "notifications", "servis"].includes(t)) setTab(t);
+      else if (NAV.some(n => n.id === t)) setOdkazNaSekci(t); // odkaz zvenku (mapa postupů) — otevře se, až budou načtená práva
     };
     const hledat = new URLSearchParams(window.location.search);
     const p = hledat.get("rychle"), o = hledat.get("otevrit");
@@ -1206,6 +1208,13 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
   const sPohledy = sPostouZaklad.includes("prubeh") ? [...new Set([...sPostouZaklad, "obchod", "backoffice", "realizace", "tkf"])] : sPostouZaklad;
   const sPostou = currentUser.role === "admin" ? [...new Set([...sPohledy, "elektrarny"])] : sPohledy;
   const visibleNav = NAV.filter(n => !n.skryte && sPostou.includes(n.id));
+  // Odkaz přímo na sekci otevřeme jen tomu, kdo ji má v menu.
+  const odkazPovolen = !!odkazNaSekci && visibleNav.some(n => n.id === odkazNaSekci);
+  useEffect(() => {
+    if (!odkazPovolen) return;
+    const t = setTimeout(() => { setTab(odkazNaSekci); setOdkazNaSekci(null); }, 0);
+    return () => clearTimeout(t);
+  }, [odkazPovolen, odkazNaSekci, setTab]);
   // počet nepřečtených e-mailů u položky Pošta v menu (obnova každé 2 minuty)
   const maPostu = sPostou.includes("posta");
   useEffect(() => {

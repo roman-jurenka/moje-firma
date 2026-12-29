@@ -4,7 +4,7 @@
 // jinak z hodnoty zakázky — jde přepsat. Číslo faktury stejně jako ve Fakturaci.
 import { useEffect, useState } from "react";
 import { supabase } from "./supabase.js";
-import { computeInvoiceTotals, nextInvNum, fmtKc2, cisloFaktury } from "./invoicingUtils.js";
+import { computeInvoiceTotals, nextInvNum, fmtKc2, cisloFaktury, vychoziSplatnost } from "./invoicingUtils.js";
 
 const PROCENTO_KEY = "zaloha_procento";
 const iso = (d) => d.toLocaleDateString("sv-SE");
@@ -17,7 +17,7 @@ export default function ZalohovaFaktura({ zak, contract, zakaznik, cenaBezDph = 
   const [procento, setProcento] = useState(zPlanu ? String(vychoziProcento) : "50");
   const [zaklad, setZaklad] = useState(String(Math.round(cenaBezDph || 0)));
   const [dph, setDph] = useState([0, 12, 21].includes(Number(dphPct)) ? Number(dphPct) : 21);
-  const [splatnost, setSplatnost] = useState(String(zakaznik?.payment_terms_days || 14));
+  const [splatnost, setSplatnost] = useState(String(vychoziSplatnost(zakaznik, zak?.typ)));
   const [predchozi, setPredchozi] = useState([]);
   const [pracuji, setPracuji] = useState(false);
   const [chyba, setChyba] = useState("");
@@ -46,7 +46,7 @@ export default function ZalohovaFaktura({ zak, contract, zakaznik, cenaBezDph = 
     if (!(p > 0 && p <= 100)) { setChyba("Procento zálohy musí být mezi 1 a 100."); return; }
     if (!(castka > 0)) { setChyba("Doplň cenu zakázky bez DPH."); return; }
     setPracuji(true);
-    const d = new Date(), s = new Date(); s.setDate(s.getDate() + (Number(splatnost) || 14));
+    const d = new Date(), s = new Date(); s.setDate(s.getDate() + (Number(splatnost) || vychoziSplatnost(zakaznik, zak?.typ)));
     let row = null;
     for (let pokus = 0; pokus < 5 && !row; pokus++) {
       const { data: cisla } = await supabase.from("invoices").select("number, cislo_ucetni");
