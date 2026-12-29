@@ -53,6 +53,11 @@ const splnuje = (v, podm) => {
   if (op === "neq") return String(v) !== a;
   const c = isNaN(v) || isNaN(a) ? String(v).localeCompare(a) : v - a;
   if (op === "gte") return c >= 0; if (op === "gt") return c > 0; if (op === "lte") return c <= 0; if (op === "lt") return c < 0;
+  // cs (contains): jsonb pole objektů jen jako platný JSON, stejně přísně jako databáze
+  if (op === "cs" && Array.isArray(v)) {
+    if (a.startsWith("{")) return !a.includes("[object") && a.slice(1, -1).split(",").every((x) => v.map(String).includes(hodnota(x)));
+    return JSON.parse(a).every((h) => v.some((x) => (h && typeof h === "object" ? Object.entries(h).every(([k, y]) => x?.[k] === y) : x === h)));
+  }
   if (op === "ilike" || op === "like") return String(v).toLowerCase().includes(a.replace(/[%*]/g, "").toLowerCase());
   return true;
 };

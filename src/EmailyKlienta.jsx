@@ -23,9 +23,11 @@ export default function EmailyKlienta({ customer, emaily = [], onOtevritVPoste, 
     const k = `${cid}|${klic}`;
     if (!klic && !cid) return;
     const q = () => supabase.from("posta_zpravy").select(SLOUPCE).eq("smazano", false).order("datum", { ascending: false }).limit(100);
+    // jsonb: pole objektů musí jít jako JSON text, jinak knihovna pošle „[object Object]“
+    const vPoli = (sloupec, e) => q().contains(sloupec, JSON.stringify([{ email: e }]));
     const dotazy = [
       ...(cid ? [q().eq("customer_id", cid)] : []),
-      ...klic.split(",").filter(Boolean).flatMap((e) => [q().ilike("od_email", e), q().contains("komu", [{ email: e }])]),
+      ...klic.split(",").filter(Boolean).flatMap((e) => [q().ilike("od_email", e), vPoli("komu", e), vPoli("kopie", e)]),
     ];
     Promise.all(dotazy).then((vysl) => {
       if (zruseno) return;
@@ -39,7 +41,7 @@ export default function EmailyKlienta({ customer, emaily = [], onOtevritVPoste, 
         if (sedi) mapa.set(z.id, z);
       }
       const zpravy = [...mapa.values()].sort((a, b) => String(b.datum).localeCompare(String(a.datum)));
-      setStav({ klic: k, zpravy, chyba: chyba && !zpravy.length ? chyba.message : null });
+      setStav({ klic: k, zpravy, chyba: chyba?.message || null });
     });
     return () => { zruseno = true; };
   }, [cid, klic]);
@@ -72,8 +74,9 @@ export default function EmailyKlienta({ customer, emaily = [], onOtevritVPoste, 
           style={{ background: "#0369a1", color: "#fff", border: "none", borderRadius: 8, padding: "6px 12px", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "inherit" }}>✉ Napsat e-mail</button>}
       </div>
       {seznam.length > 0 && <div style={{ fontSize: 12, color: "#64748b", marginBottom: 6, overflowWrap: "anywhere" }}>adresa: {seznam.join(", ")}</div>}
+      {!nic && stav.chyba && vse?.length > 0 && <div role="alert" style={{ fontSize: 13, color: "#b91c1c", marginBottom: 6 }}>Část e-mailů se nepodařilo načíst: {stav.chyba}</div>}
       {vse === null ? <div style={{ fontSize: 13, color: "#64748b" }}>Načítám e-maily…</div>
-        : !nic && stav.chyba ? <div style={{ fontSize: 13, color: "#b91c1c" }}>E-maily se nepodařilo načíst: {stav.chyba}</div>
+        : !nic && stav.chyba && !vse.length ? <div style={{ fontSize: 13, color: "#b91c1c" }}>E-maily se nepodařilo načíst: {stav.chyba}</div>
           : !seznam.length && !vse.length ? <div style={{ fontSize: 13, color: "#64748b" }}>Zákazník nemá vyplněný e-mail — doplň ho a e-maily se tu ukážou.</div>
             : !vse.length ? <div style={{ fontSize: 13, color: "#64748b" }}>V Poště zatím není žádný e-mail s touto adresou.</div>
               : (

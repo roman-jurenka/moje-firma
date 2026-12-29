@@ -50,3 +50,23 @@ test("zákazník: tlačítko E-maily ukáže přijaté i odeslané", async ({ co
   await expect(page.getByPlaceholder("adresa@example.cz, další…")).toHaveValue("klient@example.test");
   expect(chyby).toEqual([]);
 });
+
+test("zákazník: odeslané e-maily najde i podle kopie a bez přijaté pošty", async ({ context, page }) => {
+  const { db } = await pripravit(context);
+  db.customers.push({ ...db.customers[0], id: 990, name: "Emailový Klient", company: "", email: "klient@example.test", archived: false });
+  db.posta_zpravy = [
+    zprava(2, "odeslane", "firma@example.test", ["klient@example.test"], "Nabídka FVE", -3),
+    { ...zprava(4, "odeslane", "firma@example.test", ["jiny@example.test"], "V kopii", -4), kopie: [{ email: "klient@example.test", jmeno: "" }] },
+    zprava(5, "odeslane", "firma@example.test", ["jiny@example.test"], "Pro jiného", -5),
+  ];
+  const dotazy = [];
+  page.on("request", (r) => { if (r.url().includes("/posta_zpravy")) dotazy.push(decodeURIComponent(r.url())); });
+  await page.goto("/");
+  await page.locator(".sidebar-nav").waitFor({ state: "attached", timeout: 30000 });
+  await page.waitForTimeout(800);
+  await otevrit(page, "Zákazníci");
+  await page.getByText("Emailový Klient").first().click();
+  await page.getByRole("button", { name: "✉️ E-maily" }).click();
+  await expect(page.locator(".emaily-klienta .emaily-radek")).toHaveCount(2);
+  expect(dotazy.filter((u) => u.includes("[object"))).toEqual([]);
+});
