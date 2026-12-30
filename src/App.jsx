@@ -59,6 +59,7 @@ import AutoDne from "./AutoDne.jsx";
 import NastaveniPauzy from "./NastaveniPauzy.jsx";
 import Instagram from "./Instagram.jsx";
 import FacebookLeady from "./FacebookLeady.jsx";
+import ChodAplikace from "./ChodAplikace.jsx";
 
 // ─── ZNAČKA ProudOS — modrý jistič s oranžovým bleskem ───────────────────────
 function ProudOSMark({ size = 28, outline = true }) {
@@ -455,6 +456,8 @@ const NAV = [
   { id: "permissions", label: "Oprávnění", icon: "ti-lock", group: "Správa" },
   { id: "hlaseni", label: "Hlášení", icon: "ti-bell-ringing", group: "Správa" },
   { id: "navod", label: "Návod", icon: "ti-help", group: "Správa" },
+  // Interaktivní diagram, jak aplikace funguje — vidí ho každý, kdo vidí Průběh.
+  { id: "chod", label: "Diagram chodu", icon: "ti-sitemap", group: "Chod aplikace" },
 ];
 
 const jeAktivniNav = (navId, tab) => tab === navId;
@@ -1205,7 +1208,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
   // Kdo vidí Průběh zakázek, vidí i pohledy oddělení (Obchod, Back office, Realizace).
   // Technické kontroly FVE (zakázky TKF) vidí taky každý, kdo vidí Průběh.
   // Elektrárny (denní kontrola FVE) jen admin, stejně jako pravidla tabulky fve_elektrarny.
-  const sPohledy = sPostouZaklad.includes("prubeh") ? [...new Set([...sPostouZaklad, "obchod", "backoffice", "realizace", "tkf"])] : sPostouZaklad;
+  const sPohledy = sPostouZaklad.includes("prubeh") ? [...new Set([...sPostouZaklad, "obchod", "backoffice", "realizace", "tkf", "chod"])] : sPostouZaklad;
   const sPostou = currentUser.role === "admin" ? [...new Set([...sPohledy, "elektrarny"])] : sPohledy;
   const visibleNav = NAV.filter(n => !n.skryte && sPostou.includes(n.id));
   // Odkaz přímo na sekci otevřeme jen tomu, kdo ji má v menu.
@@ -1824,6 +1827,8 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
               style={{ width: "100%", height: "calc(100dvh - 150px)", minHeight: 500, border: "1px solid #e2e8f0", borderRadius: 12, background: "#fff" }} />
           </div>
         )}
+
+        {tab === "chod" && sPostou.includes("chod") && <ChodAplikace menu={visibleNav} onSekce={setTab} onZakazka={(id) => { setPrubehInitialId(id); setTab("prubeh"); }} />}
 
         {tab === "reports" && <Reports
           customers={customers} deals={deals} invoices={invoices}

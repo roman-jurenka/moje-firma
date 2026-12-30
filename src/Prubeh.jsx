@@ -973,8 +973,11 @@ export default function Prubeh({
     const st = zak._st || stavOddeleni(zak);
     const real = rows.find((r) => r.id === zak.id) || zak;
     // Realizace jde na montáž až po zaplacení zálohy — jde vědomě pustit i tak.
-    const zalohaChybi = odd === "re" && cil.sekce === "re" && fazeById[st.re?.faze]?.sekce !== "re"
-      && fazePlati(fazeById.zaloha, zak) && !(zak.preskocene || []).includes("zaloha") && !(zak.hotove_ukoly || {})["zaloha.zaplacena"];
+    // Hlídá se vstup do montáže (Příprava → Montáž): realizace běží od podpisu, takže už v Přípravě je.
+    const iF = (id) => FAZE.findIndex((x) => x.id === id);
+    const fZal = fazeById.zaloha;
+    const zalohaChybi = odd === "re" && cil.sekce === "re" && iF(cil.id) >= iF("montaz") && st.re?.faze !== HOTOVO && iF(st.re?.faze) < iF("montaz")
+      && fazePlati(fZal, zak) && !fazeKRozhodnuti(fZal, zak) && ukolyPro(fZal, zak).some((u) => u.id === "zaplacena" && !ukolHotovy(zak, fZal, u, autoZ(zak)));
     if (zalohaChybi) {
       if (!(await zeptat({ titulek: "Záloha ještě není zaplacená", text: "Kancelář zatím nemá zaplacenou zálohu. Pustit realizaci dál i tak?", potvrdit: "Pustit realizaci i tak" }))) return false;
       await pridatPoznamku(zak, "Realizace puštěná dál bez zaplacené zálohy.", true);
