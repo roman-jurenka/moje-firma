@@ -98,6 +98,7 @@ export function Automatizace({ onBlok }) {
       <Volby popis="Stav automatiky" vybrano={stav} onVyber={setStav}
         moznosti={[["vse", `Vše ${AUTOMATY.length}`], ...Object.entries(STAVY).map(([id, s]) => [id, `${s.nazev} ${pocet(id)}`])]} />
       <p style={{ fontSize: 13, color: barvy.textMekky, margin: "0 0 12px" }}>{stav === "vse" ? Object.values(STAVY).map((s) => `${s.nazev}: ${s.popis}`).join(". ") : `${STAVY[stav].nazev}: ${STAVY[stav].popis}`}. Ověřeno {OVERENO}.</p>
+      {videt.length === 0 && <p>V tomhle stavu teď nic není.</p>}
       <div className="ch-bloky">
         {UZLY.filter((u) => videt.some((a) => a[0] === u.id)).map((u) => (
           <section key={u.id} className="ch-blok" aria-label={u.nazev}>

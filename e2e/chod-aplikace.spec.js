@@ -93,9 +93,10 @@ test("propojení aplikace: sousedi a čáry", async ({ context, page }, info) =>
   await page.getByRole("button", { name: /^Stojí/ }).click();
   await expect(page.locator(".ch-automat")).toHaveCount(AUTOMATY.filter((a) => a[2] === "stoji").length);
   expect(await necitelne(page)).toEqual([]);
+  await page.getByRole("button", { name: /^Vše \d/ }).click();
   await page.locator(".ch-nazev", { hasText: "Přijaté doklady" }).click();
   await expect(page.locator(".ch-detail h2")).toHaveText("Přijaté doklady");
-  await expect(page.locator(".ch-zadrhel").first()).toContainText("Proč to stojí");
+  await expect(page.locator(".ch-zadrhel").first()).toContainText(/Proč to stojí|Kde to vázne/);
   await expect(page.locator(".ch-zadrhel").first()).toContainText("Řešení");
   await page.waitForTimeout(300);
   await page.screenshot({ path: info.outputPath("fronta.png"), fullPage: true });

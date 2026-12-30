@@ -32,8 +32,8 @@ export const AUTOMATY = [
   ["faktury", "Zálohová a konečná faktura", "castecne", "předvyplní se, vystaví ji člověk", "ZalohovaFaktura.jsx, DofakturaceFaktura.jsx", "Úkol se odškrtne jen u faktury vystavené z platebního kalendáře.", "Odškrtnout ho i u faktury vystavené jinde."],
   ["faktury", "Spárování plateb", "castecne", "nahraje se výpis a potvrdí shody", "ParovaniPlateb.jsx", "Banka není napojená přímo, bez nahraného výpisu aplikace o platbě neví.", "Nahrávat výpis pravidelně."],
   ["faktury", "Upomínky", "castecne", "aplikace upozorní a připraví, odešle člověk", "invoicingUtils.js", ""],
-  ["fronta", "Načítání přijatých faktur z e-mailu", "stoji", "naplánovaná úloha mimo aplikaci", "funkce faktury-prijem", "Úloha běží na počítači přes prohlížeč. Každý den se spustí, ale zastaví se hned na začátku, ještě než otevře webmail, a po necelé hodině ji počítač ukončí. Nejspíš čeká na povolení, které nemá kdo potvrdit.", "Číst faktury přímo z Pošty, která už v aplikaci je a funguje."],
-  ["fronta", "Doplnění řádků z faktur a účtenek", "stoji", "úloha mimo aplikaci, každé 2 dny", "funkce faktury-radky", "Úloha dostává pořád stejné doklady, které už řádky mají, a k ostatním se nedostane. Dotaz na řádky nejspíš naráží na limit 1000 záznamů.", "Opravit dotaz, aby načítal po menších částech."],
+  ["fronta", "Načítání přijatých faktur z e-mailu", "samo", "každou hodinu", "funkce faktury-posta", "Pozná jen faktury v PDF podle názvu souboru nebo předmětu. Přeposlané zprávy a PDF s nejasným názvem nenačte.", "Takový doklad vyfotit."],
+  ["fronta", "Doplnění řádků z faktur a účtenek", "castecne", "úloha na počítači, každé 2 dny", "funkce faktury-radky", "Číslo, částku a řádky doplní až tahle úloha, a jen když je počítač zapnutý. Za jeden běh zvládne asi 15 dokladů.", "Spouštět ji častěji, než se dožene zpoždění."],
   ["fronta", "Přiřazení dokladu k zakázce", "rucne", "kancelář", "invoice_queue", "Dokud doklad nikdo nepřiřadí, chybí v nákladech zakázky.", ""],
   ["sklad", "Objednání materiálu", "rucne", "back office", "", ""],
   ["sklad", "Upozornění na nízkou zásobu", "samo", "v ranním souhrnu", "funkce hlaseni-odeslat", ""],
@@ -55,11 +55,11 @@ export const AUTOMATY = [
   ["teren", "Odeslání zápisů po výpadku signálu", "samo", "když se vrátí signál", "offlineQueue.js", ""],
   ["gps", "Stažení tras firemních aut", "samo", "2× denně", "funkce gps-sync", ""],
   ["doklady", "Vyfocený doklad se uloží do fronty", "castecne", "člověk vyfotí, aplikace uloží", "FotoDokladu.jsx", ""],
-  ["doklady", "Faktury z e-mailu do fronty", "stoji", "měly by přijít každý večer", "", "Načítání faktur z e-mailu stojí, podrobnosti jsou v bloku Přijaté doklady.", "Do opravy doklady fotit nebo zadávat ručně."],
+  ["doklady", "Faktury z e-mailu do fronty", "samo", "každou hodinu", "funkce faktury-posta", ""],
   ["banka", "Nahrání výpisu", "rucne", "kancelář", "ParovaniPlateb.jsx", "Banka není napojená přímo.", "Nahrávat výpis pravidelně."],
   ["ekonomika", "Založení zakázky s číslem po podpisu smlouvy", "samo", "při posunu ze Smlouvy", "zajistitZakazku v Prubeh.jsx", ""],
   ["ekonomika", "Náklady z docházky, jízd a výdeje ze skladu", "samo", "do hodiny, sklad hned", "contract_cost_entries", ""],
-  ["ekonomika", "Náklady z přijatých faktur", "rucne", "po přiřazení dokladu", "invoice_queue", "Nepřiřazené a nenačtené faktury v nákladech chybí, zisk zakázky pak vypadá vyšší.", "Obnovit načítání faktur a přiřazovat doklady průběžně."],
+  ["ekonomika", "Náklady z přijatých faktur", "rucne", "po přiřazení dokladu", "invoice_queue", "Nepřiřazené faktury v nákladech chybí, zisk zakázky pak vypadá vyšší.", "Přiřazovat doklady průběžně."],
 ];
 
 // Odkud se pozná, kdy do bloku naposledy něco přišlo: [tabulka, co to je]
@@ -88,7 +88,7 @@ export const REAKCE = [
   { blok: "dochazka", kdyz: "Montér zapíše hodiny na zakázku", pak: [["ekonomika", "do hodiny přibude náklad na práci", "samo"], ["dochazka", "schválení dne", "rucne"]] },
   { blok: "gps", kdyz: "Stáhnou se trasy aut", pak: [["jizdy", "jízda se spojí se zakázkou podle místa a kalendáře", "samo"], ["ekonomika", "přibude náklad na dopravu", "samo"]] },
   { blok: "sklad", kdyz: "Vydá se materiál na zakázku", pak: [["ekonomika", "přibude náklad na materiál", "samo"], ["sklad", "sníží se zásoba na místě i celkem", "samo"], ["oznameni", "při nízké zásobě to připomene ranní souhrn", "samo"]] },
-  { blok: "doklady", kdyz: "Přijde faktura od dodavatele", pak: [["fronta", "načtení z e-mailu", "stoji"], ["fronta", "vyfocený doklad se uloží do fronty", "castecne"], ["ekonomika", "po ručním přiřazení přibude náklad", "samo"]] },
+  { blok: "doklady", kdyz: "Přijde faktura od dodavatele", pak: [["fronta", "načtení z e-mailu do hodiny", "samo"], ["fronta", "vyfocený doklad se uloží do fronty", "castecne"], ["ekonomika", "po ručním přiřazení přibude náklad", "samo"]] },
   { blok: "banka", kdyz: "Nahraje se výpis z banky", pak: [["faktury", "nabídnou se shody, člověk potvrdí", "castecne"], ["prubeh", "odškrtnutí zaplacené zálohy", "rucne"]] },
   { blok: "faktury", kdyz: "Vystaví se faktura z platebního kalendáře", pak: [["prubeh", "odškrtne se úkol o vystavení faktury", "samo"], ["prubeh", "odškrtnutí zaplacení", "rucne"]] },
   { blok: "faktury", kdyz: "Faktura je po splatnosti", pak: [["oznameni", "objeví se v ranním souhrnu", "samo"], ["faktury", "připraví se upomínka", "castecne"], ["prehledy", "počítá se do dlužných peněz", "samo"]] },

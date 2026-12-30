@@ -67,9 +67,14 @@ Deno.serve(async (req: Request) => {
     if (error) return json({ error: "queue_lookup_failed", detail: error.message }, 500);
     const ids = (fronta ?? []).map((f) => f.id);
     const sRadky = new Set<number>();
+    // PostgREST vrací nejvýš 1000 řádků na dotaz → stránkovat, jinak se hotové doklady tváří jako bez řádků
     for (let i = 0; i < ids.length; i += 200) {
-      const { data } = await db.from("invoice_queue_items").select("invoice_queue_id").in("invoice_queue_id", ids.slice(i, i + 200));
-      (data ?? []).forEach((r) => sRadky.add(r.invoice_queue_id));
+      for (let a = 0; ; a += 1000) {
+        const { data, error: eI } = await db.from("invoice_queue_items").select("invoice_queue_id").in("invoice_queue_id", ids.slice(i, i + 200)).order("id").range(a, a + 999);
+        if (eI) return json({ error: "items_lookup_failed", detail: eI.message }, 500);
+        (data ?? []).forEach((r) => sRadky.add(r.invoice_queue_id));
+        if ((data ?? []).length < 1000) break;
+      }
     }
     const bez = (fronta ?? []).filter((f) => !sRadky.has(f.id) && !String(f.note ?? "").includes(ZNACKA));
     const vyber = bez.slice(0, limit);
@@ -101,7 +106,7 @@ Deno.serve(async (req: Request) => {
 
     // stejné navržení zakázky jako faktury-prijem: podle „Vaše objednávka“
     const { data: zakazky } = await db.from("contracts").select("id, name, code");
-    const { data: doklad } = await db.from("invoice_queue").select("source, navrh_cil, note, supplier_name, supplier_ico, invoice_number, variable_symbol, issue_date, due_date, total_amount, currency").eq("id", id).maybeSingle();
+    const { data: doklad } = await db.from("invoice_queue").select("source, email_uid, navrh_cil, note, supplier_name, supplier_ico, invoice_number, variable_symbol, issue_date, due_date, total_amount, currency").eq("id", id).maybeSingle();
     const navrhZ = String(doklad?.navrh_cil ?? "").startsWith("z:") ? Number(String(doklad?.navrh_cil).slice(2)) : null;
     const najdi = (ref: string) => {
       const r = ref.toLowerCase();
@@ -134,15 +139,23 @@ Deno.serve(async (req: Request) => {
     const zmeny: Record<string, unknown> = {};
     const prazdne = (v: unknown) => v == null || String(v).trim() === "";
     const datum = (v: unknown) => /^\d{4}-\d{2}-\d{2}$/.test(String(v ?? "")) ? String(v) : null;
-    if (h.supplier_name && prazdne(doklad?.supplier_name)) zmeny.supplier_name = String(h.supplier_name).slice(0, 200);
+    // z Pošty (faktury-posta) je dodavatel a datum jen podle e-mailu, doklad je přesnější
+    const predbezna = String(doklad?.email_uid ?? "").startsWith("posta:") && doklad?.total_amount == null;
+    if (h.supplier_name && (predbezna || prazdne(doklad?.supplier_name))) zmeny.supplier_name = String(h.supplier_name).slice(0, 200);
     if (h.supplier_ico && prazdne(doklad?.supplier_ico)) zmeny.supplier_ico = String(h.supplier_ico).replace(/\s/g, "").slice(0, 20);
     if (h.invoice_number && prazdne(doklad?.invoice_number)) zmeny.invoice_number = String(h.invoice_number).slice(0, 60);
     if (h.variable_symbol && prazdne(doklad?.variable_symbol)) zmeny.variable_symbol = String(h.variable_symbol).replace(/\D/g, "").slice(0, 20) || null;
-    if (datum(h.issue_date) && (prazdne(doklad?.issue_date) || doklad?.source === "foto")) zmeny.issue_date = datum(h.issue_date);
+    if (datum(h.issue_date) && (prazdne(doklad?.issue_date) || predbezna || doklad?.source === "foto")) zmeny.issue_date = datum(h.issue_date);
     if (datum(h.due_date) && prazdne(doklad?.due_date)) zmeny.due_date = datum(h.due_date);
     if (cislo(h.total_amount) != null && doklad?.total_amount == null) zmeny.total_amount = cislo(h.total_amount);
     if (h.currency && prazdne(doklad?.currency)) zmeny.currency = String(h.currency).slice(0, 3).toUpperCase();
-    const poznamka = [doklad?.note, `[řádky doplnil agent ${new Date().toISOString().slice(0, 10)}]`].filter(Boolean).join(" ");
+    // stejné číslo faktury už ve frontě je → upozornit, ať se náklad nezapíše dvakrát
+    let dvojnik: number | null = null;
+    if (predbezna && zmeny.invoice_number) {
+      const { data: d2 } = await db.from("invoice_queue").select("id").eq("direction", "prijata").eq("invoice_number", zmeny.invoice_number).neq("id", id).neq("status", "zamitnuta").limit(1);
+      dvojnik = d2?.[0]?.id ?? null;
+    }
+    const poznamka = [doklad?.note, dvojnik ? `[POZOR: stejné číslo faktury už má doklad č. ${dvojnik}]` : "", `[řádky doplnil agent ${new Date().toISOString().slice(0, 10)}]`].filter(Boolean).join(" ");
     await db.from("invoice_queue").update({ ...zmeny, note: poznamka, updated_at: new Date().toISOString() }).eq("id", id);
     return json({ ok: true, vlozeno: radky.length, hlavicka: Object.keys(zmeny) });
   }
