@@ -1,6 +1,6 @@
 // ─── Chod aplikace: interaktivní diagram ─────────────────────────────────────
-// Dva pohledy: „Cesta zakázky“ (kroky podle typu, jde projít jeden po druhém)
-// a „Propojení aplikace“ (co odkud kam teče). Jen čte, nic neukládá.
+// Pro zaměstnance: „Moje práce“ a „Cesta zakázky“. Pro vývoj (jen administrátor):
+// „Automatizace“ a „Reakce bloků“. Jen čte, nic neukládá.
 // Popisy a vazby jsou v chodAplikace.js, fáze a úkoly v prubehFaze.js.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./supabase.js";
@@ -8,6 +8,8 @@ import { barvy, nadpis, tlacitko, tlacitkoObrys } from "./ui.js";
 import { FAZE, NASTAVENI_KEY, SEKCE, TYPY, normalizujTyp, nazevFaze, pouzijNastaveni, pravidlo, sekceById, ukolyPro } from "./prubehFaze.js";
 import { aktivni, soubezne, stavOddeleni } from "./oddeleniZakazky.js";
 import { pravidlaPosunu } from "./chodPravidla.js";
+import { Automatizace, CSS_POHLEDY, MojePrace, ReakceBloku } from "./ChodPohledy.jsx";
+import { stavBloku } from "./chodVyvoj.js";
 import { KROKY, SLOUPCE, UZLY, VAZBY, uzelById } from "./chodAplikace.js";
 
 const dnySlovy = (n) => `${n} ${n === 1 ? "den" : n < 5 ? "dny" : "dní"}`;
@@ -49,6 +51,7 @@ const CSS = `
 .ch-uzly{flex:1;display:flex;flex-direction:column;justify-content:space-around;gap:9px}
 .ch-sloupec h2{margin:0;min-height:34px;font-size:12.5px;font-weight:700;color:${barvy.textMekky}}
 .ch-uzel{display:flex;align-items:center;gap:8px;width:100%;min-height:44px;text-align:left;background:#fff;border:1.5px solid #B8C0C9;border-radius:8px;padding:7px 9px;cursor:pointer;font-size:13px;font-weight:600;color:${barvy.text}}
+.ch-uzel small{display:block;font-weight:500;font-size:11.5px;line-height:1.3}
 .ch-uzel i{font-size:17px;color:${barvy.primarni};flex:none}
 .ch-uzel.hlavni{background:#E8EFF5;border-color:${barvy.primarni};min-height:62px}
 .ch-uzel.mimo{color:#6B7280;border-color:#DDE1E6;background:#FAFBFC}
@@ -189,8 +192,8 @@ function CestaZakazky({ zakazky, menu, onSekce, onZakazka, maPrubeh }) {
   );
 }
 
-function Propojeni({ menu, onSekce }) {
-  const [vybrany, setVybrany] = useState("prubeh");
+function Propojeni({ menu, onSekce, vychozi }) {
+  const [vybrany, setVybrany] = useState(vychozi);
   const sit = useRef(null), detail = useRef(null);
   const [cary, setCary] = useState([]);
   const u = uzelById[vybrany];
@@ -239,21 +242,24 @@ function Propojeni({ menu, onSekce }) {
               {UZLY.filter((x) => x.s === s).map((x) => (
                 <button key={x.id} type="button" data-uzel={x.id} aria-pressed={x.id === vybrany} onClick={() => vyber(x.id)}
                   className={`ch-uzel${x.hlavni ? " hlavni" : ""}${sousedi.has(x.id) ? " soused" : x.id !== vybrany ? " mimo" : ""}`}>
-                  <i className={`ti ${x.ikona}`} aria-hidden="true"></i><span>{x.nazev}</span>
+                  <i className={`ti ${x.ikona}`} aria-hidden="true"></i><span>{x.nazev}<small className={`ch-b-${stavBloku(x.id).id}`}>{stavBloku(x.id).text}</small></span>
                 </button>
               ))}
               </div>
             </div>
           ))}
         </div>
-        <p style={{ fontSize: 13, color: barvy.textMekky, margin: "10px 0 0" }}>Klepni na políčko a zvýrazní se, odkud do něj údaje přicházejí a kam jdou dál. <span className="ch-cary">Pohyblivá čára znamená, že to aplikace dělá sama.</span></p>
+        <p style={{ fontSize: 13, color: barvy.textMekky, margin: "10px 0 0" }}>Klepni na blok a uvidíš, co je v něm nastavené automaticky, co stojí a proč, a jak na sebe bloky reagují. <span className="ch-cary">Pohyblivá čára znamená, že to aplikace dělá sama.</span></p>
       </div>
       <aside className="ch-detail" ref={detail} aria-live="polite">
         <h2>{u.nazev}</h2>
         <div>{u.popis}</div>
         {u.kdy && <div style={{ marginTop: 6 }}><b>Samo:</b> {u.kdy}</div>}
-        {seznam("Přichází sem z", dovnitr, 0)}
-        {seznam("Jde dál do", ven, 1)}
+        <ReakceBloku blok={vybrany} onVyber={vyber} />
+        <details><summary>Všechna propojení bloku ({dovnitr.length + ven.length})</summary>
+          {seznam("Přichází sem z", dovnitr, 0)}
+          {seznam("Jde dál do", ven, 1)}
+        </details>
         <Odkazy sekce={u.nav ? [u.nav] : []} menu={menu} onSekce={onSekce} />
       </aside>
     </div>
@@ -261,15 +267,17 @@ function Propojeni({ menu, onSekce }) {
 }
 
 // menu = položky, které přihlášený vidí; odkaz na jinou sekci se neukáže.
-export default function ChodAplikace({ menu, onSekce, onZakazka }) {
-  const [pohled, setPohled] = useState("cesta");
+export default function ChodAplikace({ menu, onSekce, onZakazka, vyvoj = false }) {
+  const [pohled, setPohled] = useState("prace");
+  const [blok, setBlok] = useState("fronta"); // vybraný blok v mapě pro vývoj
+  const maPrubeh = menu.some((n) => n.id === "prubeh");
   const [zakazky, setZakazky] = useState([]);
   const [chyba, setChyba] = useState(false);
   useEffect(() => {
     let zruseno = false;
     Promise.all([
       supabase.from("app_settings").select("value").eq("key", NASTAVENI_KEY).maybeSingle(),
-      supabase.from("zakazky_prubeh").select("*").eq("stav", "otevrena"),
+      maPrubeh ? supabase.from("zakazky_prubeh").select("*").eq("stav", "otevrena") : { data: [] },
     ]).then(([nast, z]) => {
       if (zruseno) return;
       if (!nast.error) pouzijNastaveni(nast.data?.value || null);
@@ -277,21 +285,27 @@ export default function ChodAplikace({ menu, onSekce, onZakazka }) {
       setZakazky(z.data || []);
     }, () => { if (!zruseno) setChyba(true); });
     return () => { zruseno = true; };
-  }, []);
+  }, [maPrubeh]);
+  const proVyvoj = pohled === "automaty" || pohled === "reakce";
+  const volba = (id, text) => <button type="button" className="ch-volba" aria-pressed={pohled === id} onClick={() => setPohled(id)}>{text}</button>;
   return (
     <div className="ch">
-      <style>{CSS}</style>
+      <style>{CSS + CSS_POHLEDY}</style>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 14 }}>
         <h1 style={nadpis}>Chod aplikace</h1>
-        <div className="ch-volby" role="group" aria-label="Pohled">
-          <button type="button" className="ch-volba" aria-pressed={pohled === "cesta"} onClick={() => setPohled("cesta")}>Cesta zakázky</button>
-          <button type="button" className="ch-volba" aria-pressed={pohled === "propojeni"} onClick={() => setPohled("propojeni")}>Propojení aplikace</button>
-        </div>
+        {vyvoj && <div className="ch-volby" role="group" aria-label="Pro koho">
+          <button type="button" className="ch-volba" aria-pressed={!proVyvoj} onClick={() => setPohled("prace")}>Pro zaměstnance</button>
+          <button type="button" className="ch-volba" aria-pressed={proVyvoj} onClick={() => setPohled("automaty")}>Pro vývoj</button>
+        </div>}
+      </div>
+      <div className="ch-volby ch-zalozky" role="group" aria-label="Pohled">
+        {proVyvoj ? <>{volba("automaty", "Co je automatické")}{volba("reakce", "Mapa bloků")}</> : <>{volba("prace", "Moje práce")}{volba("cesta", "Cesta zakázky")}</>}
       </div>
       {chyba && <div role="alert" style={{ color: barvy.chyba, fontSize: 13, marginBottom: 10 }}>Počty zakázek se nepodařilo načíst. Diagram funguje i bez nich.</div>}
-      {pohled === "cesta"
-        ? <CestaZakazky zakazky={zakazky} menu={menu} onSekce={onSekce} onZakazka={onZakazka} maPrubeh={menu.some((n) => n.id === "prubeh")} />
-        : <Propojeni menu={menu} onSekce={onSekce} />}
+      {pohled === "prace" && <MojePrace menu={menu} onSekce={onSekce} vychozi={maPrubeh ? "ob" : "re"} />}
+      {pohled === "cesta" && <CestaZakazky zakazky={zakazky} menu={menu} onSekce={onSekce} onZakazka={onZakazka} maPrubeh={maPrubeh} />}
+      {vyvoj && pohled === "automaty" && <Automatizace onBlok={(id) => { setBlok(id); setPohled("reakce"); }} />}
+      {vyvoj && pohled === "reakce" && <Propojeni menu={menu} onSekce={onSekce} vychozi={blok} />}
     </div>
   );
 }

@@ -55,7 +55,7 @@ export function pravidlaPosunu(kroky, f, typ) {
       if (pravidlo(c, typ) === "o") poPosunu.push(`Zeptá se, jestli je krok ${n(c)} u této zakázky potřeba. Když ne, přeskočí ho.`);
     }
     poPosunu.push(`Nastaví termín podle běžné doby: ${cile.map((c) => `${n(c)} ${c.dny} ${c.dny === 1 ? "den" : c.dny < 5 ? "dny" : "dní"}`).join(", ")}.`);
-    poPosunu.push(`Pošle oznámení tomu, kdo je na řadě (${texty(cile.map((c) => sekceById[c.sekce].nazev.split(" · ")[0])).join(", ")}), pokud to není ten, kdo zakázku posunul.`);
+    poPosunu.push(`Pošle oznámení tomu, kdo je na řadě (${texty(cile.map((c) => sekceById[c.sekce].nazev.split(" · ")[0])).join(", ")}), pokud je u zakázky určený a není to ten, kdo ji posunul.`);
   }
   poPosunu.push("Posun zapíše do historie zakázky.");
 

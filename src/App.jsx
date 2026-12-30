@@ -1208,8 +1208,10 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
   // Kdo vidí Průběh zakázek, vidí i pohledy oddělení (Obchod, Back office, Realizace).
   // Technické kontroly FVE (zakázky TKF) vidí taky každý, kdo vidí Průběh.
   // Elektrárny (denní kontrola FVE) jen admin, stejně jako pravidla tabulky fve_elektrarny.
-  const sPohledy = sPostouZaklad.includes("prubeh") ? [...new Set([...sPostouZaklad, "obchod", "backoffice", "realizace", "tkf", "chod"])] : sPostouZaklad;
-  const sPostou = currentUser.role === "admin" ? [...new Set([...sPohledy, "elektrarny"])] : sPohledy;
+  const sPohledy = sPostouZaklad.includes("prubeh") ? [...new Set([...sPostouZaklad, "obchod", "backoffice", "realizace", "tkf"])] : sPostouZaklad;
+  // Diagram chodu (návod, co kdo dělá) vidí každý; pohled pro vývoj v něm jen admin.
+  const sChodem = sPohledy.length ? [...new Set([...sPohledy, "chod"])] : sPohledy;
+  const sPostou = currentUser.role === "admin" ? [...new Set([...sChodem, "elektrarny"])] : sChodem;
   const visibleNav = NAV.filter(n => !n.skryte && sPostou.includes(n.id));
   // Odkaz přímo na sekci otevřeme jen tomu, kdo ji má v menu.
   const odkazPovolen = !!odkazNaSekci && visibleNav.some(n => n.id === odkazNaSekci);
@@ -1828,7 +1830,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
           </div>
         )}
 
-        {tab === "chod" && sPostou.includes("chod") && <ChodAplikace menu={visibleNav} onSekce={setTab} onZakazka={(id) => { setPrubehInitialId(id); setTab("prubeh"); }} />}
+        {tab === "chod" && sPostou.includes("chod") && <ChodAplikace vyvoj={currentUser.role === "admin"} menu={visibleNav} onSekce={setTab} onZakazka={(id) => { setPrubehInitialId(id); setTab("prubeh"); }} />}
 
         {tab === "reports" && <Reports
           customers={customers} deals={deals} invoices={invoices}
