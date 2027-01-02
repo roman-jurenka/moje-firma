@@ -817,6 +817,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
     if (window.history.state?.appTab) window.history.back();
     else krokZpet();
   };
+  const [navrh3dId, setNavrh3dId] = useState(null); // 3D návrh otevřený z Výměry střechy
   const [odkazNaSekci, setOdkazNaSekci] = useState(null); // ?otevrit=invoices — sekce z odkazu
   const [postaOtevrit, setPostaOtevrit] = useState(null); // {id} — otevřít zprávu v Poště (z oznámení), {slozka} — otevřít složku
   useEffect(() => { if (tab !== "posta") setPostaOtevrit(null); }, [tab]);
@@ -1683,7 +1684,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
               employees={zamestnanci} setAttendance={setAttendance} todayRecord={todayRecord} onPrichod={checkin}
               onOtevritPrubeh={allowedTabs.includes("prubeh") ? (id) => { setPrubehInitialId(id); setTab("prubeh"); } : null} /> : <MujDen currentUser={currentUser} employees={zamestnanci} attendance={attendance} setAttendance={setAttendance} todayRecord={todayRecord} onPrichod={checkin} setTab={setTab}
             tasks={tasks} onToggleTask={toggleTaskGlobal} onOtevritPrubeh={allowedTabs.includes("prubeh") ? (id) => { setPrubehInitialId(id); setTab("prubeh"); } : null} />)}
-            {["ob", "bo", "re"].includes(v) && <Prubeh onOtevritKartu={sPostou.includes("obchod") ? otevritKartu : null} posta={sPostou.includes("posta") ? postaAkce : null}
+            {["ob", "bo", "re"].includes(v) && <Prubeh onOtevrit3D={allowedTabs.includes("navrh3d") ? (id) => { setNavrh3dId(id); setTab("navrh3d"); } : null} onOtevritKartu={sPostou.includes("obchod") ? otevritKartu : null} posta={sPostou.includes("posta") ? postaAkce : null}
               key={"domov-" + v} pohled={v} domov={v === "ob" || v === "bo"}
               customers={customers} employees={zamestnanci} currentUser={currentUser}
               tasks={tasks} setTasks={setTasks} calendarEvents={calendarEvents} setCalendarEvents={setCalendarEvents}
@@ -1799,7 +1800,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
 
         {tab === "uctenky" && <ReceiptsModule currentUser={currentUser} contracts={contracts || []} customers={customers} />}
 
-        {tab === "navrh3d" && allowedTabs.includes("navrh3d") && <Navrh3D currentUser={currentUser} />}
+        {tab === "navrh3d" && allowedTabs.includes("navrh3d") && <Navrh3D currentUser={currentUser} otevritId={navrh3dId} onOtevreno={() => setNavrh3dId(null)} />}
         {tab === "posta" && sPostou.includes("posta") && <Posta key={postaOtevrit?.id || postaOtevrit?.komu || "posta"} customers={customers} currentUser={currentUser} otevritId={postaOtevrit?.id || null} slozkaStart={postaOtevrit?.slozka} novyKomu={postaOtevrit?.komu || null} />}
         {tab === "tkf" && sPostou.includes("tkf") && <TechnickeKontroly customers={customers} contracts={contracts} currentUser={currentUser}
           onZakazkaZalozena={(k) => setContracts(prev => [k, ...prev])} onOtevritPrubeh={(id) => { setPrubehInitialId(id); setTab("prubeh"); }} />}
@@ -1940,7 +1941,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
         )}
 
         {/* ── PRŮBĚH ZAKÁZEK (Obchod → Back office → Realizace) ── */}
-        {tab === "prubeh" && <Prubeh onOtevritKartu={sPostou.includes("obchod") ? otevritKartu : null} posta={sPostou.includes("posta") ? postaAkce : null}
+        {tab === "prubeh" && <Prubeh onOtevrit3D={allowedTabs.includes("navrh3d") ? (id) => { setNavrh3dId(id); setTab("navrh3d"); } : null} onOtevritKartu={sPostou.includes("obchod") ? otevritKartu : null} posta={sPostou.includes("posta") ? postaAkce : null}
           customers={customers} employees={zamestnanci} currentUser={currentUser}
           tasks={tasks} setTasks={setTasks} calendarEvents={calendarEvents} setCalendarEvents={setCalendarEvents}
           dealMsgs={dealMsgs} setDealMsgs={setDealMsgs} contractMsgs={contractMsgs} setContractMsgs={setContractMsgs}
@@ -1954,7 +1955,7 @@ function MainApp({ currentUser, setCurrentUser, onLogout }) {
         />}
 
         {/* ── OBCHOD / BACK OFFICE / REALIZACE (pohledy oddělení nad Průběhem) ── */}
-        {["obchod", "backoffice", "realizace"].includes(tab) && sPostou.includes(tab) && <Prubeh onOtevritKartu={sPostou.includes("obchod") ? otevritKartu : null} posta={sPostou.includes("posta") ? postaAkce : null}
+        {["obchod", "backoffice", "realizace"].includes(tab) && sPostou.includes(tab) && <Prubeh onOtevrit3D={allowedTabs.includes("navrh3d") ? (id) => { setNavrh3dId(id); setTab("navrh3d"); } : null} onOtevritKartu={sPostou.includes("obchod") ? otevritKartu : null} posta={sPostou.includes("posta") ? postaAkce : null}
           key={tab} pohled={{ obchod: "ob", backoffice: "bo", realizace: "re" }[tab]}
           customers={customers} employees={zamestnanci} currentUser={currentUser}
           tasks={tasks} setTasks={setTasks} calendarEvents={calendarEvents} setCalendarEvents={setCalendarEvents}

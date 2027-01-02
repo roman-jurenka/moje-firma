@@ -5,4 +5,4 @@ Statická PWA pro iPhone: zadávání pokynů a poznámek do `eiva_inbox`, kalen
 (edge funkce `prihlaseni`).
 
 Nasazení: samostatný Vercel projekt **eiva-inbox** (bez buildu, framework „Other“) — nahrát
-tyto čtyři soubory. Tato složka je jen záloha a historie, FirmaCRM ji nepoužívá.
+obsah této složky. Tato složka je jen záloha a historie, FirmaCRM ji nepoužívá.

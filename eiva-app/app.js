@@ -1,4 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+import { udajeZFotky } from './vymeraUdaje.js';
 
 const sb = createClient('https://rbnqulgmywtvuryabzjc.supabase.co', 'sb_publishable_KIhJk4oqQKCguH1rVgC49g_M9P0lZfg', {
   auth: { persistSession: true, autoRefreshToken: true }
@@ -29,7 +30,7 @@ const icon = {
 };
 
 const MAX_FOTEK = 50;
-const st = { view: 'dnes', dnes: { akce: [], ukoly: [] }, rozbal: {}, typ: 'pokyn', projekt: null, text: '', fotky: [], filter: 'vse', rows: [], detail: null, busy: false, user: null,
+const st = { view: 'dnes', dnes: { akce: [], ukoly: [] }, rozbal: {}, typ: 'pokyn', projekt: null, text: '', fotky: [], strecha: null, strechaZak: '', zakazky: null, filter: 'vse', rows: [], detail: null, busy: false, user: null,
   akce: [], ukolyTyden: [], tyden: 0, oblastF: 'vse', kdoF: 'vse', formAkce: null, ukoly: [], lide: [], ukolF: 'otevrene', formUkol: null };
 
 function toast(msg) {
@@ -45,6 +46,36 @@ async function zmensit(file) {
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
     return await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.82));
   } catch { return file; }
+}
+
+// ── Výměra střechy ── údaje z DJI fotky se musí přečíst z PŮVODNÍHO souboru, zmenšením zmizí.
+// Stejné čtení jako v ProudOS (src/vymeraStrechy.js, sem se kopíruje jako vymeraUdaje.js).
+const chceStrechu = () => st.fotky.length > 0 && (st.strecha ?? /(výměr|vymer|spočít|spočti|zaměř|změř)\S*\s+(\S+\s+)?střech/i.test(st.text));
+function ukazStrechu() {
+  const on = chceStrechu(); const b = app.querySelector('[data-a="strecha"]'); const d = document.getElementById('strechaBox');
+  if (b) { b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); } if (d) d.style.display = on ? '' : 'none';
+}
+async function nactiZakazky() {
+  const { data } = await sb.from('zakazky_prubeh').select('id, nazev').eq('stav', 'otevrena').order('nazev');
+  st.zakazky = data || [];
+}
+async function zalozVymeru(inboxId, text) {
+  // z víc fotek se bere ta nejvíc kolmo shora s uloženou výškou letu
+  const f = [...st.fotky].sort((a, b) => (b.meta?.vyskaLetu ? 1 : 0) - (a.meta?.vyskaLetu ? 1 : 0) || (a.meta?.naklon ?? 0) - (b.meta?.naklon ?? 0))[0];
+  const velka = await prekresli(f.puvodni, 2400, 0.82); const nahled = await prekresli(f.puvodni, 1280, 0.7);
+  const cesta = `vymery/eiva/${crypto.randomUUID()}.jpg`;
+  const up = await sb.storage.from('zakazky-fotky').upload(cesta, velka.blob, { contentType: 'image/jpeg' });
+  if (up.error) return up.error;
+  const { data, error } = await sb.from('vymery_strech').insert({ prubeh_id: Number(st.strechaZak) || null, eiva_inbox_id: inboxId, poznamka: text || null, fotka_cesta: cesta, nahled: nahled.base64,
+    meta: { ...f.meta, sirka: velka.sirka, vyska: velka.vyska }, zadal: st.lide.find((l) => l.id === st.mojeId)?.name || null }).select('id').single();
+  if (error) return error;
+  return (await sb.from('eiva_inbox').update({ navrh_akce: { akce: 'vymera_strechy', vymera_id: data.id } }).eq('id', inboxId)).error;
+}
+async function prekresli(file, max, kvalita) {
+  const bmp = await createImageBitmap(file); const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return { sirka: bmp.width, vyska: bmp.height, blob: await new Promise((r) => c.toBlob(r, 'image/jpeg', kvalita)), base64: c.toDataURL('image/jpeg', kvalita).split(',')[1] };
 }
 
 async function nacti() {
@@ -115,7 +146,7 @@ function render() {
   const telo = { dnes: dnesHtml, zadat: zadatHtml, prehled: prehledHtml, kalendar: kalendarHtml, ukoly: ukolyHtml }[st.view]();
   app.innerHTML = head + telo + nav;
   const ta = document.getElementById('text');
-  if (ta) ta.addEventListener('input', (e) => { st.text = e.target.value; });
+  if (ta) ta.addEventListener('input', (e) => { st.text = e.target.value; ukazStrechu(); });
 }
 
 function dnesHtml() {
@@ -204,6 +235,9 @@ function zadatHtml() {
     ${st.fotky.length ? `<div class="fgrid">${st.fotky.map((f, i) => `<div class="fbox"><img src="${f.url}" alt="Fotka ${i + 1}"><button data-bezfoto="${i}" aria-label="Odebrat fotku ${i + 1}">×</button></div>`).join('')}</div>
       <div class="hint">${st.fotky.length} ${st.fotky.length === 1 ? 'fotka' : st.fotky.length < 5 ? 'fotky' : 'fotek'} z max. ${MAX_FOTEK}</div>` : ''}
     ${st.fotky.length < MAX_FOTEK ? `<label class="photo">${icon.cam} ${st.fotky.length ? 'Přidat další fotky' : 'Přidat fotky (až ' + MAX_FOTEK + ')'}<input type="file" accept="image/*" id="foto" multiple hidden></label>` : ''}
+    ${st.fotky.length ? `<button class="chip ${chceStrechu() ? 'on' : ''}" data-a="strecha" aria-pressed="${chceStrechu()}">Spočítat střechu z fotky</button>` : ''}
+    ${st.fotky.length ? `<div class="field" id="strechaBox" ${chceStrechu() ? '' : 'style="display:none"'}><label for="strechaZak">Zakázka</label><select class="sel" id="strechaZak"><option value="">Najdi podle textu</option>${(st.zakazky || []).map((z) => `<option value="${z.id}" ${String(z.id) === st.strechaZak ? 'selected' : ''}>${esc(z.nazev)}</option>`).join('')}</select>
+      <div class="hint">${st.fotky.some((f) => f.meta?.vyskaLetu) ? 'Výška letu je ve fotce uložená.' : 'Ve fotce chybí výška letu. Přilož původní soubor z dronu přes Soubory, jinak to bude jen odhad.'}</div></div>` : ''}
     <button class="primary" data-a="odeslat" ${st.busy ? 'disabled' : ''}>${st.busy ? (st.prubeh || 'Ukládám…') : 'Odeslat do inboxu'}</button>
   </main>`;
 }
@@ -410,11 +444,13 @@ async function zmenStav(patch, zprava) {
 }
 
 app.addEventListener('change', async (e) => {
+  if (e.target.id === 'strechaZak') { st.strechaZak = e.target.value; return; }
   if (e.target.id === 'foto' && e.target.files.length) {
     const vybrane = [...e.target.files]; const volno = MAX_FOTEK - st.fotky.length;
     if (vybrane.length > volno) toast(`Najednou jde max. ${MAX_FOTEK} fotek – beru prvních ${volno}.`);
     if (vybrane.length > 3) toast(`Připravuji ${Math.min(vybrane.length, volno)} fotek…`);
-    for (const f of vybrane.slice(0, volno)) { const blob = await zmensit(f); st.fotky.push({ blob, url: URL.createObjectURL(blob) }); }
+    for (const f of vybrane.slice(0, volno)) { const meta = udajeZFotky(await f.slice(0, 1000000).arrayBuffer()); const blob = await zmensit(f); st.fotky.push({ blob, meta, puvodni: f, url: URL.createObjectURL(blob) }); }
+    if (!st.zakazky) await nactiZakazky();
     render();
   }
 });
@@ -422,6 +458,7 @@ app.addEventListener('change', async (e) => {
 app.addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b) return;
   const a = b.dataset.a;
+  if (a === 'strecha') { st.strecha = !chceStrechu(); return ukazStrechu(); }
   if (b.dataset.typ) { st.typ = b.dataset.typ; return render(); }
   if (b.dataset.proj !== undefined) { st.projekt = b.dataset.proj || null; return render(); }
   if (b.dataset.f) { st.filter = b.dataset.f; return render(); }
@@ -467,16 +504,28 @@ app.addEventListener('click', async (e) => {
       const btn = app.querySelector('[data-a="odeslat"]'); if (btn) btn.textContent = st.prubeh; } };
     await Promise.all([pracovnik(), pracovnik(), pracovnik()]);
     if (chyba) { st.busy = false; st.prubeh = null; render(); return toast(`Nahrálo se ${hotovo} z ${st.fotky.length} fotek, zbytek ne: ${chyba.message}. Zkus odeslat znovu.`); }
-    const { error } = await sb.from('eiva_inbox').insert({ obsah: text || '(jen fotky)', typ: st.typ, projekt: st.projekt, foto_url: cesty[0] || null,
-      fotky: cesty.map((path) => ({ path })), zdroj: cesty.length ? 'foto' : 'text' });
+    const strecha = chceStrechu();
+    // výměru střechy zpracuje její vlastní úloha, proto záznam nejde do běžné fronty (stav 'nový')
+    const { data: novy, error } = await sb.from('eiva_inbox').insert({ obsah: text || '(jen fotky)', typ: st.typ, projekt: st.projekt, foto_url: cesty[0] || null,
+      fotky: cesty.map((path) => ({ path })), zdroj: cesty.length ? 'foto' : 'text',
+      ...(strecha ? { stav: 'hotovo', zpracovano: true, zpracovano_kdy: new Date().toISOString(), odpoved_eivy: 'Předáno k výpočtu střechy. Výsledek najdeš u zakázky v záložce Výměra střechy.' } : {}) }).select('id').single();
+    let chybaStrechy = null;
+    if (!error && strecha) { try { chybaStrechy = await zalozVymeru(novy.id, text); } catch (x) { chybaStrechy = x; }
+      if (chybaStrechy) await sb.from('eiva_inbox').update({ stav: 'nový', zpracovano: false, zpracovano_kdy: null, odpoved_eivy: null }).eq('id', novy.id); }
     st.busy = false; st.prubeh = null;
     if (error) { render(); return toast('Neuloženo: ' + error.message); }
-    st.fotky.forEach((f) => URL.revokeObjectURL(f.url)); st.text = ''; st.fotky = []; await nacti(); render(); toast('Uloženo do inboxu');
+    if (chybaStrechy) toast('Záznam je uložený, ale výpočet střechy se nezaložil: ' + chybaStrechy.message);
+    st.strecha = null; st.strechaZak = '';
+    st.fotky.forEach((f) => URL.revokeObjectURL(f.url)); st.text = ''; st.fotky = []; await nacti(); render(); if (!chybaStrechy) toast(strecha ? 'Uloženo, střecha se spočítá do hodiny' : 'Uloženo do inboxu');
   }
   const up = () => (document.getElementById('uprava')?.value || '').trim();
   if (a === 'schvalit') return zmenStav({ stav: 'schváleno', schvaleno_kdy: new Date().toISOString(), ...(up() ? { uprava: up() } : {}) }, 'Schváleno – zapíše se při dalším zpracování');
   if (a === 'vratit') { if (!up()) return toast('Napiš, co upravit.'); return zmenStav({ stav: 'vráceno', uprava: up() }, 'Vráceno Eivě'); }
   if (a === 'zamitnout') return zmenStav({ stav: 'zamítnuto' }, 'Zamítnuto');
+  if (a === 'doplnit' && st.detail.navrh_akce?.akce === 'vymera_strechy') { if (!up()) return toast('Napiš doplnění.');
+    const id = st.detail.navrh_akce.vymera_id; const obsah = st.detail.obsah + '\n\nDoplnění: ' + up();
+    const { error } = await sb.from('vymery_strech').update({ stav: 'ceka', otazka: null, poznamka: obsah }).eq('id', id); if (error) return toast('Chyba: ' + error.message);
+    return zmenStav({ stav: 'hotovo', obsah, odpoved_eivy: 'Doplněno, střecha se spočítá do hodiny.' }, 'Doplněno, střecha se spočítá do hodiny'); }
   if (a === 'doplnit') { if (!up()) return toast('Napiš doplnění.'); return zmenStav({ stav: 'nový', obsah: st.detail.obsah + '\n\nDoplnění: ' + up() }, 'Doplněno – čeká na zpracování'); }
 });
 

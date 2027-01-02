@@ -284,7 +284,7 @@ function RohyEditor({ foto, nazev, onUlozit, onZavrit }) {
 const maObsah = (n) => !!(Object.keys(n.fotky || {}).length || n.fve?.length || n.prekazky?.length || n.hromosvod?.vedeni?.length
   || n.hromosvod?.svody?.length || (n.nazev && n.nazev !== "Nový návrh") || n.zakaznik || n.contractId);
 
-export default function Navrh3D({ currentUser } = {}) {
+export default function Navrh3D({ currentUser, otevritId = null, onOtevreno } = {}) {
   const [navrhy, setNavrhy] = useState(nactiNavrhy);
   const [navrh, setNavrh] = useState(() => nactiNavrhy()[0] || vychoziNavrh());
   const [zalozka, setZalozka] = useState("rozmery");
@@ -1179,6 +1179,17 @@ export default function Navrh3D({ currentUser } = {}) {
     }
     if (mistni) setNavrh(mistni);
   };
+  // Otevření z Výměry střechy: vždy čerstvá verze z databáze.
+  useEffect(() => {
+    if (!otevritId) return;
+    nactiNavrh(otevritId).then((x) => {
+      historie.current = []; setVybrane(null);
+      const plny = { ...vychoziNavrh(), ...x };
+      posledniUlozeni.current = JSON.stringify({ ...plny, upraveno: null });
+      setNavrh(plny);
+    }).catch(() => window.alert("3D návrh se nepodařilo otevřít.")).finally(() => onOtevreno?.());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [otevritId]);
   const smazatNavrh = async () => {
     const vDb = cloudSeznam.some(x => x.id === navrh.id);
     if (!window.confirm(vDb ? `Smazat návrh „${navrh.nazev}“ pro všechny (z databáze i z tohoto zařízení)?` : `Smazat návrh „${navrh.nazev}“ z tohoto zařízení?`)) return;

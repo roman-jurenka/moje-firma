@@ -29,6 +29,7 @@ import { vykonKwp } from "./porovnaniNabidek.js";
 import DokumentyZakazky from "./DokumentyZakazky.jsx";
 import VyrobniCisla from "./VyrobniCisla.jsx";
 import PripominkyZakazky from "./PripominkyZakazky.jsx";
+import VymeraStrechy from "./VymeraStrechy.jsx";
 import { popisPripominek } from "./pripominky.js";
 import { vlozitUpravy, odstavceSablony } from "./upravySmlouvy.js";
 import KnihovnaTypu from "./KnihovnaTypu.jsx";
@@ -202,7 +203,7 @@ export default function Prubeh({
   tasks = [], setTasks, dealMsgs = [], setDealMsgs, contractMsgs = [], setContractMsgs,
   calendarEvents = [], setCalendarEvents,
   initialId, onClearInitial, onDealZalozen, onZakaznikZalozen, novaPoptavka, onNovaZobrazena,
-  pohled = null, onNacenit, onOtevritServis, domov = false, onPrejitNaLeady, onOtevritKartu, onPrejitNaOddeleni, posta = null,
+  pohled = null, onNacenit, onOtevritServis, domov = false, onPrejitNaLeady, onOtevritKartu, onPrejitNaOddeleni, posta = null, onOtevrit3D,
 }) {
   const ja = currentUser?.name || "";
   const [rows, setRows] = useState([]);
@@ -515,6 +516,7 @@ export default function Prubeh({
   const kartaPripominky = (zak) => (
     <PripominkyZakazky key={zak.id} z={zak} ja={ja} smiSchvalit={currentUser?.role === "admin"} smlouva={pripominkySmlouvy} onZmena={nacistPripominky} />
   );
+  const kartaVymera = (zak) => <VymeraStrechy key={zak.id} z={zak} ja={ja} onOtevrit3D={onOtevrit3D} />;
   const uloz = async (zak, patch, poznamka) => {
     const plny = { ...patch, updated_at: tedIso() };
     // Datum zápisu dalšího kroku — mění se jen s novým textem kroku
@@ -1316,6 +1318,7 @@ export default function Prubeh({
   const akcePohledu = {
     kontrakt: (id) => contractById(id),
     pripominky: { karta: kartaPripominky, zakazky: pripominky },
+    vymera: { karta: kartaVymera },
     poFakture: async (zak, text, hlaska) => { await pridatPoznamku(zak, text, true); ukazHlasku(hlaska); },
     novaPoptavka: () => setNova({ nazev: "", customer_id: "", typ: "", hodnota: "", obchodnik: ja, termin: "", adresa: "", zakRezim: null, zakHledat: "", novyZak: { name: "", phone: "", email: "", adresa: "" }, telefonZak: null, kontakt: { jmeno: "", telefon: "", vztah: "" } }),
     ...(onPrejitNaLeady ? { prejitNaLeady: onPrejitNaLeady } : {}),
@@ -3940,6 +3943,7 @@ export default function Prubeh({
           onNahrano={(row) => setFotkyZ((m) => ({ ...m, [z.id]: [row, ...(m[z.id] || [])] }))} /></div>,
       }] : []),
       { id: "pripominky", label: "Připomínky", hodnota: popisPripominek(pripominky.filter((p) => p.prubeh_id === z.id)), upozorneni: pripominky.some((p) => p.prubeh_id === z.id && ["ke_schvaleni", "doplnit"].includes(p.stav)), karta: kartaPripominky(z) },
+      { id: "vymera", label: "Výměra střechy", hodnota: "fotka z dronu, počet panelů, 3D návrh", karta: kartaVymera(z) },
       { id: "sn", label: "Výrobní čísla", hodnota: "SN zařízení, faktura, záruka, dokumenty", karta: <div style={{ ...karta, padding: 12 }}><VyrobniCisla key={z.id} contractId={z.contract_id || null} prubehId={z.id} currentUser={currentUser} /></div> },
       { id: "kdo", label: "Kdo", hodnota: [z.vlastnik_obchod, z.vlastnik_bo, z.vlastnik_re].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(", "), karta: kKdo },
       (() => {

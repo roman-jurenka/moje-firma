@@ -49,3 +49,4 @@ posta_koncepty: id autor komu kopie predmet telo citace podpis_id prilohy odpove
 fve_elektrarny: id platforma ucet! sn! business_type vykon_kwp nazev customer_id contract_id hlidat posledni_stav posledni_detail posledni_kontrola created_at
 zakazky_pripominky: id prubeh_id! typ pozadavek! stav zadal schvalil schvaleno_kdy created_at updated_at
 zakazky_pripominky_zaznamy: id pripominka_id! druh! autor text cislo upravy soubor_nazev soubor_cesta onedrive created_at
+vymery_strech: id prubeh_id eiva_inbox_id nazev poznamka stav otazka fotka_cesta nahled meta body prekazky nastaveni vysledek navrh3d_id zadal created_at updated_at
