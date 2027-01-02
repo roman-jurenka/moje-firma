@@ -89,7 +89,7 @@ test("Eiva: fotka střechy založí výměru, běžná poznámka ne", async ({ c
   for (const [cesta, typ] of [["eiva", "text/html"], ["app.js", "text/javascript"], ["vymeraUdaje.js", "text/javascript"], ["fotkaUdaje.js", "text/javascript"]])
     await context.route(`http://localhost:5181/${cesta}`, (r) => r.fulfill({ contentType: `${typ}; charset=utf-8`, body: fs.readFileSync(`eiva-app/${cesta === "eiva" ? "index.html" : cesta}`, "utf8") }));
   const zadat = async (text) => {
-    await page.locator('[data-a="zadat"]').first().click();
+    await page.getByRole("button", { name: "Napsat" }).click();
     await page.locator("#foto").setInputFiles({ name: "DJI_0001.JPG", mimeType: "image/jpeg", buffer: foto });
     await page.locator("#text").fill(text);
   };

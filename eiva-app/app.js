@@ -31,7 +31,7 @@ const icon = {
 };
 
 const MAX_FOTEK = 50;
-const st = { view: 'dnes', dnes: { akce: [], ukoly: [] }, rozbal: {}, typ: 'pokyn', projekt: null, text: '', fotky: [], strecha: null, strechaZak: '', zakazky: null, filter: 'vse', rows: [], detail: null, busy: false, user: null,
+const st = { view: 'ted', jinde: [], odpoved: {}, dnes: { akce: [], ukoly: [] }, rozbal: {}, typ: 'pokyn', projekt: null, text: '', fotky: [], strecha: null, strechaZak: '', zakazky: null, filter: 'vse', rows: [], detail: null, busy: false, user: null,
   akce: [], ukolyTyden: [], tyden: 0, oblastF: 'vse', kdoF: 'vse', formAkce: null, ukoly: [], lide: [], ukolF: 'otevrene', formUkol: null };
 
 function toast(msg) {
@@ -130,25 +130,88 @@ async function nactiLidi() {
   const { data } = await sb.from('employees').select('id,name').or('archived.is.null,archived.eq.false').order('name');
   st.lide = data || [];
 }
-const NAZEV = { dnes: 'Můj den', zadat: 'Eiva · Inbox', prehled: 'Požadavky', kalendar: 'Kalendář', ukoly: 'Úkoly' };
+const NAZEV = { ted: 'Eiva', dnes: 'Můj den', zadat: 'Nový záznam', prehled: 'Historie', kalendar: 'Kalendář', ukoly: 'Úkoly' };
 
 function render() {
   if (!st.user) return renderLogin();
   if (st.detail) return renderDetail();
   if (st.formAkce) return renderFormAkce();
   if (st.formUkol) return renderFormUkol();
-  const nove = st.rows.filter((r) => r.stav === 'nový').length;
-  const head = `<header><div class="hrow"><div class="brand"><div class="logo" style="color:#14202E">${icon.bolt}</div>
-    <div><h1>${NAZEV[st.view]}</h1><div class="sub">Jurenka Elektro</div></div></div>
-    ${st.view === 'dnes' ? '' : `<button class="hbtn" data-a="prehled">${nove} nové</button>`}</div>
-    ${st.view === 'prehled' ? `<a class="go" href="${CLAUDE_URL}" target="_blank" rel="noopener">${icon.bolt}<span><b>Zpracuj${nove ? ` (${nove} nové)` : ''}</b><small>Otevře Clauda s pokynem „Eivo, inbox“</small></span></a>` : ''}
-    </header>`;
-  const nb = (v, ic, l) => `<button class="${st.view === v ? 'on' : ''}" data-a="${v}">${ic}${l}</button>`;
-  const nav = `<nav>${nb('dnes', icon.sun, 'Dnes')}${nb('zadat', icon.plus, 'Zadat')}${nb('kalendar', icon.cal, 'Kalendář')}${nb('ukoly', icon.check, 'Úkoly')}${nb('prehled', icon.list, 'Eiva')}</nav>`;
-  const telo = { dnes: dnesHtml, zadat: zadatHtml, prehled: prehledHtml, kalendar: kalendarHtml, ukoly: ukolyHtml }[st.view]();
+  const nove = st.rows.filter((r) => r.stav === 'nový').length; const ceka = cekaNaMe().length + st.jinde.length;
+  const vedlejsi = st.view === 'zadat' || st.view === 'dnes';
+  const datum = new Date().toLocaleDateString('cs-CZ', { weekday: 'long', day: 'numeric', month: 'numeric' });
+  const head = `<header><div class="hrow"><div class="brand">${vedlejsi ? `<button class="back" data-a="ted" aria-label="Zpět">${icon.back}</button>` : `<div class="logo" style="color:#14202E">${icon.bolt}</div>`}
+    <div><h1>${NAZEV[st.view]}</h1><div class="sub">${esc(datum.charAt(0).toUpperCase() + datum.slice(1))}</div></div></div>
+    ${st.view === 'prehled' ? `<a class="hbtn" style="display:flex;align-items:center;text-decoration:none" href="${CLAUDE_URL}" target="_blank" rel="noopener">Zpracovat hned${nove ? ` (${nove})` : ''}</a>` : ''}</div></header>`;
+  const nb = (v, ic, l, n = 0) => `<button class="${st.view === v || (v === 'ted' && vedlejsi) ? 'on' : ''}" data-a="${v}">${ic}${l}${n ? `<i class="odznak">${n}</i>` : ''}</button>`;
+  const nav = `<nav class="n4">${nb('ted', icon.bolt, 'Teď', ceka)}${nb('kalendar', icon.cal, 'Kalendář')}${nb('ukoly', icon.check, 'Úkoly')}${nb('prehled', icon.list, 'Historie')}</nav>`;
+  const telo = { ted: tedHtml, dnes: dnesHtml, zadat: zadatHtml, prehled: prehledHtml, kalendar: kalendarHtml, ukoly: ukolyHtml }[st.view]();
   app.innerHTML = head + telo + nav;
   const ta = document.getElementById('text');
   if (ta) ta.addEventListener('input', (e) => { st.text = e.target.value; ukazStrechu(); });
+}
+
+// ── Hlavní obrazovka: nadiktovat a vyřídit, co čeká na mě ──
+const cekaNaMe = () => st.rows.filter((r) => (r.stav === 'ke schválení' || r.stav === 'doplň info') && (!r.vytvoril || r.vytvoril === st.user.id));
+const PROUDOS = 'https://moje-firma.vercel.app/?otevrit=prubeh:';
+// Co čeká na rozhodnutí v ProudOS, ať je všechno na jednom místě
+async function nactiJinde() {
+  const [v, p] = await Promise.all([
+    sb.from('vymery_strech').select('id, prubeh_id, nazev, stav, vysledek, zakazky_prubeh(nazev)').eq('stav', 'ke_kontrole').not('prubeh_id', 'is', null),
+    sb.from('zakazky_pripominky').select('id, prubeh_id, pozadavek, zakazky_prubeh(nazev)').eq('stav', 'ke_schvaleni'),
+  ]);
+  st.jinde = [
+    ...(v.data || []).map((x) => ({ id: 'v' + x.id, prubeh: x.prubeh_id, co: 'Zkontroluj střechu', text: `${x.zakazky_prubeh?.nazev || x.nazev}${x.vysledek ? `, ${x.vysledek.panelu} panelů` : ''}` })),
+    ...(p.data || []).map((x) => ({ id: 'p' + x.id, prubeh: x.prubeh_id, co: 'Schval změnu u zakázky', text: `${x.zakazky_prubeh?.nazev || ''}: ${x.pozadavek}` })),
+  ];
+}
+function tedHtml() {
+  const ja = jaJmeno(); const dnes = ymd(new Date()); const ted = new Date().toTimeString().slice(0, 5);
+  const ceka = cekaNaMe(); const n = ceka.length + st.jinde.length;
+  const polozka = (r) => { const otazka = r.stav === 'doplň info';
+    return `<div class="vyrid"><button class="vy-text" data-id="${r.id}"><b>${esc(String(r.obsah).split('\n')[0].slice(0, 90))}</b>
+      <span>${esc(r.odpoved_eivy || r.navrh_akce?.popis || '')}</span></button>
+      ${otazka ? `<div class="vy-odp"><input type="text" data-odp="${r.id}" value="${esc(st.odpoved[r.id] || '')}" aria-label="Odpověď Eivě" placeholder="Odpověz Eivě"><button class="ok" data-rychle="doplnit" data-rid="${r.id}">Odeslat</button></div>`
+        : `<div class="vy-tl"><button class="ok" data-rychle="schvalit" data-rid="${r.id}">Schválit</button><button class="sec" data-id="${r.id}">Upravit</button></div>`}</div>`; };
+  const moje = sloucit(st.dnes.akce.filter((a) => a.date === dnes)).filter((g) => g.lidi.includes(ja) || !g.lidi.length);
+  const dalsi = moje.filter((a) => a.cas_od && (a.cas_do ? a.cas_do.slice(0, 5) > ted : a.cas_od.slice(0, 5) >= ted)).sort((a, b) => a.cas_od.localeCompare(b.cas_od))[0];
+  const ukoly = st.dnes.ukoly.filter((u) => u.assigned_to === ja && u.due && u.due.slice(0, 10) <= dnes);
+  const pozde = ukoly.filter((u) => u.due.slice(0, 10) < dnes).length;
+  return `<main class="ted">
+    <button class="mluv" data-a="nadiktovat">${icon.mic.replace(/width="\d+" height="\d+"/, 'width="34" height="34"')}<span>Nadiktovat</span></button>
+    <div class="two"><label class="sec lab">${icon.cam} Fotky<input type="file" accept="image/*" id="foto" multiple hidden></label><button class="sec" data-a="zadat">Napsat</button></div>
+    <section><h2>Čeká na tebe${n ? ` <em>${n}</em>` : ''}</h2>
+      ${n ? ceka.map(polozka).join('') + st.jinde.map((x) => `<a class="vyrid odkaz" href="${PROUDOS}${x.prubeh}" target="_blank" rel="noopener"><b>${esc(x.co)}</b><span>${esc(x.text)}</span><small>Otevřít v ProudOS</small></a>`).join('') : '<div class="klid">Nic. Všechno je vyřízené.</div>'}</section>
+    <section><h2>Dnes</h2><button class="dnes-r" data-a="dnes"><b>${dalsi ? dalsi.cas_od.slice(0, 5) : 'Volno'}</b><span>${dalsi ? esc(dalsi.title) : 'V kalendáři už dnes nic není'}${dalsi?.address ? `<small>${esc(dalsi.address)}</small>` : ''}</span></button>
+      <button class="dnes-r" data-a="ukoly"><b class="${pozde ? 'late' : ''}">${ukoly.length}</b><span>${ukoly.length === 1 ? 'úkol na dnes' : ukoly.length > 1 && ukoly.length < 5 ? 'úkoly na dnes' : 'úkolů na dnes'}${pozde ? `<small class="late">${pozde} po termínu</small>` : ''}</span></button></section>
+  </main>`;
+}
+// Diktování přímo v aplikaci; kde ho prohlížeč neumí, otevře se pole a mikrofon je na klávesnici
+function nadiktovat() {
+  st.view = 'zadat'; render();
+  const ta = document.getElementById('text'); ta?.focus();
+  const R = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!R || navigator.standalone) return;
+  try { const z = new R(); z.lang = 'cs-CZ'; z.interimResults = true; const pred = st.text ? st.text + ' ' : '';
+    z.onresult = (e) => { st.text = pred + [...e.results].map((x) => x[0].transcript).join(''); const t = document.getElementById('text'); if (t) t.value = st.text; ukazStrechu(); };
+    z.start(); } catch { /* zbývá klávesnice */ }
+}
+async function rychle(co, id) {
+  const r = st.rows.find((x) => String(x.id) === id); if (!r) return;
+  if (co === 'schvalit') {
+    const pred = { stav: r.stav, schvaleno_kdy: r.schvaleno_kdy ?? null };
+    const { error } = await sb.from('eiva_inbox').update({ stav: 'schváleno', schvaleno_kdy: new Date().toISOString() }).eq('id', r.id);
+    if (error) return toast('Chyba: ' + error.message);
+    r.stav = 'schváleno'; render();
+    return toastZpet('Schváleno', async () => { const { error: e2 } = await sb.from('eiva_inbox').update(pred).eq('id', r.id).eq('stav', 'schváleno'); if (e2) return toast('Chyba: ' + e2.message); await nacti(); render(); });
+  }
+  const text = (st.odpoved[id] || '').trim(); if (!text) return toast('Napiš odpověď.');
+  st.detail = r; await doplnit(text); delete st.odpoved[id];
+}
+function toastZpet(msg, zpet) {
+  document.querySelectorAll('.toast').forEach((x) => x.remove());
+  const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.innerHTML = `${esc(msg)} <button>Vrátit</button>`; document.body.appendChild(t);
+  const c = setTimeout(() => t.remove(), 6000); t.querySelector('button').onclick = () => { clearTimeout(c); t.remove(); zpet(); };
 }
 
 function dnesHtml() {
@@ -231,16 +294,16 @@ function zadatHtml() {
     <div class="field"><label for="text">Co je potřeba</label>
       <textarea id="text" placeholder="Např. Nacenit FVE pro Novákovou, Šumperk, střecha na jih, chce baterii.">${esc(st.text)}</textarea>
       <div class="hint">${icon.mic} Diktuj mikrofonem na klávesnici iPhonu</div></div>
-    <div class="field"><div class="lbl">Projekt <span>(nepovinné – Eiva zařadí sama)</span></div>
+    <details class="dalsi" ${st.projekt ? 'open' : ''}><summary>Zařadit ručně<span>Jinak to zařadí Eiva</span></summary>
       <div class="chips"><button class="chip ${!st.projekt ? 'on' : ''}" data-proj="">Automaticky</button>
-      ${PROJEKTY.map((p) => `<button class="chip ${st.projekt === p ? 'on' : ''}" data-proj="${esc(p)}">${esc(p)}</button>`).join('')}</div></div>
+      ${PROJEKTY.map((p) => `<button class="chip ${st.projekt === p ? 'on' : ''}" data-proj="${esc(p)}">${esc(p)}</button>`).join('')}</div></details>
     ${st.fotky.length ? `<div class="fgrid">${st.fotky.map((f, i) => `<div class="fbox"><img src="${f.url}" alt="Fotka ${i + 1}"><button data-bezfoto="${i}" aria-label="Odebrat fotku ${i + 1}">×</button></div>`).join('')}</div>
       <div class="hint">${st.fotky.length} ${st.fotky.length === 1 ? 'fotka' : st.fotky.length < 5 ? 'fotky' : 'fotek'} z max. ${MAX_FOTEK}</div>` : ''}
     ${st.fotky.length < MAX_FOTEK ? `<label class="photo">${icon.cam} ${st.fotky.length ? 'Přidat další fotky' : 'Přidat fotky (až ' + MAX_FOTEK + ')'}<input type="file" accept="image/*" id="foto" multiple hidden></label>` : ''}
     ${st.fotky.length ? `<button class="chip ${chceStrechu() ? 'on' : ''}" data-a="strecha" aria-pressed="${chceStrechu()}">Spočítat střechu z fotky</button>` : ''}
     ${st.fotky.length ? `<div class="field" id="strechaBox" ${chceStrechu() ? '' : 'style="display:none"'}><label for="strechaZak">Zakázka</label><select class="sel" id="strechaZak"><option value="">Najdi podle textu</option>${(st.zakazky || []).map((z) => `<option value="${z.id}" ${String(z.id) === st.strechaZak ? 'selected' : ''}>${esc(z.nazev)}</option>`).join('')}</select>
       <div class="hint">${st.fotky.some((f) => f.meta?.vyskaLetu) ? 'Výška letu je ve fotce uložená.' : 'Ve fotce chybí výška letu. Přilož původní soubor z dronu přes Soubory, jinak to bude jen odhad.'}</div></div>` : ''}
-    <button class="primary" data-a="odeslat" ${st.busy ? 'disabled' : ''}>${st.busy ? (st.prubeh || 'Ukládám…') : 'Odeslat do inboxu'}</button>
+    <button class="primary" data-a="odeslat" ${st.busy ? 'disabled' : ''}>${st.busy ? (st.prubeh || 'Ukládám…') : 'Odeslat Eivě'}</button>
   </main>`;
 }
 
@@ -445,6 +508,16 @@ async function zmenStav(patch, zprava) {
   toast(zprava); st.detail = null; await nacti(); render();
 }
 
+async function doplnit(text) {
+  const obsah = st.detail.obsah + '\n\nDoplnění: ' + text;
+  if (st.detail.navrh_akce?.akce === 'vymera_strechy') {
+    const { error } = await sb.from('vymery_strech').update({ stav: 'ceka', otazka: null, poznamka: obsah }).eq('id', st.detail.navrh_akce.vymera_id); if (error) return toast('Chyba: ' + error.message);
+    return zmenStav({ stav: 'hotovo', obsah, odpoved_eivy: 'Doplněno, střecha se spočítá do hodiny.' }, 'Doplněno, střecha se spočítá do hodiny');
+  }
+  return zmenStav({ stav: 'nový', obsah }, 'Doplněno – čeká na zpracování');
+}
+
+app.addEventListener('input', (e) => { if (e.target.dataset.odp) st.odpoved[e.target.dataset.odp] = e.target.value; });
 app.addEventListener('change', async (e) => {
   if (e.target.id === 'strechaZak') { st.strechaZak = e.target.value; return; }
   if (e.target.id === 'foto' && e.target.files.length) {
@@ -453,6 +526,7 @@ app.addEventListener('change', async (e) => {
     if (vybrane.length > 3) toast(`Připravuji ${Math.min(vybrane.length, volno)} fotek…`);
     for (const f of vybrane.slice(0, volno)) { const meta = udajeZFotky(await f.slice(0, 1000000).arrayBuffer()); const blob = await zmensit(f); st.fotky.push({ blob, meta, puvodni: f, url: URL.createObjectURL(blob) }); }
     if (!st.zakazky) await nactiZakazky();
+    if (st.view === 'ted') st.view = 'zadat';
     render();
   }
 });
@@ -461,6 +535,9 @@ app.addEventListener('click', async (e) => {
   const b = e.target.closest('button'); if (!b) return;
   const a = b.dataset.a;
   if (a === 'strecha') { st.strecha = !chceStrechu(); return ukazStrechu(); }
+  if (b.dataset.rychle) return rychle(b.dataset.rychle, b.dataset.rid);
+  if (a === 'nadiktovat') return nadiktovat();
+  if (a === 'ted') { st.view = a; await Promise.all([nacti(), nactiDnes(), nactiJinde()]); return render(); }
   if (b.dataset.typ) { st.typ = b.dataset.typ; return render(); }
   if (b.dataset.proj !== undefined) { st.projekt = b.dataset.proj || null; return render(); }
   if (b.dataset.f) { st.filter = b.dataset.f; return render(); }
@@ -518,25 +595,21 @@ app.addEventListener('click', async (e) => {
     if (error) { render(); return toast('Neuloženo: ' + error.message); }
     if (chybaStrechy) toast('Záznam je uložený, ale výpočet střechy se nezaložil: ' + chybaStrechy.message);
     st.strecha = null; st.strechaZak = '';
-    st.fotky.forEach((f) => URL.revokeObjectURL(f.url)); st.text = ''; st.fotky = []; await nacti(); render(); if (!chybaStrechy) toast(strecha ? 'Uloženo, střecha se spočítá do hodiny' : 'Uloženo do inboxu');
+    st.fotky.forEach((f) => URL.revokeObjectURL(f.url)); st.text = ''; st.fotky = []; st.view = 'ted'; await nacti(); render(); if (!chybaStrechy) toast(strecha ? 'Uloženo, střecha se spočítá do hodiny' : 'Uloženo do inboxu');
   }
   const up = () => (document.getElementById('uprava')?.value || '').trim();
   if (a === 'schvalit') return zmenStav({ stav: 'schváleno', schvaleno_kdy: new Date().toISOString(), ...(up() ? { uprava: up() } : {}) }, 'Schváleno – zapíše se při dalším zpracování');
   if (a === 'vratit') { if (!up()) return toast('Napiš, co upravit.'); return zmenStav({ stav: 'vráceno', uprava: up() }, 'Vráceno Eivě'); }
   if (a === 'zamitnout') return zmenStav({ stav: 'zamítnuto' }, 'Zamítnuto');
-  if (a === 'doplnit' && st.detail.navrh_akce?.akce === 'vymera_strechy') { if (!up()) return toast('Napiš doplnění.');
-    const id = st.detail.navrh_akce.vymera_id; const obsah = st.detail.obsah + '\n\nDoplnění: ' + up();
-    const { error } = await sb.from('vymery_strech').update({ stav: 'ceka', otazka: null, poznamka: obsah }).eq('id', id); if (error) return toast('Chyba: ' + error.message);
-    return zmenStav({ stav: 'hotovo', obsah, odpoved_eivy: 'Doplněno, střecha se spočítá do hodiny.' }, 'Doplněno, střecha se spočítá do hodiny'); }
-  if (a === 'doplnit') { if (!up()) return toast('Napiš doplnění.'); return zmenStav({ stav: 'nový', obsah: st.detail.obsah + '\n\nDoplnění: ' + up() }, 'Doplněno – čeká na zpracování'); }
+  if (a === 'doplnit') { if (!up()) return toast('Napiš doplnění.'); return doplnit(up()); }
 });
 
 document.addEventListener('visibilitychange', async () => {
-  if (document.visibilityState === 'visible' && st.user && !st.detail && !st.formAkce && !st.formUkol) { await nacti(); if (st.view === 'dnes') await nactiDnes(); render(); }
+  if (document.visibilityState === 'visible' && st.user && !st.detail && !st.formAkce && !st.formUkol) { await nacti(); if (['dnes', 'ted'].includes(st.view)) await Promise.all([nactiDnes(), nactiJinde()]); render(); }
 });
 
 sb.auth.onAuthStateChange((_ev, session) => {
   st.user = session?.user || null;
   if (st.user) sb.from('profiles').select('employee_id').eq('id', st.user.id).maybeSingle().then(({ data }) => { st.mojeId = data?.employee_id ?? null; });
-  setTimeout(async () => { if (st.user) { const { data } = await sb.from('profiles').select('employee_id').eq('id', st.user.id).maybeSingle(); st.mojeId = data?.employee_id ?? null; await Promise.all([nacti(), nactiLidi(), nactiDnes()]); } render(); }, 0);
+  setTimeout(async () => { if (st.user) { const { data } = await sb.from('profiles').select('employee_id').eq('id', st.user.id).maybeSingle(); st.mojeId = data?.employee_id ?? null; await Promise.all([nacti(), nactiLidi(), nactiDnes(), nactiJinde()]); } render(); }, 0);
 });
