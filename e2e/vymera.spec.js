@@ -86,7 +86,7 @@ test("Eiva: fotka střechy založí výměru, běžná poznámka ne", async ({ c
   const foto = djiFotka(await page.screenshot({ type: "jpeg" }));
   const { db } = await pripravit(context, "admin");
   await context.route("https://cdn.jsdelivr.net/**", (r) => r.fulfill({ contentType: "text/javascript", headers: { "access-control-allow-origin": "*" }, body: "export * from 'http://localhost:5181/@id/@supabase/supabase-js';" }));
-  for (const [cesta, typ] of [["eiva", "text/html"], ["app.js", "text/javascript"], ["vymeraUdaje.js", "text/javascript"]])
+  for (const [cesta, typ] of [["eiva", "text/html"], ["app.js", "text/javascript"], ["vymeraUdaje.js", "text/javascript"], ["fotkaUdaje.js", "text/javascript"]])
     await context.route(`http://localhost:5181/${cesta}`, (r) => r.fulfill({ contentType: `${typ}; charset=utf-8`, body: fs.readFileSync(`eiva-app/${cesta === "eiva" ? "index.html" : cesta}`, "utf8") }));
   const zadat = async (text) => {
     await page.locator('[data-a="zadat"]').first().click();
@@ -95,6 +95,8 @@ test("Eiva: fotka střechy založí výměru, běžná poznámka ne", async ({ c
   };
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/eiva");
+  const nahrane = [];
+  await context.route("**/storage/v1/object/**", (r) => { if (r.request().method() === "POST") nahrane.push(r.request().postDataBuffer()); return r.fallback(); });
   await zadat("Nacenit FVE pro Nováka, střecha na jih");
   await expect(page.locator('[data-a="strecha"]')).toHaveAttribute("aria-pressed", "false");
   await page.locator("#text").fill("Spočítej střechu u Testu");
@@ -106,8 +108,43 @@ test("Eiva: fotka střechy založí výměru, běžná poznámka ne", async ({ c
   await expect.poll(() => db.eiva_inbox?.[0]?.navrh_akce?.akce).toBe("vymera_strechy");
   expect(db.vymery_strech[0]).toMatchObject({ prubeh_id: 1, eiva_inbox_id: db.eiva_inbox[0].id, meta: { vyskaLetu: 30, sirka: 400 } });
   expect(db.eiva_inbox[0].stav).toBe("hotovo");
+  expect(db.eiva_inbox[0].fotky[0].meta.vyskaLetu).toBe(30);
+  // obě nahrané fotky (příloha i výměra) si nesou údaje z dronu
+  expect(nahrane.length).toBe(2);
+  for (const b of nahrane) expect(b.includes("RelativeAltitude")).toBe(true);
   await zadat("Nacenit FVE pro Nováka, střecha na jih");
   await page.locator('[data-a="odeslat"]').click();
   await expect.poll(() => db.eiva_inbox.length).toBe(2);
   expect(db.vymery_strech).toHaveLength(1);
+});
+
+test("zmenšení fotky zachová údaje z dronu a neotočí ji podruhé", async ({ context, page }) => {
+  expect(fs.readFileSync("eiva-app/fotkaUdaje.js", "utf8")).toBe(fs.readFileSync("src/fotkaUdaje.js", "utf8"));
+  await pripravit(context, "admin");
+  await page.goto("/");
+  await page.setViewportSize({ width: 400, height: 300 });
+  const foto = [...djiFotka(await page.screenshot({ type: "jpeg" }))];
+  const v = await page.evaluate(async (bajty) => {
+    const { compressImage } = await import("/src/imageUtils.js");
+    const { prenesUdaje } = await import("/src/fotkaUdaje.js");
+    const { udajeZFotky } = await import("/src/vymeraStrechy.js");
+    // velká fotka se šumem (přes 400 kB), do hlavičky údaje z dronu + otočení 6
+    const c = document.createElement("canvas"); c.width = 2400; c.height = 1800;
+    const g = c.getContext("2d"), d = g.createImageData(2400, 1800);
+    for (let i = 0; i < d.data.length; i++) d.data[i] = i % 4 === 3 ? 255 : (i * 7919) % 251;
+    g.putImageData(d, 0, 0);
+    const hlava = new Uint8Array(bajty);
+    // jediná položka EXIF se přepíše na značku otočení 6 (fotka na výšku)
+    hlava.set([0x12, 0x01, 3, 0, 1, 0, 0, 0, 6, 0, 0, 0], 22);
+    const predtim = udajeZFotky(hlava.buffer).otoceni;
+    const velka = await new Promise((r) => c.toBlob(r, "image/jpeg", 0.95));
+    const orig = new File([await prenesUdaje(new Blob([hlava]), velka)], "DJI.JPG", { type: "image/jpeg" });
+    const mala = await compressImage(orig);
+    const bmp = await createImageBitmap(mala);
+    return { predtim, orig: orig.size, mala: mala.size, sirka: bmp.width, vyska: bmp.height, u: udajeZFotky(await mala.arrayBuffer()) };
+  }, foto);
+  expect(v.predtim).toBe(6);
+  expect(v.mala).toBeLessThan(v.orig);
+  expect([v.sirka, v.vyska]).toEqual([1600, 1200]);
+  expect(v.u).toMatchObject({ vyskaLetu: 30, naklon: -90, lat: 49.5938, otoceni: 1 });
 });

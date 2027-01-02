@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "./supabase.js";
 import { barvy } from "./ui.js";
+import { prenesUdaje } from "./fotkaUdaje.js";
 import { PANELY, ROHY, VYCHOZI_BODY, VYCHOZI_NASTAVENI, chybiUdaje, jePlocha, navrhZVymery, spocitej, udajeZFotky, vyskyZCuzk } from "./vymeraStrechy.js";
 
 const ULOZISTE = "zakazky-fotky";
@@ -25,7 +26,7 @@ async function zmensit(file, max, kvalita) {
   c.getContext("2d").drawImage(bmp, 0, 0, c.width, c.height);
   const rozmer = { sirka: bmp.width, vyska: bmp.height };
   bmp.close?.();
-  return { blob: await new Promise((r) => c.toBlob(r, "image/jpeg", kvalita)), base64: c.toDataURL("image/jpeg", kvalita).split(",")[1], rozmer };
+  return { blob: await prenesUdaje(file, await new Promise((r) => c.toBlob(r, "image/jpeg", kvalita))), base64: c.toDataURL("image/jpeg", kvalita).split(",")[1], rozmer };
 }
 
 function Pole({ label, value, onChange, jednotka, napoveda }) {

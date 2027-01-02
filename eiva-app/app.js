@@ -1,5 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { udajeZFotky } from './vymeraUdaje.js';
+import { prenesUdaje } from './fotkaUdaje.js';
 
 const sb = createClient('https://rbnqulgmywtvuryabzjc.supabase.co', 'sb_publishable_KIhJk4oqQKCguH1rVgC49g_M9P0lZfg', {
   auth: { persistSession: true, autoRefreshToken: true }
@@ -44,7 +45,8 @@ async function zmensit(file) {
     const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
     const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
     c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-    return await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.82));
+    // zmenšením by zmizela výška letu, náklon, poloha a datum – přenesou se z originálu
+    return await prenesUdaje(file, await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.82)));
   } catch { return file; }
 }
 
@@ -75,7 +77,7 @@ async function prekresli(file, max, kvalita) {
   const bmp = await createImageBitmap(file); const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
   const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-  return { sirka: bmp.width, vyska: bmp.height, blob: await new Promise((r) => c.toBlob(r, 'image/jpeg', kvalita)), base64: c.toDataURL('image/jpeg', kvalita).split(',')[1] };
+  return { sirka: bmp.width, vyska: bmp.height, blob: await prenesUdaje(file, await new Promise((r) => c.toBlob(r, 'image/jpeg', kvalita))), base64: c.toDataURL('image/jpeg', kvalita).split(',')[1] };
 }
 
 async function nacti() {
@@ -507,7 +509,7 @@ app.addEventListener('click', async (e) => {
     const strecha = chceStrechu();
     // výměru střechy zpracuje její vlastní úloha, proto záznam nejde do běžné fronty (stav 'nový')
     const { data: novy, error } = await sb.from('eiva_inbox').insert({ obsah: text || '(jen fotky)', typ: st.typ, projekt: st.projekt, foto_url: cesty[0] || null,
-      fotky: cesty.map((path) => ({ path })), zdroj: cesty.length ? 'foto' : 'text',
+      fotky: cesty.map((path, i) => ({ path, ...(st.fotky[i].meta?.vyskaLetu ? { meta: st.fotky[i].meta } : {}) })), zdroj: cesty.length ? 'foto' : 'text',
       ...(strecha ? { stav: 'hotovo', zpracovano: true, zpracovano_kdy: new Date().toISOString(), odpoved_eivy: 'Předáno k výpočtu střechy. Výsledek najdeš u zakázky v záložce Výměra střechy.' } : {}) }).select('id').single();
     let chybaStrechy = null;
     if (!error && strecha) { try { chybaStrechy = await zalozVymeru(novy.id, text); } catch (x) { chybaStrechy = x; }
